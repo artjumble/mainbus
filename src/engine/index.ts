@@ -17,6 +17,7 @@ import {
   LINEUPS,
   TEST_RESULT_FORMATS,
   type AgentLauncher,
+  type Column,
   type Lineup,
   type LineupRole,
   type RunSettings,
@@ -29,7 +30,7 @@ import {
   type TicketRef,
   type Workspace
 } from '../shared/domain'
-import { agentsMayAct, yoursText } from '../shared/owner'
+import { agentsMayAct, lanesFor, yoursText } from '../shared/owner'
 import { applyRunSettings, checkRunSettings, findPreset, presetNames, presetRunSettings } from '../shared/runSettings'
 import { openDb } from './db/open'
 import { realClock, type Clock } from './holds/clock'
@@ -55,7 +56,7 @@ import { orchestratorFolder, scratchPathFor, ticketFoldersFor, ticketPathsFor, t
 import { checkTicketFoldersLocation } from './ticketFolders/location'
 import { Attachments, type AttachmentWithPath } from './attachments/attachments'
 import { createIntakeHandler, type IntakeHandler } from './intake/methods'
-import { compareRank, isRanked, placement } from '../shared/boardOrder'
+import { BOARD_COLUMNS, compareRank, isRanked, placement } from '../shared/boardOrder'
 import { COLUMNS, createReadTools } from './orchestrator/readTools'
 import { ticketTimeFor, workspaceTimeFor } from './time/report'
 import type { AnsweredDecision } from './orchestrator/answeredBlock'
@@ -1014,7 +1015,7 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       return Promise.all(tickets.map(async (t) => ({ ...t, state: await runner.stateOf(t.id) })))
     }
     /** The workspace's tickets now in this ranked column, top first. */
-    const columnInOrder = async (workspaceId: string, column: 'backlog' | 'ready') =>
+    const columnInOrder = async (workspaceId: string, column: Column) =>
       (await boardTickets({ id: workspaceId })).filter((t) => t.state.column === column).sort(compareRank)
     const boardTicket = async (ws: Workspace, number: number) => {
       const ticket = await repos.tickets.byNumber(ws.id, number)
@@ -1750,16 +1751,23 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       },
       // Reached only through `invoke` (the renderer's IPC): only the user undoes the orchestrator's edit.
       'ticket.undoEdit': (editId) => undoEdit(editId),
-      'ticket.move': async (id, column, before) => {
+      'ticket.move': async (id, input, before) => {
+        // The renderer is untrusted.
+        const column = z.enum(BOARD_COLUMNS as [Column, ...Column[]]).parse(input)
         if (column === 'done') return moveTicketToDone(id)
+        const owned = await repos.tickets.get(id)
+        // An agent's ticket takes its lane from its runs: only the user's own tickets are placed in the other lanes.
+        if (!lanesFor(owned).includes(column)) throw new Error(`#${owned.number} is an agent's ticket; its ${COLUMNS[column]} lane comes from its runs`)
         if (before !== undefined && before !== null && typeof before !== 'string') throw new Error('before must be a ticket id or null')
         let rank: number | undefined
         if (typeof before === 'string') {
           const ticket = await repos.tickets.get(id)
-          const inColumn = await columnInOrder(ticket.workspaceId, column)
-          const place = placement(inColumn, id, before)
-          await repos.tickets.setRanks(place.rebalance)
-          if (place.rank !== 'bottom') rank = place.rank
+          if (isRanked(column)) {
+            const inColumn = await columnInOrder(ticket.workspaceId, column)
+            const place = placement(inColumn, id, before)
+            await repos.tickets.setRanks(place.rebalance)
+            if (place.rank !== 'bottom') rank = place.rank
+          }
         }
         ;(await modeOfTicket(id))?.userMoved(id, column)
         await runner.moveToColumn(id, column, rank)

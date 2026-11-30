@@ -175,6 +175,11 @@ function presetLines(presets: LineupPreset[], lineup: LineupRole[]): string {
     .join('\n')
 }
 
+/** " · phase: …" on a ticket an agent works on; the user's own has no agent, so it names none. */
+function phaseText(t: BoardTicket): string {
+  return agentsMayAct(t) ? ` · phase: ${PHASES[t.state.phase]}` : ''
+}
+
 function activeRole(t: BoardTicket): string {
   return t.lineup.find((r) => r.active)?.name ?? 'none'
 }
@@ -405,7 +410,7 @@ export function createReadTools(deps: ReadToolDeps): OrchestratorReadToolHandler
       const focused = await deps.focused()
       const lines = await Promise.all(
         all.map(async (ws) => {
-          const needsYou = (await deps.board(ws)).filter((t) => t.state.column === 'needs_you').length
+          const needsYou = (await deps.board(ws)).filter((t) => t.state.column === 'needs_you' && agentsMayAct(t)).length
           const mark = ws.id === focused?.id ? ' · focused (the one the user is looking at)' : ''
           const presets = (await deps.repos.presets.list(ws.id)).map((p) => oneLine(p.name))
           const tests = await baseTestsSuffix(ws)
@@ -434,7 +439,7 @@ export function createReadTools(deps: ReadToolDeps): OrchestratorReadToolHandler
       const hidden = archived !== true && archivedCount > 0 ? `\n(+${archivedCount} archived; pass archived: true to list them)` : ''
       if (tickets.length === 0) return `No ${kind}${where} in ${oneLine(b.ws.name)}.${hidden}`
       const line = (t: (typeof tickets)[number]): string =>
-          `- ${title(t)} · ${COLUMNS[t.state.column]} · phase: ${PHASES[t.state.phase]} · active role: ${activeRole(t)} · labels: ${labels(t)}` +
+          `- ${title(t)} · ${COLUMNS[t.state.column]}${phaseText(t)}${agentsMayAct(t) ? ` · active role: ${activeRole(t)}` : ''} · labels: ${labels(t)}` +
           queuedText(t) +
           limitText(t, usage) +
           heldText(t) +
@@ -480,7 +485,7 @@ export function createReadTools(deps: ReadToolDeps): OrchestratorReadToolHandler
         : 'None.'
       const baseTests = (await deps.baseTests?.(found.ws).catch(() => null)) ?? null
       const sections = [
-        `## Ticket ${title(t)}${filedByAgent(t) ? ` ${AGENT_FILED_SUFFIX}` : ''}\nKind: ${t.kind === 'investigate' ? 'Investigate' : 'Change'} · column: ${COLUMNS[t.state.column]} · phase: ${PHASES[t.state.phase]}${heldText(t)} · owner: ${agentsMayAct(t) ? 'agents' : 'the user (no agent works on it; never propose starting it)'}${blockedText(t)}`,
+        `## Ticket ${title(t)}${filedByAgent(t) ? ` ${AGENT_FILED_SUFFIX}` : ''}\nKind: ${t.kind === 'investigate' ? 'Investigate' : 'Change'} · column: ${COLUMNS[t.state.column]}${phaseText(t)}${heldText(t)} · owner: ${agentsMayAct(t) ? 'agents' : 'the user (no agent works on it; never propose starting it)'}${blockedText(t)}`,
         ...(promoted.length ? [promoted.join('\n')] : []),
         ...intentSections(t),
         t.spec ? `## Spec${byAgent}\n${data('spec', t.spec)}` : `## Spec\nNone.`,
@@ -509,6 +514,7 @@ export function createReadTools(deps: ReadToolDeps): OrchestratorReadToolHandler
       const found = await ticket(number, workspace)
       if (typeof found === 'string') return found
       const { t } = found
+      if (!agentsMayAct(t)) return `${title(t)}: ${COLUMNS[t.state.column]}. It is the user's own ticket: no agent works on it.`
       const run = await latestRun(t)
       if (!run) return `${title(t)} has not started yet.`
       const roles = run.roles.map(({ role, strip }, i) => {

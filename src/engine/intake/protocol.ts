@@ -1,6 +1,6 @@
 // The intake protocol between the running app and the `mainbus` CLI / MCP server: newline-delimited JSON
 // over a named pipe (a unix socket off Windows). Types and constants only, so the CLI bundle can share it.
-import type { AgentStatus, Column, IntentSource, Phase } from '../../shared/domain'
+import type { AgentStatus, Column, IntentSource, Phase, TicketOwner } from '../../shared/domain'
 
 export const INTAKE_VERSION = 1
 
@@ -78,6 +78,8 @@ export interface IntakeStatus {
   column: Column
   phase: Phase
   agentStatus: AgentStatus | null
+  /** 'human' for the user's own ticket: its column is where the user put it, and its phase says no agent is working on it. */
+  owner: TicketOwner
 }
 
 export interface IntakeTicketSummary extends IntakeStatus {

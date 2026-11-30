@@ -113,7 +113,8 @@ function from(source: IntentSource | null): string {
   return source ? `from ${source.agent} (reported)` : ''
 }
 
-function status(t: { phase: string; agentStatus: string | null }): string {
+function status(t: { phase: string; agentStatus: string | null; owner?: string }): string {
+  if (t.owner === 'human') return 'yours (no agent)'
   return t.agentStatus ? `${t.phase}, ${t.agentStatus}` : t.phase
 }
 

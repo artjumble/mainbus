@@ -25,6 +25,7 @@ import { HoldMenu } from './HoldMenu'
 import { LineupStrip } from './LineupStrip'
 import { MoveMenu, moveWithNotices } from './MoveMenu'
 import { YoursPanel } from './YoursPanel'
+import { movesToReady } from './HandToAgentsModal'
 import { PromoteModal } from './PromoteModal'
 import { PreviousRunView } from './PreviousRunView'
 import { RunSettingsModal, runSettingsEditable } from './RunSettingsModal'
@@ -420,7 +421,7 @@ function TicketBody({
   async function handToAgents(): Promise<boolean> {
     const done = await guarded(() => invoke('ticket.setOwner', ticket.id, 'agent').then(() => undefined), 'Could not hand it to agents')
     if (done) {
-      announce(`Handed #${ticket.number} to agents`)
+      announce(`Handed #${ticket.number} to agents${movesToReady(ticket.state.column) ? '; it moved to Ready' : ''}`)
       // The panel is replaced: focus goes to Start once it renders, else to the ticket's title.
       setTimeout(() => {
         const start = document.querySelector<HTMLElement>('[data-nobody-working] button')

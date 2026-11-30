@@ -443,7 +443,9 @@ export interface Ticket {
   spec: string
   criteria: Criterion[]
   labels: string[]
-  manualColumn: 'backlog' | 'ready' | 'done'
+  manualColumn: Column
+  /** The run that was the latest when the ticket was handed back to agents; it no longer decides the column. Null when none. */
+  setAsideRunId: string | null
   /** Position within Backlog and Ready (smaller is higher; ties break by number). Only compared inside those columns. */
   rank: number
   branch: string | null

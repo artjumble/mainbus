@@ -1,6 +1,7 @@
 import { KeyboardCode, type KeyboardCoordinateGetter } from '@dnd-kit/core'
 import { isRanked } from '../../../shared/boardOrder'
 import type { Column } from '../../../shared/domain'
+import { canDropOn } from '../../../shared/owner'
 
 interface Box {
   top: number
@@ -51,6 +52,36 @@ function columnOfCard(id: string): Column | null {
 }
 
 /**
+ * Left and Right for a card of the user's own, which takes every lane: one lane at a time, counted from the lane it is
+ * over (a narrow strip, like an empty Needs you, can't be found by position alone). The card is centred on a lane
+ * narrower than itself so its centre, which decides the lane it is over, lies inside the strip.
+ */
+function yoursCoordinates(
+  code: string,
+  context: Parameters<KeyboardCoordinateGetter>[1]['context'],
+  at: { x: number; y: number }
+): { x: number; y: number } | undefined {
+  const lanes = context.droppableContainers
+    .getEnabled()
+    .flatMap((c) => {
+      const rect = context.droppableRects.get(c.id)
+      return rect ? [{ id: c.id, rect }] : []
+    })
+    .sort((a, b) => a.rect.left - b.rect.left)
+  const here = context.over ? lanes.findIndex((l) => l.id === context.over!.id) : -1
+  const next =
+    here >= 0
+      ? lanes[here + (code === KeyboardCode.Right ? 1 : -1)]
+      : code === KeyboardCode.Right
+        ? lanes.find((l) => l.rect.left > at.x)
+        : lanes.findLast((l) => l.rect.right <= at.x)
+  if (!next) return undefined
+  const width = context.collisionRect?.width ?? context.activeNode?.getBoundingClientRect().width ?? 0
+  const x = next.rect.width < width ? next.rect.left + next.rect.width / 2 - width / 2 : next.rect.left + 8
+  return { x, y: next.rect.top + 48 }
+}
+
+/**
  * Arrow Left and Right carry a card being moved by keyboard to the next column that takes drops, skipping the ones
  * that don't. Up and Down move it one place up or down inside Backlog and Ready, and do nothing elsewhere, or while
  * `reorderOff()` says a search is on.
@@ -69,8 +100,11 @@ export function makeCoordinates(reorderOff: () => boolean): KeyboardCoordinateGe
       return { x: currentCoordinates.x, y: slotCenter(next, others) - height / 2 }
     }
     if (event.code !== KeyboardCode.Left && event.code !== KeyboardCode.Right) return undefined
+    if (context.active?.data.current?.yours === true) return yoursCoordinates(event.code, context, currentCoordinates)
+    // An agent's card skips the lanes that follow its runs (Needs you, Review), which are droppable for the user's own.
     const rects = context.droppableContainers
       .getEnabled()
+      .filter((c) => canDropOn({ owner: 'agent' }, String(c.id) as Column))
       .map((c) => context.droppableRects.get(c.id))
       .filter((r): r is NonNullable<typeof r> => r !== undefined)
       .sort((a, b) => a.left - b.left)

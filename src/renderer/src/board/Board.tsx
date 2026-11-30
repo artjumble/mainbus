@@ -2,6 +2,7 @@ import {
   DndContext,
   KeyboardSensor,
   PointerSensor,
+  rectIntersection,
   useDndContext,
   useDraggable,
   useDroppable,
@@ -9,6 +10,7 @@ import {
   useSensors,
   type Active,
   type Announcements,
+  type CollisionDetection,
   type Over,
   type DragEndEvent
 } from '@dnd-kit/core'
@@ -50,7 +52,7 @@ import {
 } from 'react'
 import { baseBranchWarning } from '../../../shared/baseBranch'
 import { compareRank, isRanked } from '../../../shared/boardOrder'
-import { agentsMayAct } from '../../../shared/owner'
+import { agentsMayAct, canDropOn, lanesFor } from '../../../shared/owner'
 import type { ArchivedTicket, Column } from '../../../shared/domain'
 import { invoke } from '../api'
 import { useWorkspaceBranches } from '../workspace/useWorkspaceBranches'
@@ -77,13 +79,37 @@ const COLUMNS: { id: Column; title: string }[] = [
   { id: 'done', title: 'Done' }
 ]
 
-/** The only columns a person can place a card in by hand; the rest follow the agent's work. Any card can be moved. */
-const MANUAL: { id: ManualColumn; title: string }[] = [
-  { id: 'backlog', title: 'Backlog' },
-  { id: 'ready', title: 'Ready' },
-  { id: 'done', title: 'Done' }
-]
-const isManual = (c: string): c is ManualColumn => MANUAL.some((m) => m.id === c)
+/**
+ * The lanes a card takes by hand: Backlog, Ready and Done for an agent's ticket (its other lanes follow its runs; In
+ * progress takes a drop too, but proposes a start), and every lane for the user's own.
+ */
+const menuLanes = (ticket: BoardTicket): { id: Column; title: string }[] => COLUMNS.filter((c) => lanesFor(ticket).includes(c.id))
+
+/** An agent's ticket in In progress or Needs you has a running agent: it takes the ticket view's confirmed move. The user's own has none. */
+const isLocked = (ticket: BoardTicket): boolean =>
+  agentsMayAct(ticket) && (ticket.state.column === 'in_progress' || ticket.state.column === 'needs_you')
+
+/**
+ * Over which lane a dragged card is. An agent's card goes by the largest overlap, among the lanes it may drop on. The
+ * user's own card goes by the lane under its centre first (so a narrow strip, like an empty Needs you, can be hit),
+ * then by the largest overlap.
+ */
+const collisionDetection: CollisionDetection = (args) => {
+  const yours = args.active.data.current?.yours === true
+  const owner = { owner: yours ? ('human' as const) : ('agent' as const) }
+  const accepted = args.droppableContainers.filter((c) => canDropOn(owner, String(c.id) as Column))
+  if (yours) {
+    const r = args.collisionRect
+    const cx = r.left + r.width / 2
+    const cy = r.top + r.height / 2
+    const under = accepted.find((c) => {
+      const d = args.droppableRects.get(c.id)
+      return d !== undefined && cx >= d.left && cx <= d.right && cy >= d.top && cy <= d.bottom
+    })
+    if (under) return [{ id: under.id, data: { droppableContainer: under, value: 1 } }]
+  }
+  return rectIntersection({ ...args, droppableContainers: accepted })
+}
 
 /** What "Ask orchestrator to draft tickets" puts in the orchestrator's message box. */
 export const DRAFT_PREFILL = 'Draft tickets for '
@@ -197,8 +223,8 @@ function StripBody({
 }
 
 /** Needs you with no tickets: a narrow tinted strip that never opens. The empty board draws the same one. */
-const CollapsedLane = forwardRef<HTMLElement, { title: string; headingId: string; label?: string }>(
-  function CollapsedLane({ title, headingId, label = `${title}, no tickets` }, ref) {
+const CollapsedLane = forwardRef<HTMLElement, { title: string; headingId: string; label?: string; over?: boolean }>(
+  function CollapsedLane({ title, headingId, label = `${title}, no tickets`, over = false }, ref) {
     return (
       <Paper
         ref={ref}
@@ -208,11 +234,11 @@ const CollapsedLane = forwardRef<HTMLElement, { title: string; headingId: string
         data-lane
         p="xs"
         radius={0}
-        bg={laneFill('needs_you')}
+        bg={laneFill('needs_you', over)}
         // Clip, not hidden: hidden would make the lane the scroll container the strip's body sticks in.
         style={{ overflow: 'clip', minWidth: 0 }}
       >
-        <StripBody title={title} count={0} headingId={headingId} fill={laneCss('needs_you')} />
+        <StripBody title={title} count={0} headingId={headingId} fill={laneCss('needs_you', over)} />
       </Paper>
     )
   }
@@ -358,7 +384,7 @@ export function Board(): ReactElement {
    * can't make (an open run, uncommitted work), and the card then goes back. One move per card at a time.
    */
   const moveTicket = useCallback(
-    async (ticket: BoardTicket, target: ManualColumn, before: string | null = null): Promise<void> => {
+    async (ticket: BoardTicket, target: Column, before: string | null = null): Promise<void> => {
       if (ticket.id in useMainbus.getState().pendingMoves || ticket.state.column === target) return
       try {
         const result = before === null ? await move(ticket.id, target) : await move(ticket.id, target, before)
@@ -393,7 +419,7 @@ export function Board(): ReactElement {
   )
 
   // Stable props and per-column arrays, so a refresh re-renders only the cards that changed.
-  const onMove = useCallback((t: BoardTicket, to: ManualColumn) => void moveTicket(t, to), [moveTicket])
+  const onMove = useCallback((t: BoardTicket, to: Column) => void moveTicket(t, to), [moveTicket])
   const onArchive =useCallback(async (t: BoardTicket): Promise<void> => {
     const { announce, refreshBoard } = useMainbus.getState()
     try {
@@ -451,7 +477,7 @@ export function Board(): ReactElement {
   )
   const [drop, setDrop] = useState<DropAt | null>(null)
   // Needs you is a strip while no ticket is in it; a search doesn't count, so the columns don't jump while typing.
-  const needsYouCollapsed = !tickets.some((t) => t.state.column === 'needs_you' && !(t.id in pendingMoves))
+  const needsYouCollapsed = !tickets.some((t) => (pendingMoves[t.id] ?? t.state.column) === 'needs_you')
   const reducedMotion = useReducedMotion()
   // The empty state's New ticket button is gone once the first ticket exists, so focus can have nowhere to return to
   // after the dialog closes: once the dialog is gone and focus is on nothing, send it to the header's button.
@@ -503,13 +529,14 @@ export function Board(): ReactElement {
       const t = tickets.find((x) => x.id === id)
       return t ? `ticket #${t.number} ${t.title}` : 'ticket'
     }
-    const where = (id: unknown): string => {
-      const title = columnTitle(id)
-      return id === 'in_progress' ? `${title}, which proposes starting it` : title
-    }
     const yoursOf = (id: unknown): boolean => {
       const t = tickets.find((x) => x.id === id)
       return !!t && !agentsMayAct(t)
+    }
+    // In progress proposes a start only for an agent's card; the user's own is simply moved there.
+    const where = (id: unknown, activeId: unknown): string => {
+      const title = columnTitle(id)
+      return id === 'in_progress' && !yoursOf(activeId) ? `${title}, which proposes starting it` : title
     }
     const spot = (active: Active, over: Over): string | undefined => {
       const at = dropFor(active, over)
@@ -530,10 +557,9 @@ export function Board(): ReactElement {
         // dnd-kit reports the column the card started in right after the pick-up; that would drown "Picked up".
         if (tickets.find((t) => t.id === active.id)?.state.column === over.id && !moved.current) return undefined
         moved.current = true
-        if (over.id === 'in_progress' && yoursOf(active.id)) return `${name(active.id)} is over In progress, which takes only agents' tickets.`
         const at = spot(active, over)
         if (at) lastSpot.current = `${over.id}:${at}`
-        return `${name(active.id)} is over ${where(over.id)}${at ? `, ${at}` : ''}.`
+        return `${name(active.id)} is over ${where(over.id, active.id)}${at ? `, ${at}` : ''}.`
       },
       // Inside a column, only a new place is worth saying.
       onDragMove: ({ active, over }) => {
@@ -542,15 +568,11 @@ export function Board(): ReactElement {
         if (!at || lastSpot.current === `${over.id}:${at}`) return undefined
         lastSpot.current = `${over.id}:${at}`
         moved.current = true
-        return `${name(active.id)} is over ${where(over.id)}, ${at}.`
+        return `${name(active.id)} is over ${where(over.id, active.id)}, ${at}.`
       },
       onDragEnd: ({ active, over }) => {
         if (!over) return `${name(active.id)} was dropped outside a column and stays where it was.`
-        if (over.id === 'in_progress' && yoursOf(active.id)) {
-          const t = tickets.find((x) => x.id === active.id)
-          return `#${t?.number} is yours, so it can't go to In progress; it stays where it was.`
-        }
-        if (over.id === 'in_progress') {
+        if (over.id === 'in_progress' && !yoursOf(active.id)) {
           return `${name(active.id)} was dropped on In progress: the orchestrator panel proposes starting it.`
         }
         const t = tickets.find((x) => x.id === active.id)
@@ -596,17 +618,17 @@ export function Board(): ReactElement {
 
   function onDragEnd({ active, over }: DragEndEvent): void {
     setDrop(null)
-    const target = over ? String(over.id) : null
+    const target = over ? (String(over.id) as Column) : null
     const ticket = tickets.find((t) => t.id === active.id)
     if (!ticket || target === null || !over) return
-    if (ticket.state.column === 'in_progress' || ticket.state.column === 'needs_you') return
+    if (isLocked(ticket)) return
     const at = dropFor(active, over)
-    if (isManual(target)) {
+    if (lanesFor(ticket).includes(target)) {
       if (ticket.state.column !== target) void moveTicket(ticket, target, at?.before ?? null)
       else if (at && !filteringRef.current && at.position - 1 !== (orderRef.current.get(at.column) ?? []).indexOf(ticket.id)) {
         void onReorder(ticket, at.before, at.position)
       }
-    } else if (target === 'in_progress' && agentsMayAct(ticket)) void onPropose(ticket)
+    } else if (target === 'in_progress' && canDropOn(ticket, 'in_progress')) void onPropose(ticket)
   }
 
   return (
@@ -743,6 +765,7 @@ export function Board(): ReactElement {
       ) : (
         <DndContext
           sensors={sensors}
+          collisionDetection={collisionDetection}
           onDragEnd={onDragEnd}
           onDragMove={onDragSpot}
           onDragOver={onDragSpot}
@@ -793,7 +816,7 @@ interface ColumnProps {
   id: Column
   title: string
   tickets: BoardTicket[]
-  pendingMoves: Record<string, ManualColumn>
+  pendingMoves: Record<string, Column>
   recentlyChanged: Record<string, number>
   /** A search is on: an empty column says "No matches" instead of the quiet placeholder, and reordering is off. */
   filtering: boolean
@@ -803,7 +826,7 @@ interface ColumnProps {
   dropBefore: string | null | undefined
   onReorder: (ticket: BoardTicket, before: string | null, position: number) => void
   onOpen: (id: string) => void
-  onMove: (ticket: BoardTicket, to: ManualColumn) => void
+  onMove: (ticket: BoardTicket, to: Column) => void
   onPropose: (ticket: BoardTicket) => void
   /** Opens Merge… for a ticket in Review. */
   onMerge: (ticket: BoardTicket) => void
@@ -831,11 +854,10 @@ const BoardColumn = memo(function BoardColumn({
   /** Needs you with no tickets: a narrow strip with its title and count, like Done's, that never opens. */
   collapsed?: boolean
 }): ReactElement {
-  const { setNodeRef, isOver: overRaw, active } = useDroppable({ id, disabled: !isManual(id) && id !== 'in_progress' })
-  // In progress takes only agents' tickets: a card of yours over it doesn't light the lane up as a target.
-  const isOver = overRaw && !(id === 'in_progress' && active?.data.current?.yours)
+  // Every lane is a droppable; which ones a card may land on is `collisionDetection`'s call, by the card's owner.
+  const { setNodeRef, isOver } = useDroppable({ id })
   const headingId = `column-${id}`
-  if (collapsed) return <CollapsedLane ref={setNodeRef} title={title} headingId={headingId} />
+  if (collapsed) return <CollapsedLane ref={setNodeRef} title={title} headingId={headingId} over={isOver} />
   return (
     <Paper
       ref={setNodeRef}
@@ -1121,7 +1143,7 @@ const DraggableTicket = memo(function DraggableTicket({
   const reorderTo = (position: number, before: string | null): void => onReorder(ticket, before, position)
   // A running ticket can't be dragged or moved from the board: leaving In progress or Needs you stops its agent, so
   // it takes the ticket view's confirmed move.
-  const locked = ticket.state.column === 'in_progress' || ticket.state.column === 'needs_you'
+  const locked = isLocked(ticket)
   const { setNodeRef, setActivatorNodeRef, attributes, listeners, transform, isDragging } = useDraggable({
     id: ticket.id,
     data: { yours: !agentsMayAct(ticket) },
@@ -1251,7 +1273,7 @@ const DraggableTicket = memo(function DraggableTicket({
             <Menu.Divider />
           </>
         )}
-        {MANUAL.map((m) => (
+        {menuLanes(ticket).map((m) => (
           <Menu.Item key={m.id} disabled={moving || ticket.state.column === m.id} onClick={() => onMove(ticket, m.id)}>
             Move to {m.title}
           </Menu.Item>

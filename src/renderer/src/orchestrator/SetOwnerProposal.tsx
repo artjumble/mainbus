@@ -3,12 +3,13 @@ import type { ReactElement } from 'react'
 import type { SetOwnerPayload, SetOwnerResult } from '../../../shared/proposals'
 import { YouBadge } from '../board/YouBadge'
 import { useMainbus } from '../store'
-import { HAND_TO_AGENTS_EFFECT } from '../ticket/HandToAgentsModal'
+import { handBackNote, HAND_TO_AGENTS_EFFECT } from '../ticket/HandToAgentsModal'
 import type { ProposalView } from './proposalView'
 
 const MINE_EFFECT = 'No agent will start on it; unattended mode and start proposals skip it.'
 
 function Body({ payload }: { payload: SetOwnerPayload }): ReactElement {
+  const column = useMainbus((st) => st.tickets.find((t) => t.id === payload.ticketId)?.state.column)
   return (
     <Stack gap={2}>
       <Group gap="xs" wrap="nowrap">
@@ -17,7 +18,7 @@ function Body({ payload }: { payload: SetOwnerPayload }): ReactElement {
       </Group>
       <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{`Why: ${payload.reason}`}</Text>
       <Text size="sm" c="dimmed">
-        {payload.owner === 'human' ? MINE_EFFECT : HAND_TO_AGENTS_EFFECT}
+        {payload.owner === 'human' ? MINE_EFFECT : `${HAND_TO_AGENTS_EFFECT}${handBackNote(column)}`}
       </Text>
     </Stack>
   )

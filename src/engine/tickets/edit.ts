@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { Criterion, EditedField, EditedValues, RunSettings, Ticket, TicketPatch } from '../../shared/domain'
+import { agentsMayAct } from '../../shared/owner'
 import { parsePayload, ProposalInvalid } from '../proposals/kind'
 import { PRESET_NAME_MAX } from '../../shared/domain'
 import { ticketFields } from './validate'
@@ -109,6 +110,8 @@ export function planEdit(
  */
 export function whyNotEditable(ticket: Ticket, column: string, runOpen: boolean): string | null {
   if (column === 'done') return `#${ticket.number} is Done, and Done tickets can't be edited`
+  // The user's own ticket has no run behind In progress or Needs you: nothing is told of an edit.
+  if (!agentsMayAct(ticket)) return null
   if (runOpen || column === 'in_progress') {
     return `#${ticket.number} has a run open, and editing it would change what its agents were given without telling them. Tell the user to stop the run first, or to let it finish`
   }
