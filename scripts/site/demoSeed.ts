@@ -30,6 +30,8 @@ export interface DemoTicket {
   labels: string[]
   column: 'backlog' | 'ready'
   kind?: 'investigate'
+  /** A ticket the person keeps for themselves: no agents work on it. */
+  owner?: 'human'
 }
 
 function git(cwd: string, ...args: string[]): void {
@@ -153,7 +155,7 @@ export const TICKETS: Record<WorkspaceKey, DemoTicket[]> = {
       n: 7,
       title: 'Add a sitemap.xml',
       intent: 'Search engines should find every product page. Generate a sitemap.xml at build time.',
-      spec: 'Write `dist/sitemap.xml` from the product catalogue during `pnpm build`.',
+      spec: 'Write `dist/sitemap.xml` from the product catalog during `pnpm build`.',
       criteria: ['Every product page is listed', 'The file validates against the sitemap schema'],
       labels: ['seo'],
       column: 'ready'
@@ -202,6 +204,16 @@ export const TICKETS: Record<WorkspaceKey, DemoTicket[]> = {
       criteria: [],
       labels: ['docs'],
       column: 'backlog'
+    },
+    {
+      n: 13,
+      title: 'Sign the CDN contract',
+      intent: 'The CDN vendor’s contract needs a signature before ticket #10 can start.',
+      spec: '',
+      criteria: [],
+      labels: ['admin'],
+      column: 'backlog',
+      owner: 'human'
     }
   ],
   'field-notes': [
