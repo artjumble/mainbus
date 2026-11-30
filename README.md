@@ -12,6 +12,7 @@ The name comes from the "main bus" pattern in Factorio: one central line that fe
 - **One git worktree per ticket.** Each ticket gets its own branch (`mainbus/<n>-<slug>`) and a worktree in Mainbus's data folder, outside your repo. Agents never touch your checkout, and several tickets can run side by side. Moving a ticket to Done removes the worktree, but never one with uncommitted work.
 - **Lineups of role agents.** The default lineup is Planner → Implementer → Reviewer, and each workspace can reorder, add or edit roles. A second lineup, for Investigate tickets, has one read-only Investigator. Each role is a fresh agent that hands off to the next one with a summary. A Reviewer can hand work back to the Implementer, up to three round trips, after which the ticket comes to you.
 - **Your words are the acceptance bar.** The ticket's intent is kept verbatim and given to every role as the standard it may not widen. Anything beyond it has to come back to you as a question.
+- **Tickets that are yours.** Set a ticket's owner to **Me** in New ticket, or choose **Mine** in a ticket's move menu, and no agent starts on it: it's a task you do yourself. The ticket view offers **Mark done**, **Hand to agents** (to give it to the lineup) and **Ask the orchestrator about this ticket**. The board marks these cards and can filter by Mine, Agents' or All. The orchestrator can create them and convert a ticket either way.
 - **Images on tickets.** Paste, drop or pick images on a ticket. Mainbus stores them in its data folder, outside your repo, and every role can see them.
 - **Run settings per ticket.** The **Run settings** dialog chooses which roles run, the model and effort for each, and extra instructions. **Save** keeps them on the ticket, **Reset to defaults** clears them and **Cancel** leaves it as it was; nothing in the dialog starts the ticket. Every way of starting it uses them: Start, unattended mode, dragging to In progress and the orchestrator's start proposals.
 - **Questions and permissions as cards.** Agents ask through a Mainbus tool rather than a terminal prompt, and anything that needs approval shows as a card with Allow once, Always allow in this workspace, or Deny. The ticket moves to Needs you until you answer.
@@ -154,7 +155,7 @@ Mainbus is an experiment in building software with AI agents. That includes usin
 
 ## Status
 
-Mainbus is a personal tool: one user, one machine, Windows first. It runs on your own Claude subscription through the official CLI.
+Mainbus is a personal tool: one user, one machine. It runs on your own Claude subscription through the official CLI. Windows is the platform today. macOS and Linux are work in progress: there are build-from-source steps below, but no released packages or installers, and rough edges are expected.
 
 | Milestone | Scope | Built | State |
 |---|---|---|---|
@@ -173,7 +174,7 @@ Work continues as tickets on Mainbus's own board.
 
 ### Requirements
 
-- Windows 11. Mainbus has only been built and run on Windows, and the stable build and the `mainbus` CLI launcher are PowerShell and `.cmd` scripts.
+- Windows 11 today. macOS (Apple silicon) and Linux are work in progress; see "macOS and Linux (work in progress)" below. The steps outside that section are the Windows ones.
 - Node.js 24, [pnpm](https://pnpm.io/) 9 and Git.
 - [Claude Code](https://docs.claude.com/en/docs/claude-code) on your PATH and signed in. Mainbus checks this at startup and never runs the login itself.
 - Optional: the [GitHub CLI](https://cli.github.com/), signed in, to open pull requests at Review.
@@ -193,9 +194,13 @@ pnpm dev
 
 **The tray.** Closing the window while agents are open hides Mainbus to the tray, and the first time it says so in a notification. Closing it with no agents open quits. To always quit, set **When I close the window** to **Always quit** in Workspace settings. Quit from the tray icon's menu to stop everything.
 
+**macOS and Linux (work in progress).** Neither has an installer or a released package; you build from source.
+
+**macOS (from source).** The build is for Apple silicon (arm64) only and is ad-hoc signed, so it runs on the Mac that built it. `pnpm build:stable` builds and installs it under `~/Library/Application Support/Mainbus`, and `pnpm run run:stable` starts it. The `mainbus` CLI launcher is installed in `bin` there (see "Let other agents file tickets"). Run these from your own terminal, not from an agent.
+
 **Linux (from source).** On Ubuntu 24.04, AppArmor blocks Electron's sandbox when it runs from `node_modules`. Run `sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0`, or `sudo chown root node_modules/electron/dist/chrome-sandbox && sudo chmod 4755 node_modules/electron/dist/chrome-sandbox`. Here closing the window minimizes it while agents are open, so it stays in the taskbar or dock; close it from there again to quit. The launcher badge shows only with a matching `app.mainbus.desktop` file in `~/.local/share/applications`.
 
-**Linux packages.** On Linux, build with `pnpm build && pnpm exec electron-builder --linux`. That gives `dist/mainbus_<version>_amd64.deb` and an AppImage. Install the deb with `sudo apt install ./dist/mainbus_*.deb`, then start Mainbus from the app menu or with `mainbus-app`. `mainbus` is the CLI, in any terminal. The deb sets up the Chromium sandbox, including on Ubuntu 24.04. The AppImage needs libfuse2 (`libfuse2t64` on Ubuntu 24.04) and unprivileged user namespaces, which Ubuntu 24.04's AppArmor blocks, so prefer the deb there. Never run Mainbus with `--no-sandbox`.
+**Linux packages (work in progress).** These are built locally, not released. Build with `pnpm build && pnpm exec electron-builder --linux`. That gives `dist/mainbus_<version>_amd64.deb` and an AppImage. Install the deb with `sudo apt install ./dist/mainbus_*.deb`, then start Mainbus from the app menu or with `mainbus-app`. `mainbus` is the CLI, in any terminal. The deb sets up the Chromium sandbox, including on Ubuntu 24.04. The AppImage needs libfuse2 (`libfuse2t64` on Ubuntu 24.04) and unprivileged user namespaces, which Ubuntu 24.04's AppArmor blocks, so prefer the deb there. Never run Mainbus with `--no-sandbox`.
 
 **Notifications and the Start Menu shortcut.** The packaged build (the stable build) keeps a Start Menu shortcut so Windows will show Mainbus's notifications. Development runs, tests and any run with `MAINBUS_HOME` set don't create one.
 
