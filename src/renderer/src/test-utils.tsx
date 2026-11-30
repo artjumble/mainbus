@@ -77,6 +77,7 @@ export function makeTicket(overrides: Partial<BoardTicket> = {}, state: Partial<
     promotedFrom: null,
     runSettings: null,
     owner: 'agent',
+    setAsideRunId: null,
     setup: null,
     runSettingsNotices: [],
     edits: [],

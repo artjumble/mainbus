@@ -135,6 +135,16 @@ describe('mainbus ticket list and show', () => {
     await b.engine.invoke('ticket.create', { title: 'User ticket', intent: 'Mine', spec: 'S', criteria: ['c'], labels: [], column: 'ready' })
   })
 
+  it('shows a ticket of the user as yours, with its lane and owner', async () => {
+    const mine = await b.engine.invoke('ticket.create', { title: 'My post', intent: 'Mine', spec: 'S', criteria: [], labels: [], column: 'ready' })
+    await b.engine.invoke('ticket.setOwner', mine.id, 'human')
+    await b.engine.invoke('ticket.move', mine.id, 'in_progress')
+    const r = await run(['ticket', 'list'])
+    expect(r.stdout).toMatch(/#3 +in_progress +yours \(no agent\) +My post/)
+    const json = JSON.parse((await run(['ticket', 'list', '--json', '--column', 'in_progress'])).stdout) as unknown[]
+    expect(json).toEqual([expect.objectContaining({ number: 3, column: 'in_progress', owner: 'human' })])
+  })
+
   it('lists for people and as JSON, with a column filter', async () => {
     const r = await run(['ticket', 'list'])
     expect(r.code).toBe(EXIT.ok)

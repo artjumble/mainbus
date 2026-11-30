@@ -187,6 +187,7 @@ describe('intake list and get', () => {
         column: 'ready',
         phase: 'not_started',
         agentStatus: null,
+        owner: 'agent',
         labels: ['ui'],
         source: null,
         prUrl: null,
@@ -218,6 +219,7 @@ describe('intake list and get', () => {
       column: 'backlog',
       phase: 'not_started',
       agentStatus: null,
+      owner: 'agent',
       intent: [
         { text: valid.intent, at: expect.any(String), source: { kind: 'agent', ...source } },
         { text: 'User addition', at: expect.any(String), source: null }

@@ -65,6 +65,7 @@ const ticket: Ticket = {
   promotedFrom: null,
   runSettings: null,
   owner: 'agent',
+  setAsideRunId: null,
   setup: null,
   doneAt: null,
   archivedAt: null,

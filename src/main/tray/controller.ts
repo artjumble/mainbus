@@ -1,6 +1,7 @@
 import type { AppNavigation, BoardTicket, CommandArgs, CommandName, CommandResult, EngineEvent } from '../../shared/api'
 import type { Workspace } from '../../shared/domain'
 import { arrivals, countActivity, snapshotOf, type Activity, type Arrival, type ColumnSnapshot } from './activity'
+import { agentsMayAct } from '../../shared/owner'
 import { closeAction } from './closePolicy'
 import { badgeDescription, badgeText, needsYouLabel, stillRunningText, toastText, tooltipText, type ToastText } from './text'
 import { ToastBatcher, type Timer } from './toasts'
@@ -145,7 +146,7 @@ export class TrayController {
       const tickets = boards[i]!
       found.push(...arrivals(this.snapshots.get(ws.id) ?? null, tickets))
       next.set(ws.id, snapshotOf(tickets))
-      this.needsYouByWorkspace.set(ws.id, tickets.filter((t) => t.state.column === 'needs_you').length)
+      this.needsYouByWorkspace.set(ws.id, tickets.filter((t) => t.state.column === 'needs_you' && agentsMayAct(t)).length)
     })
     this.snapshots = next
     this.workspaces = workspaces

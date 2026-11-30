@@ -28,6 +28,11 @@ describe('countActivity', () => {
 })
 
 describe('arrivals', () => {
+  test('a human ticket the user drags into Needs you or Review is not an arrival', () => {
+    const prev = snapshotOf([ticket('t1', 'ready', null, { owner: 'human' }), ticket('t2', 'ready', null, { owner: 'human' })])
+    expect(arrivals(prev, [ticket('t1', 'needs_you', null, { owner: 'human' }), ticket('t2', 'review', null, { owner: 'human' })])).toEqual([])
+  })
+
   test('the first snapshot only seeds: nothing arrives at launch', () => {
     expect(arrivals(null, [ticket('t1', 'needs_you')])).toEqual([])
   })

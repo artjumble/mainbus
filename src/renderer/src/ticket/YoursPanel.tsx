@@ -55,7 +55,7 @@ export function YoursPanel({
           Past runs on this ticket appear in the activity timeline.
         </Text>
       </Stack>
-      <HandToAgentsModal number={ticket.number} opened={asking} onClose={() => setAsking(false)} onConfirm={onHandToAgents} />
+      <HandToAgentsModal number={ticket.number} column={ticket.state.column} opened={asking} onClose={() => setAsking(false)} onConfirm={onHandToAgents} />
     </Center>
   )
 }

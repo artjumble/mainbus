@@ -85,7 +85,7 @@ export function createMcpServer(target: IntakeTarget, cwd: string): McpServer {
     {
       title: 'List Mainbus tickets',
       description:
-        "Lists the tickets on the user's Mainbus board (number, title, column, phase, labels, who filed it, pull request). " +
+        "Lists the tickets on the user's Mainbus board (number, title, column, phase, owner, labels, who filed it, pull request). " +
         'Call it before create_ticket to avoid duplicates. Optionally filter by column. Archived tickets (old Done ones) are left out; ' +
         'archivedCount says how many there are, archived: true lists them instead of the rest, and get_ticket reads any ticket by number.',
       inputSchema: {

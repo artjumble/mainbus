@@ -50,6 +50,8 @@ export function arrivals(prev: ColumnSnapshot | null, tickets: BoardTicket[]): A
   for (const t of tickets) {
     const column = t.state.column
     if (column !== 'needs_you' && column !== 'review') continue
+    // The user's own ticket in these lanes is where they put it, not an agent asking for them.
+    if (!agentsMayAct(t)) continue
     if (prev.get(t.id) === column) continue
     out.push({ workspaceId: t.workspaceId, ticketId: t.id, number: t.number, title: t.title, column, summary: t.state.summary })
   }

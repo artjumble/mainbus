@@ -120,6 +120,8 @@ export const tickets = sqliteTable(
     runSettings: text('run_settings'),
     /** Who works on the ticket: 'agent' (the default) or 'human' (the user; no agent ever starts on it). */
     owner: text('owner').notNull().default('agent'),
+    /** The run that was the latest when the ticket was handed back to agents; its end no longer decides the column. */
+    setAsideRunId: text('set_aside_run_id'),
     /** The state of the workspace's setup command in this ticket's folder (JSON of TicketSetup); null when none applies. */
     setup: text('setup'),
     /** When the ticket last entered Done; null outside Done. Backfilled from updated_at for tickets already Done, so approximate. */

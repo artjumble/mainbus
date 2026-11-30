@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
-import type { Criterion, IntentEntry, OwnerChange, TicketOwner, NewTicketInput, PullRequest, RunSettings, Ticket, TicketKind, TicketRef, TicketPatch, TicketSetup } from '../../shared/domain'
+import type { Column, Criterion, IntentEntry, OwnerChange, TicketOwner, NewTicketInput, PullRequest, RunSettings, Ticket, TicketKind, TicketRef, TicketPatch, TicketSetup } from '../../shared/domain'
 import type { Db } from '../db/open'
 import { criteria, ticketOwnerChanges, tickets } from '../db/schema'
 
@@ -46,7 +46,7 @@ export interface TicketRepo {
    * Moves the ticket to a column. Into Backlog or Ready it takes `rank` (a position among that column) or, with none
    * given, the bottom; Done leaves the rank as it is.
    */
-  setManualColumn(id: string, column: 'backlog' | 'ready' | 'done', rank?: number): Promise<Ticket>
+  setManualColumn(id: string, column: Column, rank?: number): Promise<Ticket>
   /** Sets the ticket's rank (a number, or 'bottom' for after every other ticket in the workspace). */
   setRank(id: string, rank: number | 'bottom'): Promise<Ticket>
   /** Sets several ranks in one batch (a rebalance). */
@@ -60,7 +60,18 @@ export interface TicketRepo {
   /** Saves the ticket's run settings, already checked; null clears them, back to the lineup's defaults. */
   setRunSettings(id: string, settings: RunSettings | null): Promise<Ticket>
   /** Sets who owns the ticket and records the change for its Activity, in one batch. Run settings are untouched. Callers check the rules. */
-  setOwner(id: string, owner: TicketOwner): Promise<Ticket>
+  setOwner(
+    id: string,
+    owner: TicketOwner,
+    change?: {
+      /** The column to store with the new owner; left as it is when absent. */
+      column?: Column
+      /** Also moves the ticket to the bottom of the workspace's ranks. */
+      toBottom?: boolean
+      /** The run the hand-back sets aside (or null to clear it); left as it is when absent. */
+      setAsideRunId?: string | null
+    }
+  ): Promise<Ticket>
   /** The owner changes of these tickets, oldest first, by ticket id (tickets with none are absent). */
   ownerChangesFor(ids: string[]): Promise<Map<string, OwnerChange[]>>
   /**
@@ -115,6 +126,7 @@ function toTicket(row: TicketRow, ticketCriteria: Criterion[]): Ticket {
     promotedFrom: row.promotedFrom,
     runSettings: row.runSettings === null ? null : (JSON.parse(row.runSettings) as RunSettings),
     owner: row.owner === 'human' ? 'human' : 'agent',
+    setAsideRunId: row.setAsideRunId,
     setup: row.setup === null ? null : (JSON.parse(row.setup) as TicketSetup),
     doneAt: row.doneAt,
     archivedAt: row.archivedAt,
@@ -478,12 +490,14 @@ export function createTicketRepo(db: Db, now: () => Date): TicketRepo {
       return get(id)
     },
 
-    async setOwner(id, owner) {
-      const [row] = await db.select({ id: tickets.id }).from(tickets).where(eq(tickets.id, id))
+    async setOwner(id, owner, change) {
+      const [row] = await db.select({ id: tickets.id, workspaceId: tickets.workspaceId }).from(tickets).where(eq(tickets.id, id))
       if (!row) throw new Error(`Ticket not found: ${id}`)
       const at = now().toISOString()
+      const moved = change?.column === undefined ? {} : change.toBottom ? { manualColumn: change.column, rank: bottomRank(row.workspaceId) } : { manualColumn: change.column }
+      const marker = change?.setAsideRunId !== undefined ? { setAsideRunId: change.setAsideRunId } : {}
       await db.batch([
-        db.update(tickets).set({ owner, updatedAt: at }).where(eq(tickets.id, id)),
+        db.update(tickets).set({ owner, updatedAt: at, ...moved, ...marker }).where(eq(tickets.id, id)),
         db.insert(ticketOwnerChanges).values({ id: randomUUID(), ticketId: id, owner, at })
       ])
       return get(id)

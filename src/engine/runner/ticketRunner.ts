@@ -5,6 +5,7 @@ import {
   ANSWERED_VIA,
   type CardVia,
   type DeclaredWait,
+  type Column,
   type Decision,
   type DecisionAnswer,
   type Effort,
@@ -22,7 +23,7 @@ import {
 } from '../../shared/domain'
 import type { AgentEvent, StoredEvent, ThreadEvent, ThreadRun, UsageEvent } from '../../shared/events'
 import { defaultFor, EFFORTS, EXTRA_INSTRUCTIONS_MAX, modelAllowed, resolveModelEffort } from '../../shared/models'
-import { agentsMayAct, yoursText } from '../../shared/owner'
+import { agentsMayAct, lanesFor, yoursText } from '../../shared/owner'
 import { applyRunSettings } from '../../shared/runSettings'
 import { clockTime } from '../../shared/waiting'
 import { sessionUsageSoFar } from '../../shared/usageTotals'
@@ -798,8 +799,11 @@ export class TicketRunner {
     return this.serial(ticketId, () => this.moveToDoneNow(ticketId))
   }
 
-  /** Moves a ticket to Backlog or Ready in its turn, so it can't slip in between `start` and the run it creates. */
-  moveToColumn(ticketId: string, column: 'backlog' | 'ready', rank?: number): Promise<void> {
+  /**
+   * Moves a ticket to a column (any but Done) in its turn, so it can't slip in between `start` and the run it creates.
+   * An agent's ticket takes only Backlog and Ready; the user's own may go to any lane.
+   */
+  moveToColumn(ticketId: string, column: Exclude<Column, 'done'>, rank?: number): Promise<void> {
     return this.serial(ticketId, () => this.moveToColumnNow(ticketId, column, rank))
   }
 
@@ -850,7 +854,7 @@ export class TicketRunner {
     const activePhase: Phase = run && roles ? roleIn(roles, run).activePhase : 'not_started'
     const state = currentState({
       ticket,
-      run: run ? { endReason: run.endReason, events: await this.repos.runs.events(run.id) } : null,
+      run: run && run.id !== ticket.setAsideRunId ? { endReason: run.endReason, events: await this.repos.runs.events(run.id) } : null,
       pendingDecisions: pending,
       deferredDecisions: deferred,
       processAlive: run ? this.live.has(run.id) || this.isLaunching(ticketId) : false,
@@ -1023,7 +1027,15 @@ export class TicketRunner {
       if ((latest && latest.endReason === null) || this.isLaunching(ticketId)) {
         throw new Error(`#${ticket.number} has a run open; stop it before changing who owns it`)
       }
-      return this.repos.tickets.setOwner(ticketId, owner)
+      if (owner === 'human') {
+        // The ticket stays in the lane it is showing.
+        const shown = (await this.inspect(ticketId, false)).state.column
+        return this.repos.tickets.setOwner(ticketId, owner, { column: shown })
+      }
+      // Handing back: In progress, Needs you and Review are the agents' lanes, so the ticket goes to Ready. An earlier
+      // run no longer decides its column; a new run does.
+      const handBack = ticket.manualColumn === 'in_progress' || ticket.manualColumn === 'needs_you' || ticket.manualColumn === 'review'
+      return this.repos.tickets.setOwner(ticketId, owner, { ...(handBack ? { column: 'ready' as const, toBottom: true } : {}), setAsideRunId: latest?.id ?? null })
     })
   }
 
@@ -1542,14 +1554,16 @@ export class TicketRunner {
     await settleWithin(live.done, STOP_DRAIN_MS)
   }
 
-  private async moveToColumnNow(ticketId: string, column: 'backlog' | 'ready', rank?: number): Promise<void> {
+  private async moveToColumnNow(ticketId: string, column: Exclude<Column, 'done'>, rank?: number): Promise<void> {
+    const mover = await this.repos.tickets.get(ticketId)
+    if (!lanesFor(mover).includes(column)) throw new Error(`#${mover.number}'s lane comes from its runs; it can't be put in ${column.replace('_', ' ')}`)
     const run = await this.repos.runs.latest(ticketId)
     if (run && run.endReason === null) throw new Error('Stop the agent on this ticket before moving it')
     // A handed-off or failed run keeps the ticket in Review or Needs you, so the move would not show.
     // Out of Done it does show: the ticket goes back to Review or Needs you.
     const current = await this.repos.tickets.get(ticketId)
     const ended = run && (run.endReason === 'handoff' || run.endReason === 'failed')
-    if (ended && current.manualColumn !== 'done' && agentsMayAct(current)) throw new Error(ENDED_RUN_MOVE)
+    if (ended && current.manualColumn !== 'done' && agentsMayAct(current) && current.setAsideRunId !== run.id) throw new Error(ENDED_RUN_MOVE)
     const ticket = await this.repos.tickets.setManualColumn(ticketId, column, rank)
     this.deps.emit({ type: 'board.changed', workspaceId: ticket.workspaceId })
   }

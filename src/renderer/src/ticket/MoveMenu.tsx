@@ -1,27 +1,31 @@
 import { Button, Group, Menu, Modal, Stack, Text } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { useRef, useState, type ReactElement } from 'react'
-import { agentsMayAct } from '../../../shared/owner'
+import type { Column } from '../../../shared/domain'
+import { agentsMayAct, lanesFor } from '../../../shared/owner'
 import { invoke } from '../api'
 import { asOwnChange } from '../board/ownChanges'
 import { showError } from '../notify'
-import { HandToAgentsModal } from './HandToAgentsModal'
-import { useMainbus, type BoardTicket, type ManualColumn } from '../store'
+import { HandToAgentsModal, movesToReady } from './HandToAgentsModal'
+import { useMainbus, type BoardTicket } from '../store'
 
-const TARGETS: { id: ManualColumn; title: string }[] = [
-  { id: 'backlog', title: 'Backlog' },
-  { id: 'ready', title: 'Ready' },
-  { id: 'done', title: 'Done' }
-]
+const TITLES: Record<Column, string> = {
+  backlog: 'Backlog',
+  ready: 'Ready',
+  in_progress: 'In progress',
+  needs_you: 'Needs you',
+  review: 'Review',
+  done: 'Done'
+}
 
 const ASKED_MESSAGE = "This ticket's folder is no longer a git worktree. Open the ticket to decide whether to delete it."
 const DIRTY_MESSAGE = 'This ticket has uncommitted changes in its folder. Ask the Implementer to commit them first.'
 
 /** Moves the ticket and says so when the engine can't finish (uncommitted changes, or a folder that needs the user's answer) or refuses. */
 export async function moveWithNotices(
-  move: (id: string, to: ManualColumn) => Promise<'moved' | 'dirty' | 'asked'>,
+  move: (id: string, to: Column) => Promise<'moved' | 'dirty' | 'asked'>,
   ticketId: string,
-  to: ManualColumn
+  to: Column
 ): Promise<void> {
   try {
     const result = await move(ticketId, to)
@@ -49,7 +53,7 @@ interface Props {
 export function MoveMenu({ ticket, openRun, disabled }: Props): ReactElement {
   const move = useMainbus((s) => s.moveTicket)
   const announce = useMainbus((s) => s.announce)
-  const [asking, setAsking] = useState<ManualColumn | null>(null)
+  const [asking, setAsking] = useState<Column | null>(null)
   const [moving, setMoving] = useState(false)
   const [handing, setHanding] = useState(false)
   const opener = useRef<HTMLButtonElement>(null)
@@ -60,7 +64,7 @@ export function MoveMenu({ ticket, openRun, disabled }: Props): ReactElement {
     setTimeout(() => opener.current?.focus(), 0)
   }
 
-  async function run(to: ManualColumn): Promise<void> {
+  async function run(to: Column): Promise<void> {
     setMoving(true)
     try {
       await moveWithNotices(move, ticket.id, to)
@@ -69,7 +73,7 @@ export function MoveMenu({ ticket, openRun, disabled }: Props): ReactElement {
     }
   }
 
-  function choose(to: ManualColumn): void {
+  function choose(to: Column): void {
     if (openRun) setAsking(to)
     else void run(to)
   }
@@ -85,7 +89,7 @@ export function MoveMenu({ ticket, openRun, disabled }: Props): ReactElement {
   async function setOwner(owner: 'human' | 'agent'): Promise<boolean> {
     try {
       await asOwnChange(ticket.id, () => invoke('ticket.setOwner', ticket.id, owner).then(() => undefined))
-      announce(owner === 'human' ? `Marked #${ticket.number} as yours` : `Handed #${ticket.number} to agents`)
+      announce(owner === 'human' ? `Marked #${ticket.number} as yours` : `Handed #${ticket.number} to agents${movesToReady(ticket.state.column) ? '; it moved to Ready' : ''}`)
       return true
     } catch (err) {
       showError(err, owner === 'human' ? "Can't mark it as yours" : "Can't hand it to agents")
@@ -93,7 +97,8 @@ export function MoveMenu({ ticket, openRun, disabled }: Props): ReactElement {
     }
   }
 
-  const target = TARGETS.find((t) => t.id === asking)?.title ?? ''
+  const target = asking === null ? '' : TITLES[asking]
+  const targets = lanesFor(ticket).map((id) => ({ id, title: TITLES[id] }))
   return (
     <>
       <Menu position="bottom-end" withinPortal>
@@ -103,7 +108,7 @@ export function MoveMenu({ ticket, openRun, disabled }: Props): ReactElement {
           </Button>
         </Menu.Target>
         <Menu.Dropdown>
-          {TARGETS.map((t) => (
+          {targets.map((t) => (
             <Menu.Item key={t.id} disabled={ticket.state.column === t.id} onClick={() => choose(t.id)}>
               {t.title}
             </Menu.Item>
@@ -117,7 +122,7 @@ export function MoveMenu({ ticket, openRun, disabled }: Props): ReactElement {
           )}
         </Menu.Dropdown>
       </Menu>
-      <HandToAgentsModal number={ticket.number} opened={handing} onClose={() => setHanding(false)} onConfirm={() => setOwner('agent')} returnFocus={false} />
+      <HandToAgentsModal number={ticket.number} column={ticket.state.column} opened={handing} onClose={() => setHanding(false)} onConfirm={() => setOwner('agent')} returnFocus={false} />
       <Modal opened={asking !== null && openRun !== null} onClose={close} title={`Move to ${target}`} returnFocus={false}>
         <Stack gap="md">
           <Text size="sm">
