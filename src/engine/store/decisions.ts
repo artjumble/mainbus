@@ -11,7 +11,7 @@ import { decisions, holds, tickets } from '../db/schema'
  *   other ("Keep going") reaches the agent as an answer.
  * - missing_worktree: the run's folder is gone after a restart; one option recreates it from `branch` and continues, the other stops the run.
  * - setup_failed: the workspace's setup command failed in the ticket's folder; Retry runs it again, Start without setup continues without it, Stop stops the run.
- * - leftover_folder: the ticket's own folder is no longer a git worktree but still holds files; one option deletes it and moves the ticket to Done, the other keeps it.
+ * - leftover_folder: the ticket's own folder is no longer a git worktree but still holds files; one option deletes it and moves the ticket to Done (as Won't do when `wontDo` is set, which the answer then carries out), the other keeps it.
  * - round_trip: the pair has gone back and forth too often; "Keep going" does the hand-back, "Take over" stops.
  */
 export type DecisionAction =
@@ -19,7 +19,7 @@ export type DecisionAction =
   | { kind: 'round_trip'; fromRoleId: string; toRoleId: string; details: string }
   | { kind: 'missing_worktree'; path: string; branch: string }
   | { kind: 'setup_failed' }
-  | { kind: 'leftover_folder'; path: string }
+  | { kind: 'leftover_folder'; path: string; wontDo?: { reason: string | null; release: boolean } }
 
 export interface DecisionRepo {
   open(
@@ -27,6 +27,8 @@ export interface DecisionRepo {
     action?: DecisionAction): Promise<Decision>
   /** What Mainbus does with the decision's answer itself, or null when the answer goes to the agent as it is. */
   actionOf(id: string): Promise<DecisionAction | null>
+  /** Replaces what the decision's answer does; the decision stays as it is. */
+  setAction(id: string, action: DecisionAction): Promise<void>
   /** Throws unless the decision is still open (pending or deferred), and releases its hold; for one already answered, says where from ("Already answered from the board"). */
   answer(id: string, a: DecisionAnswer, via: CardVia): Promise<Decision>
   /**
@@ -172,6 +174,10 @@ export function createDecisionRepo(db: Db, now: () => Date): DecisionRepo {
         answeredAt: null
       })
       return get(id)
+    },
+
+    async setAction(id, action) {
+      await db.update(decisions).set({ action: JSON.stringify(action) }).where(eq(decisions.id, id))
     },
 
     async actionOf(id) {

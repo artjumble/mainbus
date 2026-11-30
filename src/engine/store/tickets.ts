@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
-import type { Column, Criterion, IntentEntry, OwnerChange, TicketOwner, NewTicketInput, PullRequest, RunSettings, Ticket, TicketKind, TicketRef, TicketPatch, TicketSetup } from '../../shared/domain'
+import type { Column, Criterion, IntentEntry, OwnerChange, TicketOwner, NewTicketInput, PullRequest, RunSettings, Ticket, TicketKind, TicketOutcome, TicketRef, TicketPatch, TicketSetup } from '../../shared/domain'
 import type { Db } from '../db/open'
-import { criteria, ticketOwnerChanges, tickets } from '../db/schema'
+import { criteria, ticketDependencies, ticketDependencyNotes, ticketOwnerChanges, tickets } from '../db/schema'
 
 export interface TicketRepo {
   create(input: NewTicketInput): Promise<Ticket>
@@ -47,6 +47,12 @@ export interface TicketRepo {
    * given, the bottom; Done leaves the rank as it is.
    */
   setManualColumn(id: string, column: Column, rank?: number): Promise<Ticket>
+  /**
+   * Closes the ticket as Won't do: moves it to Done (keeping its first Done time) and records the outcome with the reason,
+   * in one batch, so nothing ever sees it Done without the outcome. A ticket already marked keeps its first outcome time and
+   * takes the new reason. `releaseDependentIds` stop being blocked by it, each with a 'blocker_removed' note.
+   */
+  closeAsWontDo(id: string, opts: { reason: string | null; releaseDependentIds?: string[] }): Promise<Ticket>
   /** Sets the ticket's rank (a number, or 'bottom' for after every other ticket in the workspace). */
   setRank(id: string, rank: number | 'bottom'): Promise<Ticket>
   /** Sets several ranks in one batch (a rebalance). */
@@ -130,6 +136,7 @@ function toTicket(row: TicketRow, ticketCriteria: Criterion[]): Ticket {
     setup: row.setup === null ? null : (JSON.parse(row.setup) as TicketSetup),
     doneAt: row.doneAt,
     archivedAt: row.archivedAt,
+    outcome: row.outcome === 'wont_do' ? ({ kind: 'wont_do', reason: row.outcomeReason, at: row.outcomeAt ?? row.updatedAt } satisfies TicketOutcome) : null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt
   }
@@ -165,6 +172,9 @@ export function appendIntentStatement(db: Db, id: string, entry: IntentEntry): B
     .where(eq(tickets.id, id))
 }
 
+/** What a search for a Won't do ticket may type (a straight or curly apostrophe), so "won", "wont" and "won't do" find it. */
+const WONT_DO_WORDS = ["won't do", 'won’t do', 'wont do']
+
 /** The conditions for a workspace's archived tickets that match the board's search; `query` is optional. */
 function archivedMatch(workspaceId: string, rawQuery: string | undefined): (SQL | undefined)[] {
   const conds: (SQL | undefined)[] = [eq(tickets.workspaceId, workspaceId), isNotNull(tickets.archivedAt)]
@@ -176,6 +186,8 @@ function archivedMatch(workspaceId: string, rawQuery: string | undefined): (SQL 
       const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
       const text = or(
         sql`lower(${tickets.title}) like ${like} escape '\\'`,
+        sql`lower(coalesce(${tickets.outcomeReason}, '')) like ${like} escape '\\'`,
+        ...(q.length >= 3 && WONT_DO_WORDS.some((w) => w.includes(q)) ? [sql`${tickets.outcome} = 'wont_do'`] : []),
         sql`exists (select 1 from json_each(${tickets.labels}) where lower(value) like ${like} escape '\\')`,
         sql`exists (select 1 from json_each(${tickets.intent}) where lower(json_extract(value, '$.text')) like ${like} escape '\\')`
       )
@@ -184,6 +196,9 @@ function archivedMatch(workspaceId: string, rawQuery: string | undefined): (SQL 
   }
   return conds
 }
+
+/** What leaving Done clears with the rest of the Done state: a Won't do outcome goes with it. */
+const NO_OUTCOME = { outcome: null, outcomeReason: null, outcomeAt: null }
 
 export function createTicketRepo(db: Db, now: () => Date): TicketRepo {
   async function criteriaFor(ticketId: string): Promise<Criterion[]> {
@@ -433,12 +448,60 @@ export function createTicketRepo(db: Db, now: () => Date): TicketRepo {
       if (column === 'done') {
         await patchRow(id, { manualColumn: column, doneAt: sql`coalesce(${tickets.doneAt}, ${now().toISOString()})` })
       } else if (rank !== undefined) {
-        await patchRow(id, { manualColumn: column, doneAt: null, archivedAt: null, archiveBatchId: null, restoredAt: null, rank })
+        await patchRow(id, { manualColumn: column, doneAt: null, archivedAt: null, archiveBatchId: null, restoredAt: null, ...NO_OUTCOME, rank })
       } else {
         const [row] = await db.select({ workspaceId: tickets.workspaceId }).from(tickets).where(eq(tickets.id, id))
         if (!row) throw new Error(`Ticket not found: ${id}`)
-        await patchRow(id, { manualColumn: column, doneAt: null, archivedAt: null, archiveBatchId: null, restoredAt: null, rank: bottomRank(row.workspaceId) })
+        await patchRow(id, { manualColumn: column, doneAt: null, archivedAt: null, archiveBatchId: null, restoredAt: null, ...NO_OUTCOME, rank: bottomRank(row.workspaceId) })
       }
+      return get(id)
+    },
+
+    async closeAsWontDo(id, opts) {
+      const [row] = await db.select({ id: tickets.id }).from(tickets).where(eq(tickets.id, id))
+      if (!row) throw new Error(`Ticket not found: ${id}`)
+      const at = now().toISOString()
+      const release = [...new Set(opts.releaseDependentIds ?? [])]
+      const links =
+        release.length === 0
+          ? []
+          : await db
+              .select({ ticketId: ticketDependencies.ticketId })
+              .from(ticketDependencies)
+              .where(and(eq(ticketDependencies.blockedById, id), inArray(ticketDependencies.ticketId, release)))
+      const released = links.map((l) => l.ticketId)
+      const items: BatchItem<'sqlite'>[] = [
+        db
+          .update(tickets)
+          .set({
+            manualColumn: 'done',
+            doneAt: sql`coalesce(${tickets.doneAt}, ${at})`,
+            outcome: 'wont_do',
+            outcomeReason: opts.reason,
+            outcomeAt: sql`case when ${tickets.outcome} = 'wont_do' then coalesce(${tickets.outcomeAt}, ${at}) else ${at} end`,
+            updatedAt: at
+          })
+          .where(eq(tickets.id, id))
+      ]
+      if (released.length > 0) {
+        const [self] = await db.select({ number: tickets.number, title: tickets.title }).from(tickets).where(eq(tickets.id, id))
+        items.push(db.delete(ticketDependencies).where(and(eq(ticketDependencies.blockedById, id), inArray(ticketDependencies.ticketId, released))))
+        for (const dependent of released) {
+          items.push(
+            db.insert(ticketDependencyNotes).values({
+              id: randomUUID(),
+              ticketId: dependent,
+              kind: 'blocker_removed',
+              at,
+              blockers: JSON.stringify([{ number: self!.number, title: self!.title }]),
+              via: null
+            })
+          )
+        }
+        items.push(db.update(tickets).set({ updatedAt: at }).where(inArray(tickets.id, released)))
+      }
+      const [first, ...rest] = items
+      await db.batch([first!, ...rest])
       return get(id)
     },
 

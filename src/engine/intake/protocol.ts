@@ -80,6 +80,10 @@ export interface IntakeStatus {
   agentStatus: AgentStatus | null
   /** 'human' for the user's own ticket: its column is where the user put it, and its phase says no agent is working on it. */
   owner: TicketOwner
+  /** 'wont_do' when the user closed the ticket as dropped: it sits in Done but was not finished. Null otherwise. */
+  outcome: 'wont_do' | null
+  /** The user's reason for dropping it; null when none was given or the ticket wasn't dropped. */
+  outcomeReason: string | null
 }
 
 export interface IntakeTicketSummary extends IntakeStatus {

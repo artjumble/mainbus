@@ -85,7 +85,8 @@ export function createMcpServer(target: IntakeTarget, cwd: string): McpServer {
     {
       title: 'List Mainbus tickets',
       description:
-        "Lists the tickets on the user's Mainbus board (number, title, column, phase, owner, labels, who filed it, pull request). " +
+        "Lists the tickets on the user's Mainbus board (number, title, column, phase, owner, outcome, labels, who filed it, pull request). " +
+        "A ticket with outcome wont_do was dropped by the user, not finished, though it sits in Done; outcomeReason says why. " +
         'Call it before create_ticket to avoid duplicates. Optionally filter by column. Archived tickets (old Done ones) are left out; ' +
         'archivedCount says how many there are, archived: true lists them instead of the rest, and get_ticket reads any ticket by number.',
       inputSchema: {
@@ -107,7 +108,7 @@ export function createMcpServer(target: IntakeTarget, cwd: string): McpServer {
     'get_ticket',
     {
       title: 'Read a Mainbus ticket',
-      description: "Reads one ticket on the user's Mainbus board by number: title, intent, spec, criteria, labels, status and pull request.",
+      description: "Reads one ticket on the user's Mainbus board by number: title, intent, spec, criteria, labels, status (with outcome and outcomeReason when it was dropped as Won't do) and pull request.",
       inputSchema: { number: z.number().int().describe('The ticket number, as in #12') }
     },
     ({ number }) => call(async () => JSON.stringify(await request(target, 'get', { cwd, number }), null, 2))

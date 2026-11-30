@@ -131,7 +131,7 @@ export const startLineup: ProposalKind<StartLineupPayload, StartLineupResult> = 
       extraInstructions,
       ...(preset ? { preset } : {}),
       // The user asked for it: the card says it is blocked, and confirming starts it anyway.
-      ...(open.length > 0 ? { blockedBy: open.map((b) => ({ number: b.number, title: b.title })) } : {})
+      ...(open.length > 0 ? { blockedBy: open.map((b) => ({ number: b.number, title: b.title, ...(b.wontDo ? { wontDo: true } : {}) })) } : {})
     }
   },
 

@@ -2,7 +2,7 @@ import { BOARD_COLUMNS, inBoardOrder } from '../../shared/boardOrder'
 import { agentsMayAct } from '../../shared/owner'
 import fs from 'node:fs/promises'
 import type { BoardTicket } from '../../shared/api'
-import { openBlockers } from '../../shared/dependencies'
+import { blockerTag, openBlockers } from '../../shared/dependencies'
 import type { BaseTestsSummary, Column, Decision, LineupPreset, LineupRole, Phase, RoleStatus, StuckEpisode, UsageState, Workspace } from '../../shared/domain'
 import type { StoredEvent, ThreadEvent } from '../../shared/events'
 import { ordinal } from '../../shared/queue'
@@ -94,11 +94,17 @@ function title(t: BoardTicket): string {
   return `#${t.number} ${data('title', oneLine(t.title), true)}`
 }
 
-/** " · blocked by #39, #40 (not Done; don't propose starting it)" while a blocker isn't Done, else nothing. */
+/** " · blocked by #39, #40 (not Done; don't propose starting it)" while a blocker isn't Done, else nothing. A dropped blocker reads "#40 (won't do)". */
 function blockedText(t: BoardTicket): string {
   const open = openBlockers(t.blockedBy)
   if (open.length === 0) return ''
-  return ` · blocked by ${open.map((b) => `#${b.number}`).join(', ')} (not Done; don't propose starting it)`
+  return ` · blocked by ${open.map(blockerTag).join(', ')} (not Done; don't propose starting it)`
+}
+
+/** " · won't do: the reason" for a ticket the user closed without finishing it (it sits in Done), else nothing. The reason is the user's text. */
+function outcomeText(t: BoardTicket): string {
+  if (!t.outcome) return ''
+  return ` · won't do (dropped, not finished${t.outcome.reason === null ? '' : `; the user's reason: ${data('reason', oneLine(t.outcome.reason), true)}`})`
 }
 
 /** " · behind main" or " · conflicts with main (propose_update_from_main)" for an open ticket whose branch lags the base, else nothing. */
@@ -439,7 +445,7 @@ export function createReadTools(deps: ReadToolDeps): OrchestratorReadToolHandler
       const hidden = archived !== true && archivedCount > 0 ? `\n(+${archivedCount} archived; pass archived: true to list them)` : ''
       if (tickets.length === 0) return `No ${kind}${where} in ${oneLine(b.ws.name)}.${hidden}`
       const line = (t: (typeof tickets)[number]): string =>
-          `- ${title(t)} · ${COLUMNS[t.state.column]}${phaseText(t)}${agentsMayAct(t) ? ` · active role: ${activeRole(t)}` : ''} · labels: ${labels(t)}` +
+          `- ${title(t)} · ${COLUMNS[t.state.column]}${outcomeText(t)}${phaseText(t)}${agentsMayAct(t) ? ` · active role: ${activeRole(t)}` : ''} · labels: ${labels(t)}` +
           queuedText(t) +
           limitText(t, usage) +
           heldText(t) +
@@ -485,7 +491,7 @@ export function createReadTools(deps: ReadToolDeps): OrchestratorReadToolHandler
         : 'None.'
       const baseTests = (await deps.baseTests?.(found.ws).catch(() => null)) ?? null
       const sections = [
-        `## Ticket ${title(t)}${filedByAgent(t) ? ` ${AGENT_FILED_SUFFIX}` : ''}\nKind: ${t.kind === 'investigate' ? 'Investigate' : 'Change'} · column: ${COLUMNS[t.state.column]}${phaseText(t)}${heldText(t)} · owner: ${agentsMayAct(t) ? 'agents' : 'the user (no agent works on it; never propose starting it)'}${blockedText(t)}`,
+        `## Ticket ${title(t)}${filedByAgent(t) ? ` ${AGENT_FILED_SUFFIX}` : ''}\nKind: ${t.kind === 'investigate' ? 'Investigate' : 'Change'} · column: ${COLUMNS[t.state.column]}${outcomeText(t)}${phaseText(t)}${heldText(t)} · owner: ${agentsMayAct(t) ? 'agents' : 'the user (no agent works on it; never propose starting it)'}${blockedText(t)}`,
         ...(promoted.length ? [promoted.join('\n')] : []),
         ...intentSections(t),
         t.spec ? `## Spec${byAgent}\n${data('spec', t.spec)}` : `## Spec\nNone.`,

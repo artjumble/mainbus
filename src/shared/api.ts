@@ -382,6 +382,17 @@ export interface EngineCommands {
   /** Moving to done can answer 'dirty': the worktree has uncommitted work and the ticket stays where it was. */
   'ticket.move'(id: string, c: Column, before?: string | null): 'moved' | 'dirty' | 'asked'
   /**
+   * Closes the ticket as Won't do: moves it to Done and records that it was dropped, with an optional reason. Done tickets can
+   * be marked too (or have the reason changed). `releaseDependents` stops the open tickets it blocks from being blocked by it.
+   * A ticket with an open run needs `stopRun`, which stops it first; with uncommitted work in its folder nothing is stopped
+   * and the answer is 'dirty' (`stopped` says whether the run had already been stopped). 'asked': its folder needs a question
+   * answered first, and the answer closes it this way. Reached only from the app, never by the orchestrator.
+   */
+  'ticket.wontDo'(
+    id: string,
+    opts?: { reason?: string; releaseDependents?: boolean; stopRun?: boolean }
+  ): { outcome: 'moved' | 'dirty' | 'asked'; stopped: boolean }
+  /**
    * Moves a ticket within its column, Backlog or Ready: just above the ticket `before`, or to the bottom when null.
    * Refused when the ticket is in another column, or `before` isn't in the same column. Not a move: nothing else changes.
    */

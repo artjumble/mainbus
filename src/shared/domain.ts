@@ -477,8 +477,19 @@ export interface Ticket {
   doneAt: string | null
   /** Set only on Done tickets: archived ones leave the board and the orchestrator's list, and stay Done everywhere else. */
   archivedAt: string | null
+  /** How a Done ticket was closed when it was dropped instead of finished (Won't do); null for a finished ticket and outside Done. */
+  outcome: TicketOutcome | null
   createdAt: string
   updatedAt: string
+}
+
+/** A ticket closed without being finished: it sits in Done, but counts as neither finished nor a satisfied blocker. */
+export interface TicketOutcome {
+  kind: 'wont_do'
+  /** Why it was dropped; null when none was given. */
+  reason: string | null
+  /** When it was marked. */
+  at: string
 }
 
 /**
@@ -750,7 +761,10 @@ export interface Blocker {
   id: string
   number: number
   title: string
+  /** It is Done and finished; a Won't do ticket is in Done too, but is not finished. */
   done: boolean
+  /** It was closed as Won't do: still a blocker, since its work will not happen. */
+  wontDo: boolean
   /** It is Done and archived: off the board, but still a ticket you can open. */
   archived: boolean
 }
@@ -764,13 +778,13 @@ export interface TicketRef {
 }
 
 /** What the Archive view lists for each archived ticket. */
-export type ArchivedTicket = Pick<Ticket, 'id' | 'number' | 'title' | 'labels' | 'kind' | 'doneAt'> & { archivedAt: string }
+export type ArchivedTicket = Pick<Ticket, 'id' | 'number' | 'title' | 'labels' | 'kind' | 'doneAt' | 'outcome'> & { archivedAt: string }
 
 /** What happened with a ticket's blockers, for its Activity and the orchestrator. */
 export interface DependencyNote {
   id: string
   at: string
-  kind: 'unblocked' | 'started_blocked'
+  kind: 'unblocked' | 'started_blocked' | 'blocker_removed'
   blockers: { number: number; title: string }[]
   /** How a start-anyway was asked for; null for unblocked. */
   via: 'ticket' | 'proposal' | null
