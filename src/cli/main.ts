@@ -13,6 +13,8 @@ export interface Io {
   /** Where the command was run: recorded as the agent's folder, and the base of relative paths. */
   cwd: string
   mode: 'stable' | 'dev'
+  /** The user's home directory, for the default data home; the OS's when omitted. Tests inject one. */
+  homedir?: string
   stdout(text: string): void
   stderr(text: string): void
   readStdin(): Promise<string>
@@ -196,7 +198,7 @@ export async function main(argv: string[], io: Io): Promise<number> {
     return command === undefined ? EXIT.usage : EXIT.ok
   }
 
-  const target = resolveTarget(io.env, io.mode, io.cwd)
+  const target = resolveTarget(io.env, io.mode, io.cwd, io.homedir)
   const refusal = refusalUnderAgent(io.env, target)
   if (refusal) {
     io.stderr(`${refusal}\n`)

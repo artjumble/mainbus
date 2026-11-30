@@ -5,9 +5,12 @@ import { makeTestBoard, type TestBoard } from '../engine/intake/testBoard'
 import { EXIT, main, type Io } from './main'
 
 let b: TestBoard
+/** The home directory every run sees, inside the temp folder: no test can resolve the user's real data home. */
+let fakeHome: string
 
 beforeEach(async () => {
   b = await makeTestBoard()
+  fakeHome = path.join(b.tmp, 'home')
 })
 
 afterEach(async () => {
@@ -28,6 +31,7 @@ async function run(argv: string[], over: Partial<Io> = {}): Promise<Run> {
     env: { MAINBUS_HOME: b.paths.root },
     cwd: b.repoPath,
     mode: 'dev',
+    homedir: fakeHome,
     stdout: (t) => (stdout += t),
     stderr: (t) => (stderr += t),
     readStdin: async () => '',
@@ -195,10 +199,16 @@ describe('when it cannot or must not reach the app', () => {
 
   it("exits 4 whenever the home is the one of the app running the agent, however it's named", async () => {
     const local = path.join(b.tmp, 'local')
-    const own = path.join(local, 'Mainbus-dev')
+    // The default dev home and the variables that place it, per platform (see resolveHome).
+    const { own, defaultHomeEnv } =
+      process.platform === 'win32'
+        ? { own: path.join(local, 'Mainbus-dev'), defaultHomeEnv: { LOCALAPPDATA: local } }
+        : process.platform === 'darwin'
+          ? { own: path.join(fakeHome, 'Library', 'Application Support', 'Mainbus-dev'), defaultHomeEnv: {} }
+          : { own: path.join(local, 'mainbus-dev'), defaultHomeEnv: { XDG_DATA_HOME: local } }
     const homes: Record<string, string | undefined>[] = [
       // The default home, with MAINBUS_HOME unset.
-      { LOCALAPPDATA: local },
+      defaultHomeEnv,
       // MAINBUS_HOME naming the app's own home: no way around the refusal.
       { MAINBUS_HOME: own },
       { MAINBUS_HOME: `${own}${path.sep}` },

@@ -100,7 +100,7 @@ describe('on macOS', () => {
     const file = `/tmp/Jo O'Neil/"q" $HOME !x \`id\` *?/bin/mainbus`
     const claude = mac({ kind: 'stable', program: [file], env: { MAINBUS_HOME: "/a b/'c'" }, exists: true }).claude!
     const words = claude.split(' -- ')[1]!
-    const out = spawnSync('sh', ['-c', `for a in ${words}; do printf '%s\0' "$a"; done`], { encoding: 'utf8' })
+    const out = spawnSync('sh', ['-c', `for a in ${words}; do printf '%s\\0' "$a"; done`], { encoding: 'utf8' })
     expect(out.stdout.split('\0').slice(0, -1)).toEqual([file, 'mcp'])
     const env = claude.match(/--env (.*) --scope/)![1]!
     const e = spawnSync('sh', ['-c', `for a in ${env}; do printf '%s' "$a"; done`], { encoding: 'utf8' })

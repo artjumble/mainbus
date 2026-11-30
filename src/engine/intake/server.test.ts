@@ -6,7 +6,6 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NotRunningError, request } from '../../cli/client'
-import { resolveHome } from '../home'
 import { intakeEndpoint } from './endpoint'
 import { MAX_LINE_BYTES } from './protocol'
 import { startIntakeServer } from './server'
@@ -225,9 +224,11 @@ describe('intake server', () => {
 
 describe('intakeEndpoint', () => {
   it('names a pipe from the data home, the same however the path is written', () => {
-    const env = { LOCALAPPDATA: 'C:\\Users\\x\\AppData\\Local' }
-    const stable = intakeEndpoint(resolveHome(env, 'stable', 'C:\\Users\\x').root, 'win32')
-    const dev = intakeEndpoint(resolveHome(env, 'dev', 'C:\\Users\\x').root, 'win32')
+    // The roots are joined with path.win32 here: resolveHome joins with the host's path module, which off Windows
+    // would not produce a Windows root.
+    const local = 'C:\\Users\\x\\AppData\\Local'
+    const stable = intakeEndpoint(path.win32.join(local, 'Mainbus'), 'win32')
+    const dev = intakeEndpoint(path.win32.join(local, 'Mainbus-dev'), 'win32')
     expect(stable).toMatch(/^\\\\\.\\pipe\\mainbus-[0-9a-f]{16}$/)
     expect(dev).not.toBe(stable)
     expect(intakeEndpoint('c:\\users\\x\\appdata\\local\\MAINBUS\\', 'win32')).toBe(stable)
