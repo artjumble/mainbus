@@ -107,3 +107,56 @@ test('a ticket of the user: the You badge and accent on the board, the "This tic
     }
   }
 })
+
+test('a ticket of the user moves through all six lanes by the card menu, and keeps its lane over a reload', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mainbus-e2e-'))
+  let app: ElectronApplication | undefined
+  try {
+    const home = path.join(tmp, 'home')
+    const repo = makeRepo(tmp, 'web-app')
+    const env: Record<string, string> = {}
+    for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v
+    delete env['ELECTRON_RUN_AS_NODE']
+    app = await electron.launch({
+      args: ['.'],
+      cwd: root,
+      env: { ...env, MAINBUS_HOME: home, MAINBUS_RUNTIME: 'fake:e2e/fixtures/ask-then-handoff-by-role.json', MAINBUS_TEST_REPO: repo }
+    })
+    const page = await app.firstWindow()
+    await addWorkspace(page)
+    await expect(page.getByRole('button', { name: 'New ticket' })).toBeVisible()
+
+    const mine = await invoke(page, 'ticket.create', { title: 'Write the post', intent: 'Write the post', spec: '', criteria: [], labels: [], column: 'ready' })
+    await invoke(page, 'ticket.setOwner', mine.id, 'human')
+    const laneOf = async (): Promise<string | undefined> => {
+      const board = await invoke<{ tickets: { id: string; state: { column: string } }[] }>(page, 'board.get')
+      return board.tickets.find((t) => t.id === mine.id)?.state.column
+    }
+
+    const steps = [
+      ['In progress', 'in_progress'],
+      ['Needs you', 'needs_you'],
+      ['Review', 'review'],
+      ['Backlog', 'backlog'],
+      ['Ready', 'ready'],
+      ['Done', 'done']
+    ] as const
+    for (const [title, column] of steps) {
+      const card = page.locator(`[data-ticket-card="${mine.id}"]`)
+      await card.click({ button: 'right' })
+      await page.getByRole('menuitem', { name: `Move to ${title}`, exact: true }).click()
+      await expect.poll(laneOf).toBe(column)
+      await page.reload()
+      await expect(page.getByRole('button', { name: 'New ticket' })).toBeVisible()
+      expect(await laneOf()).toBe(column)
+      if (column !== 'done') await expect(page.getByRole('region', { name: title }).locator(`[data-ticket-card="${mine.id}"]`)).toHaveCount(1)
+    }
+  } finally {
+    await app?.close()
+    try {
+      fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+    } catch {
+      // A temp folder left behind is harmless.
+    }
+  }
+})
