@@ -264,6 +264,15 @@ describe('the tray', () => {
   })
 })
 
+describe('a ticket of the user in Needs you', () => {
+  test('is not what the needs-you entry opens: the workspace with an agent waiting is', async () => {
+    f.boards.set('w2', [ticket('t7', 'needs_you', 'waiting_on_you', { workspaceId: 'w2' })])
+    await started([ticket('t1', 'needs_you', null, { owner: 'human' })])
+    f.item('1 needs you')?.action()
+    expect(f.navigations).toEqual([{ to: 'needsYou', workspaceId: 'w2' }])
+  })
+})
+
 describe('toasts', () => {
   async function fire(): Promise<void> {
     await f.tick()

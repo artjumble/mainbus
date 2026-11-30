@@ -181,7 +181,7 @@ describe('moving a card by keyboard', () => {
     renderWithMantine(<Board />)
     handle(ticket.number).focus()
     await userEvent.keyboard(' ')
-    await userEvent.keyboard('{ArrowRight}'.repeat(steps))
+    if (steps > 0) await userEvent.keyboard('{ArrowRight}'.repeat(steps))
     return { ticket, move, proposeStart }
   }
 
@@ -202,12 +202,40 @@ describe('moving a card by keyboard', () => {
     await vi.waitFor(() => expect(move).toHaveBeenCalledWith(ticket.id, 'needs_you'))
   })
 
-  test('a card of yours moves on to Review and then Done', async () => {
+  test('a card of yours is carried to Review and dropped there', async () => {
     const { ticket, move } = await carryYours(4)
     await vi.waitFor(() => expect(announced()).toMatch(/is over Review/))
     await userEvent.keyboard(' ')
     await vi.waitFor(() => expect(move).toHaveBeenCalledWith(ticket.id, 'review'))
-    expect(ticket.id).toBeTruthy()
+  })
+
+  test('a card of yours is carried to the Done strip and dropped there', async () => {
+    const { ticket, move } = await carryYours(5)
+    await vi.waitFor(() => expect(announced()).toMatch(/is over Done/))
+    await userEvent.keyboard(' ')
+    await vi.waitFor(() => expect(move).toHaveBeenCalledWith(ticket.id, 'done'))
+  })
+
+  test('a card of yours goes from Review to Needs you by Arrow Left', async () => {
+    const { ticket, move } = await carryYours(0, 'review')
+    // From Review, one step left is Needs you's strip.
+    await userEvent.keyboard('{ArrowLeft}')
+    await vi.waitFor(() => expect(announced()).toMatch(/is over Needs you/))
+    await userEvent.keyboard(' ')
+    await vi.waitFor(() => expect(move).toHaveBeenCalledWith(ticket.id, 'needs_you'))
+  })
+
+  test('an agent card carried right skips Needs you and Review', async () => {
+    const ticket = makeTicket({ title: 'Drag me' }, { column: 'in_progress', phase: 'implementing', agentStatus: 'working' })
+    const other = makeTicket({ title: 'Other' }, { column: 'ready' })
+    useMainbus.setState({ ...initial, workspace, workspaceLoaded: true, boardLoaded: true, tickets: [ticket, other] }, true)
+    layOutColumns()
+    renderWithMantine(<Board />)
+    handle(other.number).focus()
+    await userEvent.keyboard(' ')
+    await userEvent.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}')
+    await vi.waitFor(() => expect(announced()).toMatch(/is over Done/))
+    expect(announced()).not.toMatch(/Needs you|Review/)
   })
 
   test('a card of yours in In progress can be picked up by keyboard and carried out', async () => {

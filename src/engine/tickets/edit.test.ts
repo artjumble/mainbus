@@ -142,6 +142,10 @@ describe('whyNotEditable', () => {
     expect(whyNotEditable(ticket(), column, false)).toBeNull()
   })
 
+  test.each(['in_progress', 'needs_you'])('allows a ticket of the user in %s', (column) => {
+    expect(whyNotEditable(ticket({ owner: 'human', manualColumn: column as never }), column, false)).toBeNull()
+  })
+
   test('refuses a Done ticket', () => {
     expect(whyNotEditable(ticket(), 'done', false)).toBe("#7 is Done, and Done tickets can't be edited")
   })

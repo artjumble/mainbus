@@ -867,6 +867,25 @@ describe('the Needs you column', () => {
     expect(strip().parentElement!.style.gridTemplateColumns).toBe(gridStyle(true).gridTemplateColumns)
   })
 
+  test('opens for a ticket of the user placed there, and its count includes it', () => {
+    const mine = makeTicket({ title: 'Mine', owner: 'human' }, { column: 'needs_you', phase: 'not_started', agentStatus: null })
+    showBoard(mine)
+    renderWithMantine(<Board />)
+    expect(screen.queryByRole('region', { name: 'Needs you, no tickets' })).not.toBeInTheDocument()
+    expect(within(full()).getByText('Mine')).toBeInTheDocument()
+    expect(within(full()).getByTestId('column-count')).toHaveTextContent('1')
+  })
+
+  test('opens at once for a move into it the engine has not answered', () => {
+    const mine = makeTicket({ title: 'Mine', owner: 'human' }, { column: 'ready' })
+    showBoard(mine)
+    renderWithMantine(<Board />)
+    expect(strip()).toBeInTheDocument()
+    act(() => useMainbus.setState({ pendingMoves: { [mine.id]: 'needs_you' } }))
+    expect(screen.queryByRole('region', { name: 'Needs you, no tickets' })).not.toBeInTheDocument()
+    expect(within(full()).getByText('Mine')).toBeInTheDocument()
+  })
+
   test('stays full while a search matches none of its tickets, saying No matches', async () => {
     showBoard(waiting('Which database?'), makeTicket({ title: 'Add docs' }, { column: 'backlog' }))
     renderWithMantine(<Board />)

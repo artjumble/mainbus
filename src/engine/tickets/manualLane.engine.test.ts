@@ -43,6 +43,7 @@ afterEach(async () => {
 const session = (id: string): FakeStep => ({ emit: { kind: 'session', sessionId: id } })
 const turnEnd = (): FakeStep => ({ emit: { kind: 'turn_end', ok: true } })
 const WORKING: FakeStep[] = [session('role-sess'), { waitForSend: true }]
+const FAILING: FakeStep[] = [session('role-sess'), { emit: { kind: 'turn_end', ok: false, error: 'API is down' } }, { emit: { kind: 'turn_end', ok: false, error: 'API is down' } }]
 const HANDING_OFF: FakeStep[] = [session('role-sess'), { callTool: 'handoff', args: { summary: 'Did it', notesForNext: 'n' } }, turnEnd()]
 const QUIET_ORCHESTRATOR: FakeStep[] = [session('orch'), turnEnd(), { waitForSend: true }]
 
@@ -174,6 +175,34 @@ describe('handing a ticket back to agents from a lane an agent owns', () => {
     await engine.invoke('agent.start', t.id)
     await eventually(async () => expect(runtime.specs.length).toBeGreaterThan(earlier))
     await eventually(async () => expect((await ticketOf(engine, t.id)).state.column).toBe('review'))
+  })
+
+  test('with a failed run behind it (Needs you), converting keeps Needs you and handing back lands in Ready', async () => {
+    const { engine } = await makeEngine(FAILING)
+    const t = await newTicket(engine)
+    await engine.invoke('agent.start', t.id)
+    await eventually(async () => expect((await ticketOf(engine, t.id)).state.agentStatus).toBe('failed'))
+    expect((await ticketOf(engine, t.id)).state.column).toBe('needs_you')
+    await engine.invoke('ticket.setOwner', t.id, 'human')
+    expect((await ticketOf(engine, t.id)).state.column).toBe('needs_you')
+    expect((await ticketOf(engine, t.id)).state.agentStatus).toBeNull()
+    await engine.invoke('ticket.setOwner', t.id, 'agent')
+    expect((await ticketOf(engine, t.id)).state.column).toBe('ready')
+    expect((await ticketOf(engine, t.id)).state.agentStatus).toBeNull()
+  })
+
+  test('moving a human ticket with an old run behind it wakes and starts nothing', async () => {
+    const { engine, runtime } = await makeEngine(HANDING_OFF)
+    const t = await newTicket(engine)
+    await engine.invoke('agent.start', t.id)
+    await eventually(async () => expect((await ticketOf(engine, t.id)).state.column).toBe('review'))
+    await engine.invoke('ticket.setOwner', t.id, 'human')
+    const specs = runtime.specs.length
+    const woken = (await wakes(engine)).length
+    for (const lane of ['needs_you', 'in_progress', 'backlog', 'ready'] as const) await engine.invoke('ticket.move', t.id, lane)
+    expect(runtime.specs.length).toBe(specs)
+    expect((await wakes(engine)).length).toBe(woken)
+    expect(await pendingStarts(engine)).toEqual([])
   })
 
   test('from Backlog or Ready it stays where it is', async () => {

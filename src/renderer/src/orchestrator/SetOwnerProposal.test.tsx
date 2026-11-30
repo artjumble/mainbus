@@ -68,3 +68,19 @@ test('the receipt says what happened, with a link to the ticket', () => {
 test('the card has no axe violations', async () => {
   await expectCardAccessible(proposal(), { override: false })
 })
+
+test.each([
+  ['in_progress', true],
+  ['needs_you', true],
+  ['review', true],
+  ['backlog', false]
+] as const)('handing a ticket that is not on the focused board, in %s, says whether it moves to Ready', async (column, moves) => {
+  mockInvoke.mockImplementation(async (command: string) => (command === 'ticket.view' ? { id: 't3', state: { column } } : undefined))
+  renderWithMantine(<ProposalCard proposal={proposal({ payload: { ...PAYLOAD, owner: 'agent' } })} />)
+  const card = screen.getByRole('group', { name: 'Proposal: Hand #3 Check on a Mac to agents' })
+  if (moves) expect(await within(card).findByText(/It moves to Ready\./)).toBeInTheDocument()
+  else {
+    await vi.waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('ticket.view', 't3'))
+    expect(within(card).queryByText(/moves to Ready/)).not.toBeInTheDocument()
+  }
+})

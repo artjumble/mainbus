@@ -1,5 +1,7 @@
 import { Anchor, Group, Stack, Text } from '@mantine/core'
-import type { ReactElement } from 'react'
+import { useEffect, useState, type ReactElement } from 'react'
+import type { Column } from '../../../shared/domain'
+import { invoke } from '../api'
 import type { SetOwnerPayload, SetOwnerResult } from '../../../shared/proposals'
 import { YouBadge } from '../board/YouBadge'
 import { useMainbus } from '../store'
@@ -9,7 +11,20 @@ import type { ProposalView } from './proposalView'
 const MINE_EFFECT = 'No agent will start on it; unattended mode and start proposals skip it.'
 
 function Body({ payload }: { payload: SetOwnerPayload }): ReactElement {
-  const column = useMainbus((st) => st.tickets.find((t) => t.id === payload.ticketId)?.state.column)
+  // The ticket may be in another workspace than the focused board, so its lane is read from the engine, and read again
+  // whenever the focused board changes (a lane moved while the proposal waits).
+  const board = useMainbus((st) => st.tickets)
+  const [column, setColumn] = useState<Column | undefined>()
+  useEffect(() => {
+    if (payload.owner !== 'agent') return
+    let live = true
+    invoke('ticket.view', payload.ticketId)
+      .then((t) => live && setColumn(t.state.column))
+      .catch(() => live && setColumn(undefined))
+    return () => {
+      live = false
+    }
+  }, [payload.ticketId, payload.owner, board])
   return (
     <Stack gap={2}>
       <Group gap="xs" wrap="nowrap">

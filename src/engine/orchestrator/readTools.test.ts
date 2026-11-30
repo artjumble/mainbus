@@ -129,6 +129,37 @@ async function append(runId: string, ...events: ThreadEvent[]): Promise<void> {
   for (const e of events) await repos.runs.append(runId, e)
 }
 
+describe('a ticket of the user placed in an agent lane', () => {
+  async function mineIn(column: 'in_progress' | 'needs_you'): Promise<Ticket> {
+    const t = await ticket({ title: 'Write the post' })
+    await repos.tickets.setOwner(t.id, 'human', { column })
+    views.set(t.id, { state: { column, phase: 'not_started', agentStatus: null }, lineup: [] })
+    return t
+  }
+
+  test('list_workspaces does not count it under Needs you', async () => {
+    await mineIn('needs_you')
+    expect(await tools.listWorkspaces()).toContain('Needs you: 0')
+  })
+
+  test('list_tickets and get_ticket show its lane and owner, and no phase or active role', async () => {
+    const t = await mineIn('in_progress')
+    const list = await tools.listTickets({})
+    expect(list).toContain('In progress')
+    expect(list).toContain('owner: the user')
+    expect(list).not.toMatch(/phase:|active role:/)
+    const one = await tools.getTicket({ number: t.number })
+    expect(one).toContain('column: In progress')
+    expect(one).toContain('owner: the user')
+    expect(one).not.toContain('phase:')
+  })
+
+  test('get_run_status says it is the user own ticket, with no agent working', async () => {
+    const t = await mineIn('needs_you')
+    expect(await tools.getRunStatus({ number: t.number })).toMatch(/Needs you\. It is the user's own ticket: no agent works on it/)
+  })
+})
+
 describe('list_workspaces', () => {
   test('gives the open workspace as a one-item list', async () => {
     expect(await tools.listWorkspaces()).toBe(
