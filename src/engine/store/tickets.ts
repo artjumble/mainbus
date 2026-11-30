@@ -64,8 +64,10 @@ export interface TicketRepo {
     id: string,
     owner: TicketOwner,
     change?: {
-      /** The column to store with the new owner, at the bottom of the board's ranks; left as it is when absent. */
+      /** The column to store with the new owner; left as it is when absent. */
       column?: Column
+      /** Also moves the ticket to the bottom of the workspace's ranks. */
+      toBottom?: boolean
       /** The run the hand-back sets aside (or null to clear it); left as it is when absent. */
       setAsideRunId?: string | null
     }
@@ -492,7 +494,7 @@ export function createTicketRepo(db: Db, now: () => Date): TicketRepo {
       const [row] = await db.select({ id: tickets.id, workspaceId: tickets.workspaceId }).from(tickets).where(eq(tickets.id, id))
       if (!row) throw new Error(`Ticket not found: ${id}`)
       const at = now().toISOString()
-      const moved = change?.column !== undefined ? { manualColumn: change.column, rank: bottomRank(row.workspaceId) } : {}
+      const moved = change?.column === undefined ? {} : change.toBottom ? { manualColumn: change.column, rank: bottomRank(row.workspaceId) } : { manualColumn: change.column }
       const marker = change?.setAsideRunId !== undefined ? { setAsideRunId: change.setAsideRunId } : {}
       await db.batch([
         db.update(tickets).set({ owner, updatedAt: at, ...moved, ...marker }).where(eq(tickets.id, id)),

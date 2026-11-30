@@ -132,6 +132,7 @@ describe('ticket repo', () => {
     const repo = createTicketRepo(db, now)
     const t = await repo.create(input({ column: 'ready' }))
     expect(t).toEqual({
+      setAsideRunId: null,
       id: expect.any(String),
       workspaceId,
       number: 1,

@@ -1035,7 +1035,7 @@ export class TicketRunner {
       // Handing back: In progress, Needs you and Review are the agents' lanes, so the ticket goes to Ready. An earlier
       // run no longer decides its column; a new run does.
       const handBack = ticket.manualColumn === 'in_progress' || ticket.manualColumn === 'needs_you' || ticket.manualColumn === 'review'
-      return this.repos.tickets.setOwner(ticketId, owner, { ...(handBack ? { column: 'ready' as const } : {}), setAsideRunId: latest?.id ?? null })
+      return this.repos.tickets.setOwner(ticketId, owner, { ...(handBack ? { column: 'ready' as const, toBottom: true } : {}), setAsideRunId: latest?.id ?? null })
     })
   }
 
