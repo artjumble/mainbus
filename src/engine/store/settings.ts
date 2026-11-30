@@ -12,14 +12,12 @@ import {
   REVIEW_DONE_WAIT_DEFAULT,
   REVIEW_DONE_WAIT_MAX,
   REVIEW_DONE_WAIT_MIN,
-  THEME_CHOICES,
+  THEME_DEFAULT,
   THEME_IDS,
-  THEME_SETTING_DEFAULT,
   themeOf,
   WHEN_CLOSED_DEFAULT,
   type AppSettings,
   type Effort,
-  type ThemeChoice,
   type ThemeId,
   type ThemeScheme,
   type WhenClosed
@@ -46,18 +44,14 @@ const ORCHESTRATOR_EFFORT = 'orchestrator_effort'
 const REVIEW_DONE = 'review_done'
 const REVIEW_DONE_WAIT = 'review_done_wait'
 const TICKET_FOLDERS_LOCATION = 'ticket_folders_location'
-// The choice: a theme id or 'system'. Before named themes it held 'light', 'dark' or 'system', which are still choices.
+// A theme id. Before Match Windows was removed it could also be 'system': see migrateSystemTheme.
 const THEME = 'theme'
 const VOICE_ENABLED = 'voice_enabled'
 const VOICE_MODEL = 'voice_model'
 const VOICE_LANGUAGE = 'voice_language'
 const VOICE_MICROPHONE = 'voice_microphone'
-// The light and the dark theme Match Windows uses; with no row, Light and Dark, as before named themes.
-const MATCH_WINDOWS: Record<ThemeScheme, string> = { light: 'theme_light', dark: 'theme_dark' }
-
-function isThemeChoice(v: unknown): v is ThemeChoice {
-  return THEME_CHOICES.includes(v as ThemeChoice)
-}
+// The light and the dark theme the removed Match Windows setting used; read once by migrateSystemTheme, then deleted.
+const LEGACY_MATCH_WINDOWS: Record<ThemeScheme, string> = { light: 'theme_light', dark: 'theme_dark' }
 
 function isThemeOf(scheme: ThemeScheme, v: unknown): v is ThemeId {
   return isThemeId(v) && themeOf(v).scheme === scheme
@@ -98,10 +92,14 @@ export interface SettingsRepo {
   setOrchestratorEffort(effort: Effort): Promise<AppSettings>
   /** Stores whether finished tickets are reviewed and the wait in minutes (multiples of 0.5, 1 to 30); rejects anything else. */
   setReviewDone(v: { on?: boolean; waitMinutes?: number }): Promise<AppSettings>
-  /** Stores the theme choice; rejects anything but a theme id or 'system'. */
-  setTheme(v: ThemeChoice): Promise<AppSettings>
-  /** Stores the light or the dark theme Match Windows uses; rejects an unknown id or a theme of the other scheme. */
-  setMatchWindowsTheme(scheme: ThemeScheme, id: ThemeId): Promise<AppSettings>
+  /** Stores the theme; rejects anything but a theme id. */
+  setTheme(v: ThemeId): Promise<AppSettings>
+  /**
+   * Once, for someone who had Match Windows: replaces a stored 'system' with their stored dark theme if the system is
+   * dark, else their light one (Dark or Light if they never picked), and deletes the old light and dark picks.
+   * Does nothing for any other value.
+   */
+  migrateSystemTheme(systemDark: boolean): Promise<void>
   /** Stores the given Voice input settings; rejects a model not offered, an unknown language or a long microphone id. */
   setVoice(patch: Partial<VoiceSettings>): Promise<AppSettings>
   /** Stores where new tickets' folders go (an absolute path), or null for the data home. Shape only: see checkTicketFoldersLocation. */
@@ -118,12 +116,10 @@ export function createSettingsRepo(db: Db): SettingsRepo {
     const rows = await db
       .select()
       .from(appSettings)
-      .where(inArray(appSettings.key, [MAX_AGENTS, WHEN_CLOSED, ORCHESTRATOR_WEB, ORCHESTRATOR_MODEL, ORCHESTRATOR_EFFORT, REVIEW_DONE, REVIEW_DONE_WAIT, TICKET_FOLDERS_LOCATION, THEME, MATCH_WINDOWS.light, MATCH_WINDOWS.dark, VOICE_ENABLED, VOICE_MODEL, VOICE_LANGUAGE, VOICE_MICROPHONE]))
+      .where(inArray(appSettings.key, [MAX_AGENTS, WHEN_CLOSED, ORCHESTRATOR_WEB, ORCHESTRATOR_MODEL, ORCHESTRATOR_EFFORT, REVIEW_DONE, REVIEW_DONE_WAIT, TICKET_FOLDERS_LOCATION, THEME, VOICE_ENABLED, VOICE_MODEL, VOICE_LANGUAGE, VOICE_MICROPHONE]))
     const value = (key: string): string | undefined => rows.find((r) => r.key === key)?.value
     const stored = Number(value(MAX_AGENTS) ?? NaN)
-    const choice = value(THEME)
-    const light = value(MATCH_WINDOWS.light)
-    const dark = value(MATCH_WINDOWS.dark)
+    const theme = value(THEME)
     const model = value(ORCHESTRATOR_MODEL)
     const effort = value(ORCHESTRATOR_EFFORT)
     const voiceModel = value(VOICE_MODEL)
@@ -139,11 +135,7 @@ export function createSettingsRepo(db: Db): SettingsRepo {
       reviewDoneTickets: value(REVIEW_DONE) === 'off' ? false : REVIEW_DONE_DEFAULT,
       reviewDoneWaitMinutes: validReviewWait(wait) ? wait : REVIEW_DONE_WAIT_DEFAULT,
       ticketFoldersLocation: ((v) => (v !== undefined && validLocation(v) ? v : null))(value(TICKET_FOLDERS_LOCATION)),
-      theme: {
-        choice: isThemeChoice(choice) ? choice : THEME_SETTING_DEFAULT.choice,
-        light: isThemeOf('light', light) ? light : THEME_SETTING_DEFAULT.light,
-        dark: isThemeOf('dark', dark) ? dark : THEME_SETTING_DEFAULT.dark
-      },
+      theme: isThemeId(theme) ? theme : THEME_DEFAULT,
       voice: {
         enabled: value(VOICE_ENABLED) === 'off' ? false : VOICE_DEFAULTS.enabled,
         model: isVoiceModelId(voiceModel) ? voiceModel : VOICE_DEFAULTS.model,
@@ -219,7 +211,7 @@ export function createSettingsRepo(db: Db): SettingsRepo {
       return get()
     },
     async setTheme(v) {
-      if (!isThemeChoice(v)) throw new Error(`Theme must be ${THEME_IDS.map((id) => `'${id}'`).join(', ')} or 'system'`)
+      if (!isThemeId(v)) throw new Error(`Theme must be ${THEME_IDS.map((id) => `'${id}'`).join(', ')}`)
       await put(THEME, v)
       return get()
     },
@@ -247,11 +239,18 @@ export function createSettingsRepo(db: Db): SettingsRepo {
       await put(TICKET_FOLDERS_LOCATION, location)
       return get()
     },
-    async setMatchWindowsTheme(scheme, id) {
-      if (scheme !== 'light' && scheme !== 'dark') throw new Error("Match Windows takes a 'light' or a 'dark' theme")
-      if (!isThemeOf(scheme, id)) throw new Error(`The ${scheme} theme Match Windows uses must be a ${scheme} theme`)
-      await put(MATCH_WINDOWS[scheme], id)
-      return get()
+    async migrateSystemTheme(systemDark) {
+      const keys = [THEME, LEGACY_MATCH_WINDOWS.light, LEGACY_MATCH_WINDOWS.dark]
+      const rows = await db.select().from(appSettings).where(inArray(appSettings.key, keys))
+      const value = (key: string): string | undefined => rows.find((r) => r.key === key)?.value
+      if (value(THEME) === 'system') {
+        const scheme: ThemeScheme = systemDark ? 'dark' : 'light'
+        const picked = value(LEGACY_MATCH_WINDOWS[scheme])
+        await put(THEME, isThemeOf(scheme, picked) ? picked : scheme)
+      }
+      if (rows.some((r) => r.key !== THEME)) {
+        await db.delete(appSettings).where(inArray(appSettings.key, [LEGACY_MATCH_WINDOWS.light, LEGACY_MATCH_WINDOWS.dark]))
+      }
     }
   }
 }

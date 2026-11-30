@@ -61,8 +61,8 @@ export interface AppSettings {
   maxAgents: number
   /** What closing the window does: keep running in the tray while agents are open, or always quit. */
   whenClosed: WhenClosed
-  /** "Theme": the theme the app is drawn in, and with Match Windows the light and dark theme it switches between. */
-  theme: ThemeSetting
+  /** "Theme": the theme the app is drawn in. */
+  theme: ThemeId
   /** "Let the orchestrator read web pages": whether it may use WebFetch and WebSearch. On by default. */
   orchestratorWebAccess: boolean
   /** The orchestrator's model: the latest of this family that the user's `claude` offers. Opus by default. */
@@ -132,24 +132,8 @@ export function themeOf(id: ThemeId): ThemeInfo {
   return THEMES.find((t) => t.id === id) ?? THEMES[0]
 }
 
-/** A theme by id, or 'system' (Match Windows, following it while the app runs). Light until the user picks. */
-export type ThemeChoice = ThemeId | 'system'
-export const THEME_CHOICES: readonly ThemeChoice[] = [...THEME_IDS, 'system']
-export const THEME_DEFAULT: ThemeChoice = 'light'
-
-/** The Theme setting: the choice, and the light and the dark theme Match Windows uses. */
-export interface ThemeSetting {
-  choice: ThemeChoice
-  light: ThemeId
-  dark: ThemeId
-}
-export const THEME_SETTING_DEFAULT: ThemeSetting = { choice: THEME_DEFAULT, light: 'light', dark: 'dark' }
-
-/** The theme a Theme setting draws the app in now: Match Windows takes its light or dark pick, as Windows is. */
-export function resolveTheme(setting: ThemeSetting, systemDark: boolean): ThemeId {
-  if (setting.choice !== 'system') return setting.choice
-  return systemDark ? setting.dark : setting.light
-}
+/** The Theme setting is a theme id. Light until the user picks. */
+export const THEME_DEFAULT: ThemeId = 'light'
 
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 

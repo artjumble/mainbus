@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { THEMES, type ThemeChoice, type ThemeId, type ThemeScheme, type ThemeSetting } from '../../../shared/domain'
+import { THEMES, type ThemeId, type ThemeScheme } from '../../../shared/domain'
 import { invoke } from '../api'
 import { expectNoAxeViolations, renderWithMantine } from '../test-utils'
 import { themes } from '../theme'
@@ -11,20 +11,16 @@ vi.mock('../notify', () => ({ showError: vi.fn() }))
 
 const mockInvoke = invoke as unknown as ReturnType<typeof vi.fn>
 
-let storedTheme: ThemeSetting
+let storedTheme: ThemeId
 
 beforeEach(() => {
   mockInvoke.mockReset()
-  storedTheme = { choice: 'light', light: 'light', dark: 'dark' }
+  storedTheme = 'light'
   const settings = () => ({ maxAgents: 3, whenClosed: 'tray', orchestratorWebAccess: true, theme: storedTheme })
   mockInvoke.mockImplementation(async (command: string, ...args: unknown[]) => {
     if (command === 'settings.get') return settings()
     if (command === 'settings.setTheme') {
-      storedTheme = { ...storedTheme, choice: args[0] as ThemeChoice }
-      return settings()
-    }
-    if (command === 'settings.setMatchWindowsTheme') {
-      storedTheme = { ...storedTheme, [args[0] as ThemeScheme]: args[1] as ThemeId }
+      storedTheme = args[0] as ThemeId
       return settings()
     }
     return undefined
@@ -47,24 +43,14 @@ test('does not load anything while the settings are closed', () => {
   expect(mockInvoke).not.toHaveBeenCalled()
 })
 
-test('the theme is Light by default, with a Single theme / Match Windows switch', async () => {
+test('the theme is Light by default, in one picker with no Match Windows switch', async () => {
   renderWithMantine(<ThemeSettings opened />)
-  const mode = await screen.findByRole('radiogroup', { name: 'Theme' })
-  await vi.waitFor(() => expect(within(mode).getByRole('radio', { name: 'Single theme' })).toBeChecked())
-  expect(screen.getByRole('combobox', { name: 'Theme' })).toHaveValue('Light')
-  expect(screen.queryByRole('combobox', { name: 'When Windows is light' })).not.toBeInTheDocument()
-
-  await userEvent.click(within(mode).getByRole('radio', { name: 'Match Windows' }))
-  await vi.waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('settings.setTheme', 'system'))
-  expect(await screen.findByRole('combobox', { name: 'When Windows is light' })).toHaveValue('Light')
-  expect(screen.getByRole('combobox', { name: 'When Windows is dark' })).toHaveValue('Dark')
-  expect(screen.queryByRole('combobox', { name: 'Theme' })).not.toBeInTheDocument()
-
-  // Windows is light in the test, so Single theme keeps the light theme in use.
-  storedTheme.light = 'light-owl'
-  await userEvent.click(within(mode).getByRole('radio', { name: 'Single theme' }))
-  await vi.waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('settings.setTheme', 'light-owl'))
-  expect(await screen.findByRole('combobox', { name: 'Theme' })).toHaveValue('Light Owl')
+  const box = await screen.findByRole('combobox', { name: 'Theme' })
+  await vi.waitFor(() => expect(box).toHaveValue('Light'))
+  expect(screen.getAllByRole('combobox')).toHaveLength(1)
+  expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+  expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
+  expect(screen.queryByText(/Match Windows|When Windows/)).not.toBeInTheDocument()
 })
 
 test('the picker lists every theme, grouped Light and Dark, each with a hidden swatch', async () => {
@@ -126,43 +112,10 @@ test('Escape closes the list without saving', async () => {
   expect(mockInvoke).not.toHaveBeenCalledWith('settings.setTheme', expect.anything())
 })
 
-test('the Match Windows pickers each offer their own scheme and save per scheme', async () => {
-  storedTheme = { choice: 'system', light: 'light', dark: 'dark' }
-  renderWithMantine(<ThemeSettings opened />)
-  const lightList = await openList('When Windows is light')
-  expect(within(lightList).getAllByRole('option')).toHaveLength(names('light').length)
-  expect(within(lightList).queryByRole('group', { name: 'Dark' })).not.toBeInTheDocument()
-  await userEvent.click(within(lightList).getByRole('option', { name: 'Light Owl, light' }))
-  await vi.waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('settings.setMatchWindowsTheme', 'light', 'light-owl'))
-
-  const darkList = await openList('When Windows is dark')
-  expect(within(darkList).getAllByRole('option')).toHaveLength(names('dark').length)
-  await userEvent.click(within(darkList).getByRole('option', { name: 'Night Owl, dark' }))
-  await vi.waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('settings.setMatchWindowsTheme', 'dark', 'night-owl'))
-  expect(storedTheme).toEqual({ choice: 'system', light: 'light-owl', dark: 'night-owl' })
-  expect(await screen.findAllByText(/Sarah Drasner \(MIT\)/)).toHaveLength(2)
-})
-
-test('a Match Windows theme that cannot be saved goes back to the one before', async () => {
-  storedTheme = { choice: 'system', light: 'light', dark: 'dark' }
-  renderWithMantine(<ThemeSettings opened />)
-  const box = await screen.findByRole('combobox', { name: 'When Windows is dark' })
-  await vi.waitFor(() => expect(box).toHaveValue('Dark'))
-  const list = await openList('When Windows is dark')
-  mockInvoke.mockImplementationOnce(async () => {
-    throw new Error('disk full')
-  })
-  await userEvent.click(within(list).getByRole('option', { name: 'Night Owl, dark' }))
-  await vi.waitFor(() => expect(box).toHaveValue('Dark'))
-  expect(storedTheme.dark).toBe('dark')
-})
-
 test('shows the stored theme', async () => {
-  storedTheme = { choice: 'system', light: 'light-owl', dark: 'night-owl' }
+  storedTheme = 'night-owl'
   renderWithMantine(<ThemeSettings opened />)
-  await vi.waitFor(() => expect(screen.getByRole('radio', { name: 'Match Windows' })).toBeChecked())
-  expect(screen.getByRole('combobox', { name: 'When Windows is light' })).toHaveValue('Light Owl')
-  expect(screen.getByRole('combobox', { name: 'When Windows is dark' })).toHaveValue('Night Owl')
+  await vi.waitFor(() => expect(screen.getByRole('combobox', { name: 'Theme' })).toHaveValue('Night Owl'))
 })
 
 test('a theme that cannot be saved goes back to the one before', async () => {
@@ -175,5 +128,5 @@ test('a theme that cannot be saved goes back to the one before', async () => {
   })
   await userEvent.click(within(list).getByRole('option', { name: 'Dark, dark' }))
   await vi.waitFor(() => expect(box).toHaveValue('Light'))
-  expect(storedTheme.choice).toBe('light')
+  expect(storedTheme).toBe('light')
 })

@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { ThemeChoice, ThemeSetting } from '../../../shared/domain'
+import type { ThemeId } from '../../../shared/domain'
 import type { UsageTotals } from '../../../shared/usageTotals'
 import { invoke } from '../api'
 import { expectNoAxeViolations, renderWithMantine } from '../test-utils'
@@ -11,18 +11,18 @@ vi.mock('../notify', () => ({ showError: vi.fn() }))
 
 const mockInvoke = invoke as unknown as ReturnType<typeof vi.fn>
 
-let storedTheme: ThemeSetting
+let storedTheme: ThemeId
 let orchestratorUsage: UsageTotals | null = null
 
 beforeEach(() => {
   mockInvoke.mockReset()
-  storedTheme = { choice: 'light', light: 'light', dark: 'dark' }
+  storedTheme = 'light'
   const settings = () => ({ maxAgents: 3, whenClosed: 'tray', orchestratorWebAccess: true, theme: storedTheme })
   mockInvoke.mockImplementation(async (command: string, ...args: unknown[]) => {
     if (command === 'orchestrator.usage') return orchestratorUsage
     if (command === 'settings.get') return settings()
     if (command === 'settings.setTheme') {
-      storedTheme = { ...storedTheme, choice: args[0] as ThemeChoice }
+      storedTheme = args[0] as ThemeId
       return settings()
     }
     return undefined
@@ -34,8 +34,7 @@ test('the Mainbus settings hold the Theme under Appearance, and nothing of a wor
   const drawer = await screen.findByRole('dialog', { name: 'Mainbus settings' })
   const appearance = within(drawer).getByRole('region', { name: 'Appearance' })
   expect(within(appearance).getByRole('heading', { name: 'Appearance', level: 3 })).toBeInTheDocument()
-  const mode = within(appearance).getByRole('radiogroup', { name: 'Theme' })
-  await vi.waitFor(() => expect(within(mode).getByRole('radio', { name: 'Single theme' })).toBeChecked())
+  expect(within(appearance).queryByRole('radiogroup')).not.toBeInTheDocument()
   const theme = within(appearance).getByRole('combobox', { name: 'Theme' })
   await vi.waitFor(() => expect(theme).toHaveValue('Light'))
 
@@ -62,10 +61,9 @@ test('Esc closes it', async () => {
   expect(onClose).toHaveBeenCalled()
 })
 
-test('the Mainbus settings, with Match Windows open, have no axe violations', async () => {
-  storedTheme = { choice: 'system', light: 'light', dark: 'dark' }
+test('the Mainbus settings have no axe violations', async () => {
   renderWithMantine(<AppSettings opened onClose={() => {}} />)
-  await screen.findByRole('combobox', { name: 'When Windows is dark' })
+  await screen.findByRole('combobox', { name: 'Theme' })
   await expectNoAxeViolations()
 })
 

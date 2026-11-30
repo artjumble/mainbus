@@ -133,6 +133,8 @@ export interface EngineConfig {
   launcher?: AgentLauncher | null
   /** Why the intake pipe couldn't be opened, if it couldn't; shown in the Connect agents settings. */
   intakeError?: () => string | null
+  /** Whether the system is in its dark scheme at launch, read before nativeTheme.themeSource is set; only used to move a stored Match Windows choice to a theme. */
+  systemDark?: boolean
   /** Held while unattended mode is on and a ticket is working or a usage limit is waited out; the app passes Electron's powerSaveBlocker. */
   keepAwake?: KeepAwake
   /** The time and the one timer that releases holds on their date; tests (and the end-to-end tests) pass a fake. */
@@ -205,6 +207,8 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
   const handle = await openDb(cfg.paths, cfg.migrationsDir)
   try {
     const repos = createRepos(handle.db, now)
+    // Someone who had Match Windows keeps the theme they were seeing: the stored 'system' becomes their light or dark theme, once.
+    await repos.settings.migrateSystemTheme(cfg.systemDark ?? false)
     const voiceModels = createVoiceModels({
       dir: cfg.paths.models,
       fetch: cfg.fetch ?? ((input, init) => globalThis.fetch(input, init)),
@@ -1936,11 +1940,6 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       'voice.downloadModel': (id) => voiceModels.download(id),
       'voice.cancelDownload': (id) => voiceModels.cancel(id),
       'voice.removeModel': (id) => voiceModels.remove(id),
-      'settings.setMatchWindowsTheme': async (scheme, id) => {
-        const settings = await repos.settings.setMatchWindowsTheme(scheme, id)
-        emit({ type: 'theme.changed', theme: settings.theme })
-        return settings
-      },
 
       'unattended.get': async (workspaceId) => {
         // Before any workspace is open there is nothing to run.

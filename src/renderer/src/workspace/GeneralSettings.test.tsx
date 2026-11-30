@@ -18,7 +18,7 @@ beforeEach(() => {
   stored = 3
   storedClose = 'tray'
   useMainbus.setState({ workspace })
-  const settings = () => ({ maxAgents: stored, whenClosed: storedClose, orchestratorWebAccess: true, theme: { choice: 'light', light: 'light', dark: 'dark' } })
+  const settings = () => ({ maxAgents: stored, whenClosed: storedClose, orchestratorWebAccess: true, theme: 'light' })
   mockInvoke.mockImplementation(async (command: string, ...args: unknown[]) => {
     if (command === 'settings.get') return settings()
     if (command === 'settings.setMaxAgents') {
@@ -147,7 +147,7 @@ test('"tickets at once" cannot go above the agents-at-once limit', async () => {
 test('"Archive Done tickets after" is Off by default; choosing 14 days saves it and updates the workspace', async () => {
   mockInvoke.mockImplementation(async (command: string, ...args: unknown[]) => {
     if (command === 'workspace.setAutoArchiveDays') return { ...workspace, autoArchiveDays: args[0] as 14 | null }
-    if (command === 'settings.get') return { maxAgents: 3, whenClosed: 'tray', orchestratorWebAccess: true, theme: { choice: 'light', light: 'light', dark: 'dark' } }
+    if (command === 'settings.get') return { maxAgents: 3, whenClosed: 'tray', orchestratorWebAccess: true, theme: 'light' }
     return undefined
   })
   renderWithMantine(<GeneralSettings opened />)
