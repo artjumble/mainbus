@@ -145,6 +145,14 @@ describe('mainbus ticket list and show', () => {
     expect(json).toEqual([expect.objectContaining({ number: 3, column: 'in_progress', owner: 'human' })])
   })
 
+  it("shows a ticket closed as Won't do with its reason, in the list and in show", async () => {
+    await b.engine.invoke('ticket.wontDo', (await b.engine.invoke('board.get')).tickets.find((t) => t.number === 2)!.id, { reason: 'Replaced' })
+    expect((await run(['ticket', 'list'])).stdout).toMatch(/#2 +done +won't do \(Replaced\) +User ticket/)
+    expect((await run(['ticket', 'show', '2'])).stdout).toContain("Status: won't do (Replaced)")
+    const json = JSON.parse((await run(['ticket', 'list', '--json', '--column', 'done'])).stdout) as unknown[]
+    expect(json).toEqual([expect.objectContaining({ number: 2, outcome: 'wont_do', outcomeReason: 'Replaced' })])
+  })
+
   it('lists for people and as JSON, with a column filter', async () => {
     const r = await run(['ticket', 'list'])
     expect(r.code).toBe(EXIT.ok)

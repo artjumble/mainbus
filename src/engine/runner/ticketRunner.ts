@@ -207,13 +207,13 @@ const LEFTOVER_OPTIONS = ['Delete the folder and move to Done', 'Keep it']
 
 const LEFTOVER_LISTED = 10
 
-/** The question about a ticket folder that git no longer lists: what is in it and whether its commits are safe. */
 /** How a Won't do closing goes: the reason (null for none) and whether the open dependents stop being blocked by the ticket. */
 export interface WontDoClose {
   reason: string | null
   release: boolean
 }
 
+/** The question about a ticket folder that git no longer lists: what is in it and whether its commits are safe. */
 function leftoverQuestion(folder: string, branch: string, found: LeftoverFolder): string {
   const count = (n: number) => `${n.toLocaleString('en-US')} file${n === 1 ? '' : 's'}`
   const top = found.entries[0]

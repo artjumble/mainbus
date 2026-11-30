@@ -111,7 +111,63 @@ describe('Delete… in the ticket view', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: "Move to Done as Won't do" }))
     const alert = await within(dialog).findByRole('alert')
     expect(alert).toHaveTextContent(/uncommitted changes/)
-    expect(alert).toHaveTextContent(/agent was not stopped/)
+    // No agent is running on a Backlog ticket, so nothing is said about stopping one.
+    expect(alert).not.toHaveTextContent(/agent/)
+  })
+
+  test('uncommitted work on a running ticket says its agent was not stopped', async () => {
+    wontDoAnswer = { outcome: 'dirty', stopped: false }
+    show({ phase: 'implementing', agentStatus: 'working', column: 'in_progress' })
+    renderWithMantine(<TicketView />)
+    const dialog = await openDialog()
+    await userEvent.click(within(dialog).getByRole('button', { name: "Stop and move to Done as Won't do" }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/its agent was not stopped/)
+  })
+
+  test("a finished Done ticket's dependents are said to be blocked again, not still blocked", async () => {
+    const done = show({ column: 'done', phase: 'done' }, { manualColumn: 'done' })
+    const dependent = makeTicket({
+      title: 'Wait for it',
+      number: 140,
+      blockedBy: [{ id: done.id, number: 131, title: 'Add dark mode', done: true, wontDo: false, archived: false }]
+    })
+    useMainbus.setState({ tickets: [done, dependent] })
+    renderWithMantine(<TicketView />)
+    const dialog = await openDialog()
+    expect(dialog).toHaveTextContent('can start now, but will be blocked by it again')
+    expect(dialog).not.toHaveTextContent('stays blocked')
+  })
+
+  test("'asked' closes the dialog and announces that the folder's question comes first", async () => {
+    wontDoAnswer = { outcome: 'asked', stopped: false }
+    show({ column: 'review', phase: 'ready_for_review' })
+    renderWithMantine(<TicketView />)
+    const dialog = await openDialog()
+    await userEvent.click(within(dialog).getByRole('button', { name: "Move to Done as Won't do" }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(useMainbus.getState().announcement?.text).toBe("#131 needs your answer about its folder first; it will close as Won't do when you answer")
+  })
+
+  test('after closing, focus returns to Delete… in the ticket view', async () => {
+    show({ column: 'backlog' })
+    renderWithMantine(<TicketView />)
+    const dialog = await openDialog()
+    await userEvent.click(within(dialog).getByRole('button', { name: "Move to Done as Won't do" }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Delete…' })).toHaveFocus())
+  })
+
+  test('Update reason announces it, and a cleared reason sends none', async () => {
+    show(
+      { column: 'done', phase: 'done' },
+      { outcome: { kind: 'wont_do', reason: 'Old reason', at: '2026-11-30T10:00:00.000Z' }, doneAt: '2026-11-30T10:00:00.000Z' }
+    )
+    renderWithMantine(<TicketView />)
+    const dialog = await openDialog()
+    await userEvent.clear(within(dialog).getByRole('textbox', { name: /Reason/ }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Update reason' }))
+    await waitFor(() => expect(wontDoCalls()).toEqual([['ticket.wontDo', expect.any(String), {}]]))
+    expect(useMainbus.getState().announcement?.text).toBe('Updated the reason for #131 Add dark mode')
   })
 
   test('tickets it blocks are listed, stay blocked by default, and are released only when the box is ticked', async () => {
@@ -190,6 +246,18 @@ describe('Delete… on the board', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Delete #7?' })
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(screen.getByRole('button', { name: /Plain/ })).toHaveFocus())
+  })
+
+  test('after closing from the board, focus goes to the Done lane', async () => {
+    const ticket = makeTicket({ title: 'Plain', number: 7 }, { column: 'backlog' })
+    useMainbus.setState({ workspace, workspaceLoaded: true, tickets: [ticket] })
+    renderWithMantine(<Board />)
+    fireEvent.contextMenu(screen.getByRole('button', { name: /Plain/ }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete…' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Delete #7?' })
+    await userEvent.click(within(dialog).getByRole('button', { name: "Move to Done as Won't do" }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await waitFor(() => expect(document.activeElement).toBe(document.querySelector('[data-done-lane]')))
   })
 
   test('a running card has no drag handle but an actions button that holds only Delete…', async () => {

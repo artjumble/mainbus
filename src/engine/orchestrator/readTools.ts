@@ -134,7 +134,7 @@ function freshnessSection(t: BoardTicket): string {
 /** The ticket's blockers, each with whether it is Done. */
 function blockersSection(t: BoardTicket): string {
   if (t.blockedBy.length === 0) return 'None.'
-  return t.blockedBy.map((b) => `- #${b.number} ${data('blocker', oneLine(b.title), true)}: ${b.done ? 'Done' : 'not Done yet'}`).join('\n')
+  return t.blockedBy.map((b) => `- #${b.number} ${data('blocker', oneLine(b.title), true)}: ${b.wontDo ? "closed as won't do, so it will not be finished" : b.done ? 'Done' : 'not Done yet'}`).join('\n')
 }
 
 /** " · held until 2026-11-04" for a held ticket, else nothing. */

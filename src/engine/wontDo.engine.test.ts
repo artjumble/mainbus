@@ -243,6 +243,49 @@ describe("what else sees a Won't do ticket", () => {
     expect(Object.keys(tools).filter((k) => /wont|won_t|delete|drop/i.test(k))).toEqual([])
   })
 
+  test("list_tickets and get_ticket say won't do with the reason, and a dependent's Blocked by section says it will not be finished", async () => {
+    const engine = await makeEngine()
+    const a = await newTicket(engine, 'First')
+    await newTicket(engine, 'Second', 'ready', [a.id])
+    await engine.invoke('ticket.wontDo', a.id, { reason: 'Superseded' })
+    await engine.invoke('orchestrator.send', 'Hello')
+    await eventually(() => expect(runtime.orchestratorSpecs).toHaveLength(1))
+    const tools = runtime.orchestratorSpecs[0]!.tools
+    const listed = await tools.listTickets({})
+    expect(listed).toMatch(/- #1 .*· Done · won't do \(dropped, not finished; the user's reason: <ticket-data field="reason">Superseded<\/ticket-data>\)/)
+    expect(listed).toContain("· blocked by #1 (won't do) (not Done; don't propose starting it)")
+    const first = await tools.getTicket({ number: 1 })
+    expect(first).toMatch(/column: Done · won't do \(dropped, not finished; the user's reason: <ticket-data field="reason">Superseded<\/ticket-data>\)/)
+    const second = await tools.getTicket({ number: 2 })
+    expect(second).toContain("blocked by #1 (won't do)")
+    expect(second).toContain(`## Blocked by
+- #1 <ticket-data field="blocker">First</ticket-data>: closed as won't do, so it will not be finished`)
+    expect(second).not.toContain('not Done yet')
+  })
+
+  test("closing the mode's running ticket stops it for good: unattended mode does not start it again, and stays on", async () => {
+    const engine = await makeEngine()
+    const a = await newTicket(engine, 'First', 'ready')
+    await engine.invoke('unattended.set', true)
+    await eventually(async () => expect((await ticketOf(engine, a.id)).state.column).toBe('in_progress'))
+    expect(runtime.specs).toHaveLength(1)
+    // Refused for want of stopRun: nothing changes, and the mode is not turned off.
+    await expect(engine.invoke('ticket.wontDo', a.id, {})).rejects.toThrow(/run open/)
+    expect((await ticketOf(engine, a.id)).state.column).toBe('in_progress')
+    expect((await engine.invoke('unattended.get')).status.kind).not.toBe('off')
+    // Refused for uncommitted work: the same.
+    const { worktreePath } = await ticketOf(engine, a.id)
+    await fs.writeFile(path.join(worktreePath!, 'wip.txt'), 'unsaved\n')
+    expect(await engine.invoke('ticket.wontDo', a.id, { stopRun: true })).toEqual({ outcome: 'dirty', stopped: false })
+    expect((await engine.invoke('unattended.get')).status.kind).not.toBe('off')
+    await fs.rm(path.join(worktreePath!, 'wip.txt'))
+
+    expect(await engine.invoke('ticket.wontDo', a.id, { stopRun: true })).toEqual({ outcome: 'moved', stopped: true })
+    await new Promise((r) => setTimeout(r, 500))
+    expect((await ticketOf(engine, a.id)).state.column).toBe('done')
+    expect(runtime.specs).toHaveLength(1)
+  })
+
   test('the CLI and MCP list and get show the outcome and the reason', async () => {
     const engine = await makeEngine()
     const a = await newTicket(engine, 'First')

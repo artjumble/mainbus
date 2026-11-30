@@ -42,6 +42,8 @@ export function DeleteTicketModal({ ticket, opened, onClose, onClosed }: Props):
   // Uncommitted work in the folder: the move was refused, so the dialog stays open and says so.
   const [dirty, setDirty] = useState<{ stopped: boolean } | null>(null)
   const already = ticket.outcome !== null
+  // A finished Done ticket doesn't block anything now; marking it Won't do blocks its dependents again.
+  const finishedDone = ticket.manualColumn === 'done' && !already
   const openRun = openRunOf(ticket)
   // The open tickets this one blocks: they stay blocked by it unless the box is ticked. Done ones are left as they are.
   const dependents = tickets.filter((t) => t.manualColumn !== 'done' && t.blockedBy.some((b) => b.id === ticket.id))
@@ -124,7 +126,13 @@ export function DeleteTicketModal({ ticket, opened, onClose, onClosed }: Props):
         {dependents.length > 0 && (
           <Stack gap="xs">
             <Text size="sm">
-              {dependents.length === 1 ? 'This ticket is blocked by it and stays blocked:' : `These ${dependents.length} tickets are blocked by it and stay blocked:`}
+              {finishedDone
+                ? dependents.length === 1
+                  ? 'This ticket can start now, but will be blocked by it again:'
+                  : `These ${dependents.length} tickets can start now, but will be blocked by it again:`
+                : dependents.length === 1
+                  ? 'This ticket is blocked by it and stays blocked:'
+                  : `These ${dependents.length} tickets are blocked by it and stay blocked:`}
             </Text>
             <List size="sm" aria-label={`Tickets blocked by #${n}`}>
               {dependents.map((t) => (
@@ -144,7 +152,7 @@ export function DeleteTicketModal({ ticket, opened, onClose, onClosed }: Props):
           <Alert color="red" role="alert" title="Uncommitted changes">
             {dirty.stopped
               ? `The agent on #${n} was stopped, but its folder has uncommitted changes, so it can't move to Done. Ask the Implementer to commit them, or move it yourself once they're saved.`
-              : `#${n}'s folder has uncommitted changes, so it can't move to Done, and its agent was not stopped. Ask the Implementer to commit them first.`}
+              : `#${n}'s folder has uncommitted changes, so it can't move to Done${openRun ? ', and its agent was not stopped' : ''}. Ask the Implementer to commit them first.`}
           </Alert>
         )}
         <Group justify="flex-end" gap="sm">

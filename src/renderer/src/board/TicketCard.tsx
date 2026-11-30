@@ -224,8 +224,9 @@ export const TicketCard = memo(function TicketCard({ ticket, cleaningUp = false,
         }}
       >
         <Text fw={500} size="sm">
-          {ticket.outcome !== null && <VisuallyHidden>{`#${ticket.number}, won't do: `}</VisuallyHidden>}
-          {mine && <VisuallyHidden>{`#${ticket.number}, yours: `}</VisuallyHidden>}
+          {(ticket.outcome !== null || mine) && (
+            <VisuallyHidden>{`#${ticket.number}, ${[ticket.outcome !== null ? "won't do" : null, mine ? 'yours' : null].filter(Boolean).join(', ')}: `}</VisuallyHidden>
+          )}
           {ticket.title}
         </Text>
       </UnstyledButton>
