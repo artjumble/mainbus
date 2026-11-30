@@ -24,6 +24,8 @@ import { DEFAULT_CONTEXT_WIDTH, clampContextWidth, maxContextWidth, readContextW
 import { HoldMenu } from './HoldMenu'
 import { LineupStrip } from './LineupStrip'
 import { MoveMenu, moveWithNotices } from './MoveMenu'
+import { DeleteTicketModal } from './DeleteTicketModal'
+import { WontDoBadge, WontDoReason } from '../board/WontDoBadge'
 import { YoursPanel } from './YoursPanel'
 import { movesToReady } from './HandToAgentsModal'
 import { PromoteModal } from './PromoteModal'
@@ -108,12 +110,13 @@ export function TicketView(): ReactElement {
           ) : (
             <>
               <Text>is</Text>
-              <PhaseChip state={ticket.state} />
+              {ticket.outcome ? <WontDoBadge /> : <PhaseChip state={ticket.state} />}
               <PausedChip state={ticket.state} />
               <QueuedChip state={ticket.state} />
               <SettingUpChip state={ticket.state} />
             </>
           )}
+          {mine && ticket.outcome && <WontDoBadge />}
           <HoldChip hold={ticket.hold} />
           {!mine && <RunSettingsChip ticket={ticket} />}
           {!mine && <StuckChip stuck={ticket.stuck} />}
@@ -150,6 +153,13 @@ export function TicketView(): ReactElement {
         {ticket.reportFileError !== null && ticket.state.column === 'review' && <ReportFileFailure ticket={ticket} />}
         {ticket.prError !== null && ticket.state.column === 'review' && <PrFailure ticket={ticket} />}
         {!mine && <StuckEvidence stuck={ticket.stuck} />}
+        {ticket.outcome && (
+          <Text size="sm" c="dimmed">
+            {"Closed as Won't do"}
+            {ticket.outcome.reason !== null && ':'}
+          </Text>
+        )}
+        {ticket.outcome && <WontDoReason outcome={ticket.outcome} />}
         {ticket.state.column === 'done' && (
           <Text size="sm" c="dimmed">
             Done tickets are read-only. Move it back to Ready to change it.
@@ -262,6 +272,8 @@ function TicketBody({
   const [askingStart, setAskingStart] = useState(false)
   const openBlocked = openBlockers(ticket.blockedBy)
   const [promoting, setPromoting] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const deleteOpener = useRef<HTMLButtonElement>(null)
   const promoted = ticket.promotion.to !== null
   const announce = useMainbus((s) => s.announce)
   // A replaced run opened on its own, read-only; null for the live thread.
@@ -590,6 +602,16 @@ function TicketBody({
                     : null
                 }
               />
+              <Button
+                ref={deleteOpener}
+                size="compact-sm"
+                variant="default"
+                data-delete-ticket
+                disabled={busy || moving}
+                onClick={() => setDeleting(true)}
+              >
+                Delete…
+              </Button>
               {ticket.state.column === 'done' && ticket.archivedAt === null && (
                 <Button size="compact-sm" variant="default" data-archive-toggle disabled={busy || moving} onClick={() => void setArchived(true)}>
                   Archive
@@ -618,6 +640,14 @@ function TicketBody({
             onClose={() => setSettingsOpen(false)}
             ticket={ticket}
             editable={runSettingsEditable(ticket.state) && !busy && !isDone}
+          />
+          <DeleteTicketModal
+            ticket={ticket}
+            opened={deleting}
+            onClose={() => {
+              setDeleting(false)
+              setTimeout(() => deleteOpener.current?.focus(), 0)
+            }}
           />
           <PromoteModal opened={promoting && canPromote} ticketId={ticket.id} onClose={() => setPromoting(false)} />
           <StartBlockedModal
@@ -676,7 +706,7 @@ function TicketBody({
           <Box p="md" style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}>
             {isDone ? (
               <Text size="sm" c="dimmed">
-                This ticket is done.
+                {ticket.outcome ? "This ticket was closed as Won't do." : 'This ticket is done.'}
               </Text>
             ) : mine ? (
               <Text size="sm" c="dimmed">

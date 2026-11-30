@@ -2,7 +2,7 @@ import type { ArchivedTicket } from '../../../shared/domain'
 import { groupByMonth } from './groupByMonth'
 
 // Mid-month, mid-day dates: no time zone moves them into another month.
-const at = (n: number, archivedAt: string): ArchivedTicket => ({ id: `t${n}`, number: n, title: `T${n}`, labels: [], kind: 'change', doneAt: null, archivedAt })
+const at = (n: number, archivedAt: string): ArchivedTicket => ({ id: `t${n}`, number: n, title: `T${n}`, labels: [], kind: 'change', doneAt: null, outcome: null, archivedAt })
 
 test('groups newest-first tickets by the month they were archived, keeping the order', () => {
   const groups = groupByMonth(

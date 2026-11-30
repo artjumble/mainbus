@@ -30,6 +30,7 @@ const ticket: Ticket = {
   setup: null,
   doneAt: null,
   archivedAt: null,
+  outcome: null,
   createdAt: '2026-10-30T10:00:00.000Z',
   updatedAt: '2026-10-30T10:00:00.000Z'
 }

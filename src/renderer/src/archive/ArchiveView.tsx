@@ -1,8 +1,9 @@
-import { Anchor, Badge, Button, Checkbox, Group, Loader, Stack, Text, TextInput, Title } from '@mantine/core'
+import { Anchor, Badge, Button, Checkbox, Group, Loader, Stack, Text, TextInput, Title, VisuallyHidden } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import type { ArchivedTicket } from '../../../shared/domain'
 import { invoke } from '../api'
+import { WontDoBadge, WontDoReason } from '../board/WontDoBadge'
 import { showError } from '../notify'
 import { useMainbus } from '../store'
 import { groupByMonth } from './groupByMonth'
@@ -160,7 +161,7 @@ export function ArchiveView(): ReactElement {
             Archive
           </Title>
           <Text size="sm" c="dimmed">
-            Done tickets kept off the board. They stay Done: blockers, reports and usage still count them.
+            Done tickets kept off the board. They stay Done: reports and usage still count them, and finished blockers still count as done. A Won't do ticket never does.
           </Text>
         </Stack>
         <TextInput
@@ -223,8 +224,12 @@ export function ArchiveView(): ReactElement {
                     onClick={() => openTicket(t.id)}
                     style={{ textAlign: 'start' }}
                   >
-                    {`#${t.number} ${t.title}`}
+                    {`#${t.number} `}
+                    {t.outcome && <VisuallyHidden>{"(won't do) "}</VisuallyHidden>}
+                    {t.title}
                   </Anchor>
+                  {t.outcome && <WontDoBadge />}
+                  {t.outcome && <WontDoReason outcome={t.outcome} lineClamp={1} />}
                   {t.labels.map((label) => (
                     <Badge key={label} variant="light" color="gray" radius="sm" tt="none">
                       {label}

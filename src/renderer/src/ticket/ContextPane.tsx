@@ -289,7 +289,7 @@ function BlockedBy({ ticket, readOnly }: { ticket: BoardTicket; readOnly: boolea
                 {`#${b.number} ${b.title}`}
               </Anchor>
               <Text span size="sm" c="dimmed">
-                {b.archived ? ' (Archived)' : b.done ? ' (Done)' : ''}
+                {b.wontDo ? (b.archived ? " (Won't do, archived)" : " (Won't do)") : b.archived ? ' (Archived)' : b.done ? ' (Done)' : ''}
               </Text>
             </li>
           ))}
@@ -477,8 +477,13 @@ function activityEntries(events: StoredEvent[], decisions: Decision[], go: Go, {
     entries.push(
       note.kind === 'unblocked'
         ? { at: note.at, title: `Unblocked: ${numbers} ${note.blockers.length === 1 ? 'is' : 'are'} Done` }
-        : { at: note.at, title: `Started while blocked by ${numbers} (${note.via === 'proposal' ? 'you confirmed the start anyway' : 'you chose to start anyway'})` }
+        : note.kind === 'blocker_removed'
+          ? { at: note.at, title: `${numbers} was closed as Won't do, and you removed it as a blocker` }
+          : { at: note.at, title: `Started while blocked by ${numbers} (${note.via === 'proposal' ? 'you confirmed the start anyway' : 'you chose to start anyway'})` }
     )
+  }
+  if (ticket.outcome) {
+    entries.push({ at: ticket.outcome.at, title: "Closed as Won't do", ...(ticket.outcome.reason === null ? {} : { detail: ticket.outcome.reason }) })
   }
   for (const change of ticket.ownerChanges) {
     entries.push({ at: change.at, title: change.owner === 'human' ? 'Marked as yours' : 'Handed to agents' })

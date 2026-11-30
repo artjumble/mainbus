@@ -18,6 +18,7 @@ const row = (n: number, archivedAt: string, extra: Partial<ArchivedTicket> = {})
   labels: [],
   kind: 'change',
   doneAt: '2026-11-01T12:00:00.000Z',
+  outcome: null,
   archivedAt,
   ...extra
 })
