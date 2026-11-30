@@ -20,4 +20,12 @@ describe('blocker words', () => {
     expect(notDoneYetText([b(39)])).toBe("#39 isn't Done yet")
     expect(notDoneYetText([b(39), b(40)])).toBe("#39 and #40 aren't Done yet")
   })
+
+  test("a blocker that was closed as won't do is named so, and is never 'Done yet'", () => {
+    const w = (number: number) => ({ ...b(number), wontDo: true })
+    expect(blockedLabel([w(39)])).toBe("Blocked by #39 (won't do)")
+    expect(blockedLabel([b(38), w(39)])).toBe("Blocked by #38 and #39 (won't do)")
+    expect(notDoneYetText([w(39)])).toBe("#39 was closed as won't do")
+    expect(notDoneYetText([b(38), w(39), w(40)])).toBe("#38 isn't Done yet and #39 and #40 were closed as won't do")
+  })
 })

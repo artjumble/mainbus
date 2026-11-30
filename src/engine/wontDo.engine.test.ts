@@ -38,8 +38,10 @@ afterEach(async () => {
 
 const WORKING: FakeStep[] = [{ emit: { kind: 'session', sessionId: 'role-sess' } }, { waitForSend: true }]
 
+let runtime: FakeRuntime
+
 async function makeEngine(): Promise<Engine> {
-  const runtime = new FakeRuntime(WORKING, { orchestrator: [{ emit: { kind: 'session', sessionId: 'orch' } }, { waitForSend: true }] })
+  runtime = new FakeRuntime(WORKING, { orchestrator: [{ emit: { kind: 'session', sessionId: 'orch' } }, { waitForSend: true }] })
   const engine = await createEngine({ paths, migrationsDir, runtime, git: runGit, exec })
   engines.push(engine)
   await engine.invoke('workspace.open', repoPath)
@@ -209,5 +211,46 @@ describe('a ticket with a run open', () => {
     await fs.writeFile(path.join(worktreePath!, 'wip.txt'), 'unsaved\n')
     expect(await engine.invoke('ticket.wontDo', a.id, {})).toEqual({ outcome: 'dirty', stopped: false })
     expect((await ticketOf(engine, a.id)).outcome).toBeNull()
+  })
+})
+
+describe("what else sees a Won't do ticket", () => {
+  test("unattended mode doesn't start a dependent because its blocker was dropped, and does once the user releases it", async () => {
+    const engine = await makeEngine()
+    const a = await newTicket(engine, 'First')
+    const b = await newTicket(engine, 'Second', 'ready', [a.id])
+    await engine.invoke('unattended.set', true)
+    await eventually(async () => expect((await engine.invoke('unattended.get')).status.kind).toBe('idle'))
+    await engine.invoke('ticket.wontDo', a.id, {})
+    // Give it the chance to pick the ticket up, which it must not.
+    await new Promise((r) => setTimeout(r, 500))
+    expect(runtime.specs).toEqual([])
+    expect((await ticketOf(engine, b.id)).state.column).toBe('ready')
+
+    await engine.invoke('ticket.wontDo', a.id, { releaseDependents: true })
+    await eventually(async () => expect((await ticketOf(engine, b.id)).state.column).toBe('in_progress'))
+  })
+
+  test("the orchestrator can't start a dependent, sees won't do and its reason, and has no way to set it", async () => {
+    const engine = await makeEngine()
+    const a = await newTicket(engine, 'First')
+    const b = await newTicket(engine, 'Second', 'ready', [a.id])
+    await engine.invoke('ticket.wontDo', a.id, { reason: 'Superseded' })
+    await engine.invoke('orchestrator.send', 'Hello')
+    await eventually(() => expect(runtime.orchestratorSpecs).toHaveLength(1))
+    const tools = runtime.orchestratorSpecs[0]!.tools
+    expect(await tools.proposeStart({ ticket: b.number })).toContain(`#1 (won't do) "First"`)
+    expect(Object.keys(tools).filter((k) => /wont|won_t|delete|drop/i.test(k))).toEqual([])
+  })
+
+  test('the CLI and MCP list and get show the outcome and the reason', async () => {
+    const engine = await makeEngine()
+    const a = await newTicket(engine, 'First')
+    await engine.invoke('ticket.wontDo', a.id, { reason: 'Superseded' })
+    const listed = await engine.intake('list', { cwd: repoPath })
+    expect(listed.tickets[0]).toMatchObject({ column: 'done', outcome: 'wont_do', outcomeReason: 'Superseded' })
+    expect(await engine.intake('get', { cwd: repoPath, number: 1 })).toMatchObject({ outcome: 'wont_do', outcomeReason: 'Superseded' })
+    await engine.invoke('ticket.move', a.id, 'ready')
+    expect(await engine.intake('get', { cwd: repoPath, number: 1 })).toMatchObject({ outcome: null, outcomeReason: null })
   })
 })

@@ -10,7 +10,7 @@ import {
 } from '../../shared/models'
 import type { StartLineupPayload, StartLineupResult, StartRolePlan } from '../../shared/proposals'
 import { applyRunSettings, findPreset, presetNames, presetRunSettings } from '../../shared/runSettings'
-import { notDoneYetText } from '../../shared/dependencies'
+import { blockerTag, notDoneYetText } from '../../shared/dependencies'
 import { listJoin } from './createTickets'
 import { parsePayload, ProposalInvalid, type ProposalKind } from './kind'
 
@@ -70,9 +70,10 @@ export const startLineup: ProposalKind<StartLineupPayload, StartLineupResult> = 
     const open = (await ctx.openBlockers?.(ticket)) ?? []
     const userAsked = turn.origin === 'drag' || turn.origin === 'button'
     if (open.length > 0 && !userAsked) {
-      const names = open.map((b) => `#${b.number} ${JSON.stringify(b.title)}`).join(', ')
+      const names = open.map((b) => `${blockerTag(b)} ${JSON.stringify(b.title)}`).join(', ')
+      const dropped = open.some((b) => b.wontDo)
       throw new ProposalInvalid(
-        `ticket: #${ticket.number} is blocked by ${names}, which ${open.length === 1 ? "isn't" : "aren't"} Done; don't propose starting it until its blockers are Done`
+        `ticket: #${ticket.number} is blocked by ${names}, which ${open.length === 1 ? "isn't" : "aren't"} Done${dropped ? " (a won't do ticket never will be; only the user can remove it as a blocker)" : ''}; don't propose starting it until its blockers are Done`
       )
     }
     const lineup = await ctx.lineup(turn.workspaceId, ticket.kind)

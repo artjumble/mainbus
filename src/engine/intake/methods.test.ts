@@ -188,6 +188,8 @@ describe('intake list and get', () => {
         phase: 'not_started',
         agentStatus: null,
         owner: 'agent',
+        outcome: null,
+        outcomeReason: null,
         labels: ['ui'],
         source: null,
         prUrl: null,
@@ -220,6 +222,8 @@ describe('intake list and get', () => {
       phase: 'not_started',
       agentStatus: null,
       owner: 'agent',
+      outcome: null,
+      outcomeReason: null,
       intent: [
         { text: valid.intent, at: expect.any(String), source: { kind: 'agent', ...source } },
         { text: 'User addition', at: expect.any(String), source: null }
@@ -282,6 +286,7 @@ describe('intake list and get', () => {
       labels: [],
       pr: { url: 'https://github.com/o/r/pull/9', number: 9 },
       archivedAt: null,
+      outcome: null,
       createdAt: 'c',
       updatedAt: 'u',
       state
@@ -309,6 +314,7 @@ describe('intake list and get', () => {
         labels: [],
         pr: null,
         archivedAt,
+        outcome: null,
         createdAt: 'c',
         updatedAt: 'u',
         state: { column: archivedAt ? 'done' : 'ready', phase: 'not_started', agentStatus: null }

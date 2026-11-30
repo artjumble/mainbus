@@ -60,6 +60,30 @@ describe('dependency repo', () => {
     expect((await repos.dependencies.blockedIds(ws.id)).size).toBe(1)
   })
 
+  test("a blocker closed as won't do is in Done but doesn't satisfy its dependents, until it leaves Done", async () => {
+    await link(ids[1]!, [ids[0]!])
+    await repos.tickets.closeAsWontDo(ids[0]!, { reason: 'dropped' })
+    const [blocker] = await repos.dependencies.blockersOf(ids[1]!)
+    expect(blocker).toMatchObject({ done: false, wontDo: true })
+    expect([...(await repos.dependencies.blockedIds(ws.id))]).toEqual([ids[1]])
+    await repos.tickets.setManualColumn(ids[0]!, 'ready')
+    expect((await repos.dependencies.blockersOf(ids[1]!))[0]).toMatchObject({ done: false, wontDo: false })
+    await repos.tickets.setManualColumn(ids[0]!, 'done')
+    expect((await repos.dependencies.blockedIds(ws.id)).size).toBe(0)
+  })
+
+  test("closing as won't do can release the open dependents in the same batch, with a note each", async () => {
+    await link(ids[1]!, [ids[0]!])
+    await link(ids[2]!, [ids[0]!])
+    await repos.tickets.setManualColumn(ids[2]!, 'done')
+    const closed = await repos.tickets.closeAsWontDo(ids[0]!, { reason: null, releaseDependentIds: [ids[1]!, ids[2]!, 'not-a-dependent'] })
+    expect(closed).toMatchObject({ manualColumn: 'done', outcome: { kind: 'wont_do', reason: null } })
+    expect(await repos.dependencies.blockersOf(ids[1]!)).toEqual([])
+    expect(await repos.dependencies.notesFor(ids[1]!)).toEqual([expect.objectContaining({ kind: 'blocker_removed', blockers: [{ number: 1, title: 'One' }] })])
+    // A ticket that was a dependent and Done is released too when asked by id; the engine only passes open ones.
+    expect(await repos.dependencies.dependentsOf(ids[0]!)).toEqual([])
+  })
+
   test('a blocker in a removed workspace no longer blocks', async () => {
     await link(ids[1]!, [ids[0]!])
     await db.run(sql`update workspaces set removed_at = ${AT} where id = ${ws.id}`)

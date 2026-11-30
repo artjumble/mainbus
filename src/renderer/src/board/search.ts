@@ -19,6 +19,6 @@ export function matchesSearch(ticket: BoardTicket, query: string): boolean {
     ticket.title.toLowerCase().includes(q) ||
     ticket.labels.some((l) => l.toLowerCase().includes(q)) ||
     ticket.intent.some((i) => i.text.toLowerCase().includes(q)) ||
-    (ticket.outcome !== null && (wontDoWords(q) || (ticket.outcome.reason ?? '').toLowerCase().includes(q)))
+    (!!ticket.outcome && (wontDoWords(q) || (ticket.outcome.reason ?? '').toLowerCase().includes(q)))
   )
 }

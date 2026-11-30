@@ -65,7 +65,7 @@ test('clicking a card opens that ticket', async () => {
   expect(useMainbus.getState().currentTicketId).toBe(ticket.id)
 })
 
-test.each(['in_progress', 'needs_you'] as const)('a %s card still opens on click, has no handle or menu, and a drop of it moves nothing', async (column) => {
+test.each(['in_progress', 'needs_you'] as const)('a %s card still opens on click, has no drag handle, only a Delete… menu, and a drop of it moves nothing', async (column) => {
   const ticket = makeTicket({ title: 'Open me' }, { column })
   showBoard(ticket)
   renderWithMantine(<Board />)
@@ -75,7 +75,9 @@ test.each(['in_progress', 'needs_you'] as const)('a %s card still opens on click
   expect(calls()).toEqual([])
   const title = screen.getByRole('button', { name: /Open me/ })
   fireEvent.contextMenu(title)
-  expect(screen.queryByRole('menuitem')).not.toBeInTheDocument()
+  // Leaving these lanes stops the agent, so the menu holds no moves: only Delete….
+  expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Delete…'])
+  await userEvent.keyboard('{Escape}')
   await userEvent.click(title)
   expect(useMainbus.getState().currentTicketId).toBe(ticket.id)
 })
