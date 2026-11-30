@@ -8,7 +8,7 @@
         </title>
         <meta
             name="description"
-            content="Mainbus is a desktop app that runs Claude Code agents on a ticket board. Each ticket gets its own git worktree and a lineup of role agents, and stops at Review for you to merge."
+            content="Mainbus is a desktop app that runs Claude Code agents on a ticket board. Each ticket you hand over gets its own git worktree and a lineup of role agents, and stops at Review for you to merge. Windows today; macOS and Linux are work in progress."
         />
         <link rel="canonical" href="https://mainbus.app/" />
         <meta name="color-scheme" content="light dark" />
@@ -33,7 +33,7 @@
         />
         <meta
             property="og:description"
-            content="A Windows desktop app that runs Claude Code agents on a ticket board, each ticket in its own git worktree, stopping at Review for you to merge."
+            content="A desktop app that runs Claude Code agents on a ticket board, each ticket you hand over in its own git worktree, stopping at Review for you to merge. Windows today; macOS and Linux are work in progress."
         />
         <meta property="og:url" content="https://mainbus.app/" />
         <meta property="og:image" content="https://mainbus.app/img/og.png" />
@@ -50,7 +50,7 @@
         />
         <meta
             name="twitter:description"
-            content="A Windows desktop app that runs Claude Code agents on a ticket board, each ticket in its own git worktree, stopping at Review for you to merge."
+            content="A desktop app that runs Claude Code agents on a ticket board, each ticket you hand over in its own git worktree, stopping at Review for you to merge. Windows today; macOS and Linux are work in progress."
         />
         <meta name="twitter:image" content="https://mainbus.app/img/og.png" />
         <meta
@@ -93,9 +93,9 @@
                     </h1>
                     <div class="hero-row">
                         <p class="hero-text">
-                            Mainbus is a Windows app that puts Claude Code
-                            agents to work on a ticket board. Each ticket runs
-                            through a lineup of agents (planner, implementer,
+                            Mainbus is a desktop app that puts Claude Code
+                            agents to work on a ticket board. Each ticket you hand
+                            over runs through a lineup of agents (planner, implementer,
                             reviewer) in its own git worktree, and stops at
                             Review for you to merge.
                         </p>
@@ -112,8 +112,9 @@
                             </p>
                             <p class="facts">
                                 Free and open source under MIT. Runs on your own
-                                Claude subscription. Windows 11, built from
-                                source for now.
+                                Claude subscription. Windows today, built from
+                                source for now. macOS and Linux are work in
+                                progress.
                             </p>
                         </div>
                     </div>
@@ -198,7 +199,7 @@
                                 height="900"
                                 fetchpriority="high"
                                 decoding="async"
-                                alt="The board of a demo web shop, acme-web. Backlog has two tickets, one held until a date; Ready has two; In progress has three, one marked Looks stuck; Needs you has a question and a request to push; Review has one ticket ready for review. Beside it, the orchestrator panel shows the fleet, a question waiting on you and a proposed redirect."
+                                alt="The board of a demo web shop, acme-web. Backlog has three tickets: one held until a date and one marked You, kept by the person; Ready has two; In progress has three, one marked Looks stuck; Needs you has two tickets with a question and a request to push; Review has one ticket ready for review. Beside it, the orchestrator panel shows the fleet, a push request and a proposed redirect."
                             />
                         </picture>
                     </figure>
@@ -218,10 +219,11 @@
                         <li>
                             <h3>Your checkout stays yours</h3>
                             <p>
-                                Every ticket gets its own branch and git
-                                worktree, outside your repository. Agents never
-                                touch your working copy, and several tickets can
-                                run side by side.
+                                Every ticket agents work on gets its own
+                                branch and git worktree, outside your
+                                repository. Agents work there, not in your
+                                checkout, and several tickets can run side by
+                                side.
                             </p>
                         </li>
                         <li>
@@ -236,9 +238,9 @@
                         <li>
                             <h3>Nothing risky without a yes</h3>
                             <p>
-                                Pushes, credential files and work outside the
-                                ticket’s folder always stop and wait for you,
-                                even when Mainbus runs unattended.
+                                An agent’s pushes, credential reads and
+                                writes outside the ticket’s folder wait for
+                                your yes, even when Mainbus runs unattended.
                             </p>
                         </li>
                     </ul>
@@ -266,7 +268,10 @@
                             </p>
                             <p class="small">
                                 Reorder, add or edit roles for each workspace,
-                                and pick the model and effort for each one.
+                                and pick the model and effort for each one,
+                                including Fable if your Claude Code offers it.
+                                Presets such as Full, Quick fix and Docs start a
+                                ticket with the lineup you choose.
                             </p>
                         </div>
                         <figure class="crop" style="--x: 31; --y: 6; --w: 0.45">
@@ -311,12 +316,19 @@
                             <p>
                                 Tell the docked orchestrator what’s next, in
                                 plain words. It reads every board and your code,
-                                drafts tickets, and proposes starting, pausing
-                                or redirecting agents.
+                                creates tickets in Backlog, and proposes
+                                starting, pausing or redirecting agents. It can
+                                answer a question or merge a ticket for you to
+                                confirm, read a web page you point it to, and
+                                look over finished tickets for follow-ups.
+                                Messages you send while it works are queued.
                             </p>
                             <p class="small">
-                                Each proposal is a card you confirm, override or
-                                reject. Mainbus carries it out, not the model.
+                                It can add tickets to Backlog and edit ones that
+                                haven’t started; edits come with an Undo.
+                                Everything else
+                                is a card, and nothing happens until you
+                                confirm. Mainbus carries it out, not the model.
                             </p>
                         </div>
                         <figure class="crop" style="--x: 55; --y: 0; --w: 0.45">
@@ -344,7 +356,7 @@
                                     height="900"
                                     loading="lazy"
                                     decoding="async"
-                                    alt="The orchestrator panel after the request: We're adding gift cards next, read the checkout code and draft the tickets for it. It looked at the board and the code, and proposes creating three tickets in acme-web's Backlog, each with a checkbox, an Edit button, its spec and its criteria."
+                                    alt="The orchestrator panel after the request: We're adding gift cards next, read the checkout code and draft the tickets for it. It looked at the board, and proposes creating three tickets in acme-web's Backlog, each with a checkbox, an Edit button, its spec and its criteria."
                                 />
                             </picture>
                         </figure>
@@ -393,15 +405,62 @@
                                     height="900"
                                     loading="lazy"
                                     decoding="async"
-                                    alt="The Planner on ticket #3 asks whether to format prices with the built-in Intl.NumberFormat or a money library, with the first option recommended, a note box, Answer and Later…. The same question appears under Waiting on you in the orchestrator panel."
+                                    alt="The Planner on ticket #3 asks whether to format prices with the built-in Intl.NumberFormat or a money library, with the first option recommended, a note box, Answer and Later…."
                                 />
                             </picture>
                         </figure>
                     </article>
 
-                    <article
-                        class="showcase flip"
-                        aria-labelledby="f-permissions"
+                    <article class="showcase flip" aria-labelledby="f-merge">
+                        <div class="showcase-text">
+                            <h3 id="f-merge">
+                                Review, then merge without leaving Mainbus
+                            </h3>
+                            <p>
+                                Merge… shows what it will do before it does it,
+                                through the pull request or locally. Update from
+                                main brings a branch that fell behind, or
+                                conflicts, up to date.
+                            </p>
+                            <p class="small">
+                                The base branch is a setting for each workspace.
+                                Optionally, Mainbus pushes the branch and opens a
+                                pull request when a ticket reaches Review (needs
+                                the GitHub CLI).
+                            </p>
+                        </div>
+                        <figure class="crop" style="--x: 28; --y: 0; --w: 0.45">
+                            <picture>
+                                <source
+                                    type="image/webp"
+                                    media="(prefers-color-scheme: dark)"
+                                    srcset="
+                                        img/merge-dark-1440.webp 1440w,
+                                        img/merge-dark.webp      2880w
+                                    "
+                                    sizes="(min-width: 1240px) 1520px, 210vw"
+                                />
+                                <source
+                                    type="image/webp"
+                                    srcset="
+                                        img/merge-light-1440.webp 1440w,
+                                        img/merge-light.webp      2880w
+                                    "
+                                    sizes="(min-width: 1240px) 1520px, 210vw"
+                                />
+                                <img
+                                    src="img/merge.png"
+                                    width="1440"
+                                    height="900"
+                                    loading="lazy"
+                                    decoding="async"
+                                    alt="The Merge dialog for ticket #1, Show delivery estimates at checkout, over the ticket view. It says what it will do: fast-forward main to the ticket’s branch, one commit, in your checkout, with no merge commit. A checked box moves the ticket to Done afterwards; Cancel and Merge buttons."
+                                />
+                            </picture>
+                        </figure>
+                    </article>
+
+                    <article class="showcase" aria-labelledby="f-permissions"
                     >
                         <div class="showcase-text">
                             <h3 id="f-permissions">
@@ -409,8 +468,9 @@
                             </h3>
                             <p>
                                 Agents edit freely inside the ticket’s worktree.
-                                Anything else becomes a card: Allow once, Always
-                                allow in this workspace, or Deny.
+                                What needs approval becomes a card: Allow once,
+                                Always allow in this workspace where a rule
+                                can cover it, or Deny.
                             </p>
                             <p class="small">
                                 Allow rules live in Mainbus’s database, never in
@@ -452,7 +512,7 @@
                         </figure>
                     </article>
 
-                    <article class="showcase" aria-labelledby="f-stuck">
+                    <article class="showcase flip" aria-labelledby="f-stuck">
                         <div class="showcase-text">
                             <h3 id="f-stuck">Stuck agents get noticed</h3>
                             <p>
@@ -463,8 +523,9 @@
                             </p>
                             <p class="small">
                                 The orchestrator proposes the fix: redirect with
-                                one message, replace with a fresh agent, or hand
-                                the ticket to you.
+                                one message or replace with a fresh agent. If
+                                replacing doesn’t help, the role is marked
+                                Failed and the ticket comes back to you.
                             </p>
                         </div>
                         <figure class="crop" style="--x: 4; --y: 0; --w: 0.5">
@@ -492,7 +553,7 @@
                                     height="900"
                                     loading="lazy"
                                     decoding="async"
-                                    alt="Ticket #5, Fix the flaky cart total test, marked Looks stuck: Bash failed 5 times in a row on pnpm test with the same rounding error. In the panel, the orchestrator proposes a corrective message, with Confirm, Override and Reject."
+                                    alt="Ticket #5, Fix the flaky cart total test, marked Looks stuck: Bash failed 5 times in a row on pnpm test with the same rounding error. Below the banner, the thread shows the five failed runs of the same command."
                                 />
                             </picture>
                         </figure>
@@ -611,7 +672,8 @@
                             <h3>At home next to your editor</h3>
                             <p>
                                 Light, Dark, Night Owl and Light Owl, or follow
-                                Windows with a theme for each of its modes.
+                                your system, with a theme for each of its
+                                modes.
                             </p>
                         </article>
                     </div>
@@ -620,8 +682,9 @@
                         <div>
                             <dt>Unattended mode</dt>
                             <dd>
-                                Starts Ready tickets one at a time. The hard
-                                stops still wait for you.
+                                Keeps one or several Ready tickets going. Pushes,
+                                credential reads and writes outside the folder
+                                still wait for you.
                             </dd>
                         </div>
                         <div>
@@ -635,28 +698,45 @@
                             <dt>Many repos, one window</dt>
                             <dd>
                                 Each repository is a workspace with its own
-                                board, lineup and rules.
+                                board, lineup and rules. Ticket folders can live
+                                on another drive.
+                            </dd>
+                        </div>
+                        <div>
+                            <dt>Plan the queue</dt>
+                            <dd>
+                                Reorder Backlog and Ready, block a ticket on
+                                another, hold one until a date, keep some for
+                                yourself, and archive what’s done.
                             </dd>
                         </div>
                         <div>
                             <dt>Where the time went</dt>
                             <dd>
                                 Each ticket splits its time by role: tests,
-                                builds, git, the model, and waiting on you.
+                                builds, git, the model, and waiting on you, with
+                                the tokens it used.
                             </dd>
                         </div>
                         <div>
-                            <dt>Holds with a date</dt>
+                            <dt>Known test failures</dt>
                             <dd>
-                                Put a ticket or a decision off until a date, and
-                                it comes back on its own.
+                                Tests that already fail on the base branch are
+                                recorded, so agents don’t chase them.
                             </dd>
                         </div>
                         <div>
-                            <dt>Pull requests at Review</dt>
+                            <dt>Speak, paste, type</dt>
                             <dd>
-                                With the GitHub CLI signed in, open a pull
-                                request straight from a reviewed ticket.
+                                Dictate with a speech model that runs on your own
+                                computer, attach images, and get spellcheck.
+                            </dd>
+                        </div>
+                        <div>
+                            <dt>Other agents can file tickets</dt>
+                            <dd>
+                                A <code>mainbus</code> command and an MCP server
+                                let your own agents add tickets to Backlog.
                             </dd>
                         </div>
                     </dl>
@@ -684,7 +764,7 @@
                         </p>
                         <p>
                             State lives on disk and code owns the mechanics. The
-                            models make judgement calls; the engine, not the
+                            models make judgment calls; the engine, not the
                             model, moves tickets between columns.
                         </p>
                     </div>
@@ -728,10 +808,10 @@
                     <h2 id="built-title">Mainbus builds Mainbus</h2>
                     <div>
                         <p>
-                            Since its first self-hosting version, every feature
-                            has been a ticket on its own board, worked by its
-                            own agents, opened as a pull request, reviewed and
-                            merged. This site was one of those tickets.
+                            Since its second milestone, features have been
+                            tickets on its own board, worked by its own
+                            agents, reviewed and merged, most of them through
+                            pull requests. This site was one of those tickets.
                         </p>
                         <p>
                             It started as a spike that tested each assumption
@@ -743,7 +823,7 @@
                         <p>
                             <a
                                 href="https://github.com/artjumble/mainbus/pulls?q=is%3Apr"
-                                >Browse the pull requests Mainbus made</a
+                                >Browse the pull requests</a
                             >
                         </p>
                     </div>
@@ -759,14 +839,16 @@
                     <div>
                         <h2 id="start-title">Try it on your own repo</h2>
                         <p>
-                            Mainbus is a personal tool: one user, one machine,
-                            Windows first. There’s no installer yet, so you
-                            build it from source.
+                            Mainbus is a personal tool: one user, one machine.
+                            Windows today; macOS and Linux are work in
+                            progress. There’s no installer yet, so you build it
+                            from source.
                         </p>
                         <ul class="needs">
                             <li>
-                                <strong>Windows 11.</strong> It has only been
-                                built and run on Windows.
+                                <strong>Windows 11.</strong> The steps below
+                                are the Windows ones. macOS and Linux are work
+                                in progress.
                             </li>
                             <li>
                                 <strong
@@ -836,7 +918,7 @@ pnpm dev</code></pre>
                         >. Copyright © 2026 artjumble.
                     </p>
                     <p>
-                        Night Owl and Light Owl theme colours by Sarah Drasner
+                        Night Owl and Light Owl theme colors by Sarah Drasner
                         (MIT), from
                         <a
                             href="https://github.com/sdras/night-owl-vscode-theme"

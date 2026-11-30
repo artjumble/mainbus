@@ -2,7 +2,7 @@
 
 The marketing site for Mainbus: one page of plain HTML and CSS, with no build step, no scripts and no dependencies. Open `site/index.html` in a browser to see it.
 
-**Nothing has been deployed.** No host, DNS record or workflow run has been set up by the agents that made this site. Hosting and the domain are yours to set up, with the steps below.
+**Publishing is yours.** The agents that made this site don't deploy it. The repository has `site/wrangler.jsonc` and `site/.assetsignore` for Cloudflare, and https://mainbus.app/ answers from Cloudflare; what triggers a deploy isn't recorded here. The hosting steps below are for setting up a host yourself.
 
 ## What's here
 
@@ -16,7 +16,7 @@ The marketing site for Mainbus: one page of plain HTML and CSS, with no build st
 | `robots.txt` | Allows everything. |
 | `CNAME` | `mainbus.app`, for GitHub Pages when it publishes from a branch. |
 
-The whole folder is published as it is, this README included.
+The folder is published as it is, except what `.assetsignore` lists (this README and `wrangler.jsonc`) when it goes to Cloudflare.
 
 ## Screenshots
 

@@ -51,7 +51,7 @@ test('the marketing site screenshots, from the demo board', async () => {
         const created = await invoke<{ id: string; number: number }>(
           page,
           'ticket.create',
-          { title: t.title, intent: t.intent, spec: t.spec, criteria: t.criteria, labels: t.labels, column: t.column, ...(t.kind ? { kind: t.kind } : {}) },
+          { title: t.title, intent: t.intent, spec: t.spec, criteria: t.criteria, labels: t.labels, column: t.column, ...(t.kind ? { kind: t.kind } : {}), ...(t.owner ? { owner: t.owner } : {}) },
           wsId(key)
         )
         expect(created.number).toBe(t.n)
@@ -118,9 +118,6 @@ test('the marketing site screenshots, from the demo board', async () => {
     await openTicket(page, 'Retry failed payment webhooks')
     await expect(page.locator('[data-event="handoff"]').first()).toBeVisible()
     await shot('ticket-lineup')
-    // Its own branch and folder: the commits in the thread, the branch in the context pane.
-    await page.getByRole('region', { name: 'Branch' }).evaluate((el) => el.scrollIntoView({ block: 'start' }))
-    await shot('worktree')
 
     // 7. A decision in the thread and in the panel (and on the board).
     await openTicket(page, 'Format prices for each currency')
@@ -133,15 +130,15 @@ test('the marketing site screenshots, from the demo board', async () => {
     await expect(page.getByRole('button', { name: /Allow once/ }).first()).toBeVisible()
     await shot('permission-card')
 
-    // 9. The acceptance bar: the person's words, the spec and the criteria the roles ticked; then the time breakdown.
+    // 9. Merge…: what it will do, shown on #1 in Review. Never confirmed: Cancel closes it.
     await openTicket(page, 'Show delivery estimates at checkout')
-    await expect(page.getByRole('region', { name: 'Acceptance criteria' })).toBeVisible()
-    await shot('acceptance-bar')
-    const time = page.getByRole('region', { name: 'Time' })
-    await time.getByRole('button', { name: 'Show' }).click()
-    await expect(time.getByText(/from the first start to Review/)).toBeVisible()
-    await time.scrollIntoViewIfNeeded()
-    await shot('time-breakdown')
+    await page.getByRole('button', { name: 'Merge…' }).first().click()
+    const mergeDialog = page.getByRole('dialog')
+    await expect(mergeDialog).toBeVisible()
+    await expect(mergeDialog.getByRole('button', { name: /^Merge/ }).first()).toBeEnabled({ timeout: 30_000 })
+    await shot('merge')
+    await mergeDialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(mergeDialog).toBeHidden()
 
     // 10. The investigation in field-notes.
     await focus(page, 'field-notes')
@@ -149,15 +146,8 @@ test('the marketing site screenshots, from the demo board', async () => {
     await expect(page.getByRole('button', { name: /Promote/ }).first()).toBeVisible()
     await shot('investigate')
 
-    // 11. The workspaces rail, opened.
     await backToBoard(page)
     await focus(page, 'acme-web')
-    const rail = page.getByRole('navigation', { name: 'Workspaces' })
-    await rail.hover()
-    await expect(rail).toHaveAttribute('data-expanded', 'true')
-    await shot('workspaces')
-    await page.mouse.move(720, 4)
-    await expect(rail).toHaveAttribute('data-expanded', 'false')
 
     // 12. The hero: the whole board. And the same board in Night Owl for the themes section.
     await shot('board')
