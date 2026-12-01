@@ -126,7 +126,7 @@ test('unattended mode opens PRs for queue tickets, and a PR failure does not sto
     await createReadyTicket(page, 'Second queued ticket')
 
     // No origin: neither PR can be opened, but both tickets reach Review and the queue runs to the end.
-    await switchOn(page.getByRole('switch', { name: 'Unattended' }))
+    await page.getByRole('switch', { name: 'Unattended' }).check()
     const review = page.getByRole('region', { name: 'Review' })
     await expect(review.getByText('First queued ticket')).toBeVisible()
     await expect(review.getByText('Second queued ticket')).toBeVisible()

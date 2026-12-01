@@ -60,7 +60,7 @@ test('the orchestrator panel answers from the board and keeps its thread in the 
     // Ask from the board; Enter sends.
     await panel.getByRole('textbox', { name: 'Message the orchestrator' }).fill('What is on the board?')
     await panel.getByRole('textbox', { name: 'Message the orchestrator' }).press('Enter')
-    await expect(panel.getByText('What is on the board?').first()).toBeVisible()
+    await expect(panel.getByRole('paragraph').filter({ hasText: 'What is on the board?' })).toBeVisible()
     await expect(panel.getByText('The board has one ticket.')).toBeVisible()
     await expect(panel.locator('strong', { hasText: 'one' })).toBeVisible()
     await expect(panel.getByRole('button', { name: /Looked at the board/ })).toBeVisible()

@@ -242,9 +242,9 @@ test(`every screen passes axe, with colour contrast, and every control has a 44 
     // The rail may still be collapsing from an earlier hover; hovering then can leave the pointer outside it.
     const rail = page.getByRole('navigation', { name: 'Workspaces' })
     await expect(rail).toHaveAttribute('data-expanded', 'false')
+    await animationsSettled(page)
     await rail.hover()
     await expect(rail).toHaveAttribute('data-expanded', 'true')
-    await expect(page.getByRole('navigation', { name: 'Workspaces' })).toHaveAttribute('data-expanded', 'true')
     await expectNoAxeViolations(page, 'the expanded workspace rail')
     expect(await smallTargets(page, 'nav'), 'small targets in the expanded rail').toEqual([])
     await page.getByRole('button', { name: `Options for ${repoName}`, exact: true }).click()
@@ -290,6 +290,7 @@ test(`every screen passes axe, with colour contrast, and every control has a 44 
     // The rail may still be collapsing from an earlier hover; hovering then can leave the pointer outside it.
     const rail2 = page.getByRole('navigation', { name: 'Workspaces' })
     await expect(rail2).toHaveAttribute('data-expanded', 'false')
+    await animationsSettled(page)
     await rail2.hover()
     await expect(rail2).toHaveAttribute('data-expanded', 'true')
     await page.getByRole('button', { name: `Options for ${repoName}`, exact: true }).click()

@@ -154,8 +154,13 @@ test('agents file tickets through the CLI and the MCP server, and the board show
     await page.getByRole('button', { name: 'Workspace settings' }).click()
     const connect = page.getByRole('region', { name: 'Connect agents' })
     await expect(connect.getByText(`--scope user mainbus-dev -- node ${bundle} mcp`, { exact: false })).toBeVisible()
-    // On macOS and Linux two lines carry it (the claude command and the shell line).
-    await expect(connect.getByText(`MAINBUS_HOME=${home}`, { exact: false }).first()).toBeVisible()
+    // The claude command carries it as --env; the shell line sets it its own way for the platform (the values are quoted
+    // when they need it, see connectLines.ts).
+    const escaped = home.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    await expect(connect.getByText(new RegExp(`claude mcp add --env ["']?MAINBUS_HOME=${escaped}`))).toBeVisible()
+    const shellLine =
+      process.platform === 'win32' ? `\\$env:MAINBUS_HOME = '${escaped}'` : `^MAINBUS_HOME=['"]?${escaped}['"]? `
+    await expect(connect.getByText(new RegExp(shellLine))).toBeVisible()
   } finally {
     await client?.close().catch(() => {})
     await session?.app.close().catch(() => {})
