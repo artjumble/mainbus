@@ -1,7 +1,7 @@
 import { Badge } from '@mantine/core'
 import type { ReactElement } from 'react'
 import type { Blocker } from '../../../shared/domain'
-import { blockedLabel, openBlockers } from '../../../shared/dependencies'
+import { blockedLabel, blockerTag, openBlockers } from '../../../shared/dependencies'
 import { WRAPPING_CHIP } from './chipStyles'
 
 /** "Blocked by #39" on a ticket's card while a blocker isn't Done; nothing once they all are, or on a Done ticket. */
@@ -14,7 +14,7 @@ export function BlockedChip({ blockedBy, done = false }: { blockedBy: Blocker[];
       variant="outline"
       size="sm"
       radius="sm"
-      title={open.map((b) => `#${b.number} ${b.title}`).join('\n')}
+      title={open.map((b) => `${blockerTag(b)} ${b.title}`).join('\n')}
       data-blocked-chip
       {...WRAPPING_CHIP}
     >

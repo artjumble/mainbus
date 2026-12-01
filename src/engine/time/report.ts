@@ -29,6 +29,8 @@ export async function workspaceTimeFor(repos: TimeRepos, workspaceId: string, ra
     workspaceId,
     dated ? { ...(range.since ? { since: range.since } : {}), ...(range.until ? { until: range.until } : {}) } : { limit: Math.min(TIME_REPORT_MAX, Math.max(1, Math.floor(range.last ?? TIME_REPORT_DEFAULT))) }
   )
+  // A ticket closed as Won't do stays in here when it reached Review: that time was spent, and dropping a ticket must not rewrite
+  // past medians or usage. One that never reached Review isn't in `reached`, so Won't do leaves it out anyway.
   const timed = []
   for (const { ticketId } of dated ? reached.slice(0, TIME_REPORT_MAX) : reached) {
     const ticket = await repos.tickets.get(ticketId)

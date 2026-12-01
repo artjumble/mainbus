@@ -161,6 +161,7 @@ describe('ticket repo', () => {
       setup: null,
       doneAt: null,
       archivedAt: null,
+      outcome: null,
       createdAt: FIXED_NOW.toISOString(),
       updatedAt: FIXED_NOW.toISOString()
     })

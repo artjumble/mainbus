@@ -92,8 +92,8 @@ describe('links to archived tickets', () => {
       id: 'b1',
       number: 9,
       blockedBy: [
-        { id: 'a1', number: 7, title: 'Old login', done: true, archived: true },
-        { id: 'c1', number: 8, title: 'Schema', done: false, archived: false }
+        { id: 'a1', number: 7, title: 'Old login', done: true, wontDo: false, archived: true },
+        { id: 'c1', number: 8, title: 'Schema', done: false, wontDo: false, archived: false }
       ]
     })
     useMainbus.setState({ workspace, tickets: [t] })
@@ -107,7 +107,7 @@ describe('links to archived tickets', () => {
   })
 
   test('an archived blocker keeps its name in the picker', () => {
-    const t = makeTicket({ id: 'b1', number: 9, blockedBy: [{ id: 'a1', number: 7, title: 'Old login', done: true, archived: true }] })
+    const t = makeTicket({ id: 'b1', number: 9, blockedBy: [{ id: 'a1', number: 7, title: 'Old login', done: true, wontDo: false, archived: true }] })
     useMainbus.setState({ workspace, tickets: [t] })
     renderWithMantine(<ContextPane ticket={t} events={[]} decisions={[]} />)
     expect(within(screen.getByRole('region', { name: 'Blocked by' })).getAllByText(/#7 Old login/).length).toBeGreaterThan(0)

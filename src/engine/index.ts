@@ -804,8 +804,10 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
     const movedToDone = async (id: string, wasDone: boolean): Promise<void> => {
       // A Done ticket has nothing left to hold back.
       await holds.unhold(id)
-      if (!wasDone) await noteUnblocked(id)
-      if (!wasDone) await queueDoneReview(id).catch(() => {})
+      // Won't do is not finished: nothing is unblocked by it, and there is no work to review for follow-ups.
+      const dropped = (await repos.tickets.get(id)).outcome !== null
+      if (!wasDone && !dropped) await noteUnblocked(id)
+      if (!wasDone && !dropped) await queueDoneReview(id).catch(() => {})
       // Main may have just moved: the open tickets are measured against it again.
       void freshness.refresh((await repos.tickets.get(id)).workspaceId).catch(() => {})
     }
@@ -1290,7 +1292,8 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
         case 'done_review': {
           const ticket = await repos.tickets.get(row.ref).catch(() => null)
           // Moved back out of Done, or the setting turned off since: nothing to review.
-          if (!ticket || !agentsMayAct(ticket) || ticket.manualColumn !== 'done' || !(await repos.settings.get()).reviewDoneTickets) return null
+          // A review queued before the ticket was closed as Won't do has nothing to review either.
+          if (!ticket || !agentsMayAct(ticket) || ticket.manualColumn !== 'done' || ticket.outcome !== null || !(await repos.settings.get()).reviewDoneTickets) return null
           return { kind: 'done_review', review: await doneReviewOf(repos, ticket) }
         }
         case 'resurfaced': {
@@ -1373,6 +1376,8 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
         for (const n of await repos.dependencies.unblockedSince(since)) {
           const ticket = await repos.tickets.get(n.ticketId).catch(() => null)
           const ws = ticket && (await repos.workspaces.get(ticket.workspaceId))
+          // A ticket a Done blocker was later marked Won't do on is blocked again: it is not news that it could start.
+          if (ticket && openBlockers(await repos.dependencies.blockersOf(ticket.id)).length > 0) continue
           if (ticket && ws) unblocked.push({ number: ticket.number, title: ticket.title, workspace: ws.name, blockers: n.blockers })
         }
         return unblocked
@@ -1455,7 +1460,7 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
             workspace: ws.name,
             tickets: [...board.filter((t) => !isDone(t)), ...recentDone]
               .sort((a, b) => a.number - b.number)
-              .map((t) => ({ number: t.number, title: t.title, column: t.state.column }))
+              .map((t) => ({ number: t.number, title: t.title, column: t.outcome ? "done, won't do" : t.state.column }))
           })
         }
         return { presented, gone, open, openTickets }
@@ -1664,7 +1669,7 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
           .parse(opts ?? {})
         const rows = await repos.tickets.listArchived(ws.id, parsed)
         return {
-          tickets: rows.map((t) => ({ id: t.id, number: t.number, title: t.title, labels: t.labels, kind: t.kind, doneAt: t.doneAt, archivedAt: t.archivedAt! })),
+          tickets: rows.map((t) => ({ id: t.id, number: t.number, title: t.title, labels: t.labels, kind: t.kind, doneAt: t.doneAt, outcome: t.outcome, archivedAt: t.archivedAt! })),
           total: await repos.tickets.countArchived(ws.id, { query: parsed.query })
         }
       },
@@ -1777,6 +1782,19 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
         await runner.moveToColumn(id, column, rank)
         if (column === 'ready') await proposeStartIfAsked(id)
         return 'moved'
+      },
+      // Reached only through `invoke` (the renderer's IPC): the orchestrator has no way to drop a ticket.
+      'ticket.wontDo': async (id, input) => {
+        const opts = z
+          .strictObject({ reason: z.string().max(1000).optional(), releaseDependents: z.boolean().optional(), stopRun: z.boolean().optional() })
+          .parse(input ?? {})
+        const reason = (opts.reason ?? '').trim()
+        ;(await modeOfTicket(id))?.userMoved(id, 'done')
+        return runner.wontDo(
+          id,
+          { reason: reason === '' ? null : reason, release: opts.releaseDependents === true, stopRun: opts.stopRun === true },
+          async () => (await modeOfTicket(id))?.userStopped(id)
+        )
       },
       'ticket.reorder': async (id, before) => {
         if (before !== null && typeof before !== 'string') throw new Error('before must be a ticket id or null')

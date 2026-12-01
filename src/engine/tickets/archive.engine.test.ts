@@ -110,9 +110,9 @@ describe('archiving a Done ticket', () => {
     const { engine } = await makeEngine()
     const a = await done(engine, 'First')
     const b = await newTicket(engine, 'Second', 'backlog', [a.id])
-    expect((await ticketOf(engine, b.id))!.blockedBy).toEqual([{ id: a.id, number: a.number, title: 'First', done: true, archived: false }])
+    expect((await ticketOf(engine, b.id))!.blockedBy).toEqual([{ id: a.id, number: a.number, title: 'First', done: true, wontDo: false, archived: false }])
     await engine.invoke('ticket.archive', [a.id])
-    expect((await ticketOf(engine, b.id))!.blockedBy).toEqual([{ id: a.id, number: a.number, title: 'First', done: true, archived: true }])
+    expect((await ticketOf(engine, b.id))!.blockedBy).toEqual([{ id: a.id, number: a.number, title: 'First', done: true, wontDo: false, archived: true }])
   })
 
   test('only Done tickets can be archived; nothing is archived when one is refused', async () => {
@@ -180,7 +180,7 @@ describe('the app reading the Archive', () => {
     expect(viewed.archivedAt).not.toBeNull()
     expect(viewed.state.column).toBe('done')
     expect(viewed.promotion).toEqual({ from: null, to: null })
-    expect((await engine.invoke('ticket.view', b.id)).blockedBy).toEqual([{ id: a.id, number: a.number, title: 'First', done: true, archived: true }])
+    expect((await engine.invoke('ticket.view', b.id)).blockedBy).toEqual([{ id: a.id, number: a.number, title: 'First', done: true, wontDo: false, archived: true }])
 
     await engine.invoke('ticket.unarchive', [a.id])
     expect((await engine.invoke('ticket.view', b.id)).blockedBy[0]!.archived).toBe(false)

@@ -62,6 +62,7 @@ import { shortcut } from '../platform'
 import { useMainbus, type BoardTicket, type ManualColumn } from '../store'
 import { NewTicketModal } from './NewTicketModal'
 import { MergeModal } from '../ticket/MergeModal'
+import { DeleteTicketModal } from '../ticket/DeleteTicketModal'
 import { ArchiveNotice } from '../archive/ArchiveNotice'
 import { ArchiveOlderModal } from '../archive/ArchiveOlderModal'
 import { cardRects, laneOf, makeCoordinates, slotIn } from './reorder'
@@ -351,6 +352,10 @@ export function Board(): ReactElement {
   const [creating, setCreating] = useState(false)
   // The ticket in Review whose Merge… dialog is open.
   const [mergeTarget, setMergeTarget] = useState<BoardTicket | null>(null)
+  // The card Delete… was chosen on: the dialog is held here, by id, so it outlives the card moving lanes.
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null)
+  const deleteTarget = deleteTargetId === null ? null : (tickets.find((t) => t.id === deleteTargetId) ?? null)
+  const setDeleteTarget = useCallback((t: BoardTicket): void => setDeleteTargetId(t.id), [])
   // "Archive all Done older than…" is open. Held here, not in the Done strip, which closes when focus leaves it.
   const [archiveOlderOpen, setArchiveOlderOpen] = useState(false)
   const openArchiveOlder = useCallback(() => setArchiveOlderOpen(true), [])
@@ -793,7 +798,8 @@ export function Board(): ReactElement {
                 onReorder,
                 onPropose,
                 onMerge: setMergeTarget,
-                onArchive
+                onArchive,
+                onDelete: setDeleteTarget
               }
               return c.id === 'done' ? (
                 <DoneColumn key={c.id} {...props} onArchiveOlder={openArchiveOlder} />
@@ -808,6 +814,22 @@ export function Board(): ReactElement {
       <NewTicketModal opened={creating} onClose={closeNewTicket} />
       <ArchiveOlderModal opened={archiveOlderOpen} onClose={() => setArchiveOlderOpen(false)} />
       {mergeTarget !== null && <MergeModal opened ticket={mergeTarget} onClose={() => setMergeTarget(null)} />}
+      {deleteTarget !== null && (
+        <DeleteTicketModal
+          opened
+          ticket={deleteTarget}
+          onClose={() => {
+            const id = deleteTarget.id
+            setDeleteTargetId(null)
+            // Cancel: back to the card's title, which opened it.
+            setTimeout(() => document.querySelector<HTMLElement>(`[data-card-title="${id}"]`)?.focus(), 0)
+          }}
+          onClosed={() => {
+            // The card moved to Done and focus with it: to the Done lane, as after Archive.
+            setTimeout(() => document.querySelector<HTMLElement>('[data-done-lane]')?.focus(), 0)
+          }}
+        />
+      )}
     </Stack>
   )
 }
@@ -832,6 +854,7 @@ interface ColumnProps {
   onMerge: (ticket: BoardTicket) => void
   /** Archives a Done ticket: it leaves the board for the Archive. */
   onArchive: (ticket: BoardTicket) => void
+  onDelete: (ticket: BoardTicket) => void
 }
 
 const BoardColumn = memo(function BoardColumn({
@@ -849,6 +872,7 @@ const BoardColumn = memo(function BoardColumn({
   onPropose,
   onMerge,
   onArchive,
+  onDelete,
   collapsed = false
 }: ColumnProps & {
   /** Needs you with no tickets: a narrow strip with its title and count, like Done's, that never opens. */
@@ -890,6 +914,7 @@ const BoardColumn = memo(function BoardColumn({
         onPropose={onPropose}
         onMerge={onMerge}
         onArchive={onArchive}
+        onDelete={onDelete}
       />
     </Paper>
   )
@@ -915,6 +940,7 @@ function ColumnCards({
   onPropose,
   onMerge,
   onArchive,
+  onDelete,
   hidden = false
 }: Omit<ColumnProps, 'id' | 'title'> & { hidden?: boolean }): ReactElement {
   return (
@@ -941,6 +967,7 @@ function ColumnCards({
             onPropose={onPropose}
             onMerge={onMerge}
             onArchive={onArchive}
+            onDelete={onDelete}
           />
         </Fragment>
       ))}
@@ -1114,6 +1141,8 @@ interface DraggableProps {
   /** Opens Merge… for a ticket in Review. */
   onMerge: (ticket: BoardTicket) => void
   onArchive: (ticket: BoardTicket) => void
+  /** Opens Delete… (the dialog that closes the ticket as Won't do). */
+  onDelete: (ticket: BoardTicket) => void
 }
 
 /**
@@ -1132,7 +1161,8 @@ const DraggableTicket = memo(function DraggableTicket({
   onReorder,
   onPropose,
   onMerge,
-  onArchive
+  onArchive,
+  onDelete
 }: DraggableProps): ReactElement {
   const moving = movingTo !== null
   const ranked = isRanked(ticket.state.column)
@@ -1168,19 +1198,6 @@ const DraggableTicket = memo(function DraggableTicket({
     }
   }
 
-  if (locked) {
-    return (
-      <div
-        style={{
-          position: 'relative',
-          scrollMarginTop: `calc(${HEADER_H} + ${TITLE_H} + var(--mantine-spacing-xs))`
-        }}
-      >
-        <TicketCard ticket={ticket} cleaningUp={movingTo === 'done'} changedAt={changedAt} onOpen={onOpen} />
-      </div>
-    )
-  }
-
   return (
     <Menu
       opened={menuOpen}
@@ -1208,23 +1225,23 @@ const DraggableTicket = memo(function DraggableTicket({
       withinPortal
     >
       <div
-        ref={setNodeRef}
-        data-ticket-id={ticket.id}
-        {...pointerListeners}
+        ref={locked ? undefined : setNodeRef}
+        data-ticket-id={locked ? undefined : ticket.id}
+        {...(locked ? {} : pointerListeners)}
         onKeyDown={onKeyDown}
         onContextMenu={(e) => {
           e.preventDefault()
           if (!moving) openMenu()
         }}
         style={{
-          transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
+          transform: !locked && transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
           opacity: isDragging ? 0.8 : 1,
           position: 'relative',
           // Above Done, open over Review.
           zIndex: isDragging ? 3 : undefined,
           // Scrolled into view (focus, a search result), the card stops below the sticky header and titles.
           scrollMarginTop: `calc(${HEADER_H} + ${TITLE_H} + var(--mantine-spacing-xs))`,
-          touchAction: 'none'
+          touchAction: locked ? undefined : 'none'
         }}
       >
         <TicketCard
@@ -1233,6 +1250,26 @@ const DraggableTicket = memo(function DraggableTicket({
           changedAt={changedAt}
           onOpen={onOpen}
           handle={
+            locked ? (
+              // A running ticket has no drag handle; its only action is Delete…, from this button, right-click or Shift+F10.
+              <Menu.Target>
+                <ActionIcon
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    openMenu()
+                  }}
+                  variant="subtle"
+                  color="gray"
+                  size="xs"
+                  aria-label={`Actions for ticket #${ticket.number}`}
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
+                  aria-disabled={moving}
+                >
+                  <span aria-hidden>⋯</span>
+                </ActionIcon>
+              </Menu.Target>
+            ) : (
             // The handle is the menu's target too: a button can carry the menu's ARIA, the card's div can't.
             <Menu.Target>
               <ActionIcon
@@ -1251,11 +1288,12 @@ const DraggableTicket = memo(function DraggableTicket({
                 <span aria-hidden>⠿</span>
               </ActionIcon>
             </Menu.Target>
+            )
           }
         />
       </div>
       <Menu.Dropdown>
-        {ranked && (
+        {!locked && ranked && (
           <>
             {filtering && <Menu.Label>Clear the search to reorder</Menu.Label>}
             <Menu.Item disabled={!canReorder || index <= 0} onClick={() => reorderTo(1, columnIds[0]!)}>
@@ -1273,26 +1311,30 @@ const DraggableTicket = memo(function DraggableTicket({
             <Menu.Divider />
           </>
         )}
-        {menuLanes(ticket).map((m) => (
+        {!locked && menuLanes(ticket).map((m) => (
           <Menu.Item key={m.id} disabled={moving || ticket.state.column === m.id} onClick={() => onMove(ticket, m.id)}>
             Move to {m.title}
           </Menu.Item>
         ))}
-        {(ticket.state.column === 'backlog' || ticket.state.column === 'ready') && agentsMayAct(ticket) && (
+        {!locked && (ticket.state.column === 'backlog' || ticket.state.column === 'ready') && agentsMayAct(ticket) && (
           <Menu.Item disabled={moving} onClick={() => onPropose(ticket)}>
             Move to In progress…
           </Menu.Item>
         )}
-        {ticket.state.column === 'review' && ticket.branch !== null && (
+        {!locked && ticket.state.column === 'review' && ticket.branch !== null && (
           <Menu.Item disabled={moving} onClick={() => onMerge(ticket)}>
             Merge…
           </Menu.Item>
         )}
-        {ticket.state.column === 'done' && (
+        {!locked && ticket.state.column === 'done' && (
           <Menu.Item disabled={moving} onClick={() => onArchive(ticket)}>
             Archive
           </Menu.Item>
         )}
+        {!locked && <Menu.Divider />}
+        <Menu.Item color="red" disabled={moving} onClick={() => onDelete(ticket)}>
+          Delete…
+        </Menu.Item>
       </Menu.Dropdown>
     </Menu>
   )

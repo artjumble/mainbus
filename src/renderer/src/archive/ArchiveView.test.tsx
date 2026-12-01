@@ -18,6 +18,7 @@ const row = (n: number, archivedAt: string, extra: Partial<ArchivedTicket> = {})
   labels: [],
   kind: 'change',
   doneAt: '2026-11-01T12:00:00.000Z',
+  outcome: null,
   archivedAt,
   ...extra
 })
@@ -60,6 +61,18 @@ test('lists archived tickets newest first under month headings, with their dates
   expect(within(november!).getByText('perf')).toBeInTheDocument()
   expect(within(november!).getAllByText(/Archived /)).toHaveLength(2)
   expect(screen.getByText('Showing 3 of 3')).toBeInTheDocument()
+  await expectNoAxeViolations(document.body)
+})
+
+test("a Won't do ticket shows the badge and its reason, and says so in its name", async () => {
+  archived = [row(3, '2026-11-15T12:00:00.000Z', { outcome: { kind: 'wont_do', reason: 'Replaced by #9', at: '2026-11-14T12:00:00.000Z' } }), row(2, '2026-11-14T12:00:00.000Z')]
+  renderWithMantine(<ArchiveView />)
+  const dropped = await screen.findByRole('button', { name: /^#3 \(won't do\)\s*Ticket 3$/ })
+  const rowEl = dropped.closest('li')!
+  expect(within(rowEl).getByText("Won't do")).toBeInTheDocument()
+  expect(within(rowEl).getByText('Replaced by #9')).toBeInTheDocument()
+  // A finished one has neither.
+  expect(within(screen.getByRole('button', { name: '#2 Ticket 2' }).closest('li')!).queryByText("Won't do")).not.toBeInTheDocument()
   await expectNoAxeViolations(document.body)
 })
 

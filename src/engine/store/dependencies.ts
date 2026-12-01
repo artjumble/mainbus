@@ -49,18 +49,20 @@ function toNote(row: typeof ticketDependencyNotes.$inferSelect): DependencyNote 
 export function createDependencyRepo(db: Db, now: () => Date): DependencyRepo {
   async function blockerRows(where: SQL | undefined) {
     return db
-      .select({ ticketId: ticketDependencies.ticketId, id: tickets.id, number: tickets.number, title: tickets.title, column: tickets.manualColumn, archivedAt: tickets.archivedAt })
+      .select({ ticketId: ticketDependencies.ticketId, id: tickets.id, number: tickets.number, title: tickets.title, column: tickets.manualColumn, outcome: tickets.outcome, archivedAt: tickets.archivedAt })
       .from(ticketDependencies)
       .innerJoin(tickets, eq(tickets.id, ticketDependencies.blockedById))
       .innerJoin(workspaces, and(eq(workspaces.id, tickets.workspaceId), isNull(workspaces.removedAt)))
       .where(where)
       .orderBy(asc(tickets.number))
   }
-  const toBlocker = (r: { id: string; number: number; title: string; column: string; archivedAt: string | null }): Blocker => ({
+  const toBlocker = (r: { id: string; number: number; title: string; column: string; outcome: string | null; archivedAt: string | null }): Blocker => ({
     id: r.id,
     number: r.number,
     title: r.title,
-    done: r.column === 'done',
+    // Won't do sits in Done but is not finished: its dependents stay blocked.
+    done: r.column === 'done' && r.outcome === null,
+    wontDo: r.outcome === 'wont_do',
     archived: r.archivedAt !== null
   })
 

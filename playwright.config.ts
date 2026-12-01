@@ -25,7 +25,8 @@ const SERIAL_SPECS = [
   '**/fieldLabels.spec.ts', // hover and focus tooltips
   '**/a11y.spec.ts', // rail hover, focus and animation timing
   '**/artboards.spec.ts', // hover, and animation timing before screenshots
-  '**/updateFromMain.spec.ts' // hovers Done, and waits on a git freshness probe that is slow under load
+  '**/updateFromMain.spec.ts', // hovers Done, and waits on a git freshness probe that is slow under load
+  '**/wontDo.spec.ts' // opens the Done lane by focus
 ]
 
 // MAINBUS_E2E_WORKERS: a whole number or a percentage of logical cores.

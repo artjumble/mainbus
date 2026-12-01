@@ -182,9 +182,9 @@ Mainbus ran the workspace's setup command ${command} in this folder before you s
 }
 
 /** The tickets this one is blocked by, as background; empty when it has none. */
-function blockersSection(blockers: { number: number; title: string; done: boolean }[]): string {
+function blockersSection(blockers: { number: number; title: string; done: boolean; wontDo?: boolean }[]): string {
   if (blockers.length === 0) return ''
-  const lines = blockers.map((b) => `- #${b.number} ${data('title', oneLine(b.title), true)}: ${b.done ? 'Done' : 'not Done yet'}`)
+  const lines = blockers.map((b) => `- #${b.number} ${data('title', oneLine(b.title), true)}: ${b.wontDo ? "closed as won't do, so it will not be finished" : b.done ? 'Done' : 'not Done yet'}`)
   const early = blockers.some((b) => !b.done) ? '\nThe user started this ticket before they were Done.' : ''
   return `## Blocked by (background, not the acceptance bar)\n${lines.join('\n')}${early}`
 }
@@ -230,7 +230,7 @@ export function buildRolePrompt(
   /** What the workspace's setup command did in the ticket's folder; null when none applies. */
   setup: TicketSetup | null = null,
   /** The tickets that block this one, with whether each is Done. */
-  blockers: { number: number; title: string; done: boolean }[] = [],
+  blockers: { number: number; title: string; done: boolean; wontDo?: boolean }[] = [],
   /** The files the branch changes against its base; null when that couldn't be worked out. */
   changes: BranchChanges | null = null,
   /** What Mainbus knows about the base branch's tests; null when the workspace has none. */

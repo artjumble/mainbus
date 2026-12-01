@@ -69,6 +69,7 @@ const ticket: Ticket = {
   setup: null,
   doneAt: null,
   archivedAt: null,
+  outcome: null,
   createdAt: '2026-10-30T10:00:00.000Z',
   updatedAt: '2026-10-30T10:00:00.000Z',
 }
@@ -705,6 +706,12 @@ describe('buildRolePrompt: blockers', () => {
     expect(prompt).toContain('- #3 <ticket-data field="title">Schema</ticket-data>: Done')
     expect(prompt).toContain('- #4 <ticket-data field="title">API routes</ticket-data>: not Done yet')
     expect(prompt).toContain('The user started this ticket before they were Done.')
+  })
+
+  test("says a blocker closed as won't do will not be finished", () => {
+    const prompt = buildRolePrompt(role, ticket, [], [], null, false, [], null, null, [{ number: 5, title: 'Old plan', done: false, wontDo: true }])
+    expect(prompt).toContain(`- #5 <ticket-data field="title">Old plan</ticket-data>: closed as won't do, so it will not be finished`)
+    expect(prompt).not.toContain('Old plan</ticket-data>: not Done yet')
   })
 
   test('says nothing about starting early when every blocker is Done, and has no section without blockers', () => {

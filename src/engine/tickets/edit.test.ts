@@ -34,6 +34,7 @@ function ticket(overrides: Partial<Ticket> = {}): Ticket {
     setup: null,
     doneAt: null,
     archivedAt: null,
+    outcome: null,
     createdAt: '2026-11-01T00:00:00.000Z',
     updatedAt: '2026-11-01T00:00:00.000Z',
     ...overrides

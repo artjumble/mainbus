@@ -14,6 +14,7 @@ import { RunSettingsChip } from './RunSettingsChip'
 import { FreshnessChip } from './FreshnessChip'
 import { StuckChip } from './StuckChip'
 import { WRAPPING_CHIP } from './chipStyles'
+import { WontDoBadge, WontDoReason } from './WontDoBadge'
 import { YouBadge } from './YouBadge'
 import classes from './TicketCard.module.css'
 
@@ -223,12 +224,15 @@ export const TicketCard = memo(function TicketCard({ ticket, cleaningUp = false,
         }}
       >
         <Text fw={500} size="sm">
-          {mine && <VisuallyHidden>{`#${ticket.number}, yours: `}</VisuallyHidden>}
+          {(ticket.outcome !== null || mine) && (
+            <VisuallyHidden>{`#${ticket.number}, ${[ticket.outcome !== null ? "won't do" : null, mine ? 'yours' : null].filter(Boolean).join(', ')}: `}</VisuallyHidden>
+          )}
           {ticket.title}
         </Text>
       </UnstyledButton>
       <Group gap="xs">
-        {!mine && <PhaseChip state={state} />}
+        {ticket.outcome !== null && <WontDoBadge />}
+        {!mine && ticket.outcome === null && <PhaseChip state={state} />}
         {!mine && <PausedChip state={state} />}
         {!mine && <QueuedChip state={state} />}
         {!mine && <SettingUpChip state={state} />}
@@ -251,6 +255,11 @@ export const TicketCard = memo(function TicketCard({ ticket, cleaningUp = false,
           </Badge>
         )}
       </Group>
+      {ticket.outcome !== null && (
+        <div style={{ marginTop: 6 }}>
+          <WontDoReason outcome={ticket.outcome} lineClamp={2} />
+        </div>
+      )}
       {(state.column === 'needs_you' || state.pausedByLimit) && state.summary && (
         <Text size="xs" c="dimmed" mt={6} lineClamp={1}>
           {state.summary}

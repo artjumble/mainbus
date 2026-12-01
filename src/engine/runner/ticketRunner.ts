@@ -207,6 +207,12 @@ const LEFTOVER_OPTIONS = ['Delete the folder and move to Done', 'Keep it']
 
 const LEFTOVER_LISTED = 10
 
+/** How a Won't do closing goes: the reason (null for none) and whether the open dependents stop being blocked by the ticket. */
+export interface WontDoClose {
+  reason: string | null
+  release: boolean
+}
+
 /** The question about a ticket folder that git no longer lists: what is in it and whether its commits are safe. */
 function leftoverQuestion(folder: string, branch: string, found: LeftoverFolder): string {
   const count = (n: number) => `${n.toLocaleString('en-US')} file${n === 1 ? '' : 's'}`
@@ -797,6 +803,51 @@ export class TicketRunner {
 
   moveToDone(ticketId: string): Promise<'done' | 'dirty' | 'asked'> {
     return this.serial(ticketId, () => this.moveToDoneNow(ticketId))
+  }
+
+  /**
+   * Closes the ticket as Won't do: the move to Done, with the outcome recorded and, when asked, its open dependents released.
+   * - An open run (running, paused, launching or setting up) is stopped only with `stopRun`; without it this throws and nothing
+   *   changes. The folder is checked first: with uncommitted work it answers 'dirty' and the agent keeps running.
+   * - `beforeStop` runs right before the stop, so the caller can tell unattended mode it was the user (it would otherwise start
+   *   the ticket again, or turn itself off).
+   * - 'moved' and 'dirty' carry whether the run was stopped; 'asked' means the folder needs a question answered first, and the
+   *   answer will close the ticket this way.
+   */
+  async wontDo(
+    ticketId: string,
+    opts: WontDoClose & { stopRun: boolean },
+    beforeStop?: () => void | Promise<void>
+  ): Promise<{ outcome: 'moved' | 'dirty' | 'asked'; stopped: boolean }> {
+    const ticket = await this.repos.tickets.get(ticketId)
+    const run = await this.repos.runs.latest(ticketId)
+    const open = (run !== null && run.endReason === null) || this.isLaunching(ticketId) || this.setups.has(ticketId)
+    const close = { reason: opts.reason, release: opts.release }
+    if (!open) {
+      const outcome = await this.serial(ticketId, () => this.moveToDoneNow(ticketId, { wontDo: close }))
+      return { outcome: outcome === 'done' ? 'moved' : outcome, stopped: false }
+    }
+    if (!opts.stopRun) throw new Error(`#${ticket.number} has a run open; confirm stopping it to close it as Won't do`)
+    // Uncommitted work first: nothing is stopped for a move that would be refused.
+    if (ticket.worktreePath !== null && (await this.deps.worktrees.isDirty((await this.workspaceOf(ticket)).repoPath, ticket.worktreePath))) {
+      return { outcome: 'dirty', stopped: false }
+    }
+    await beforeStop?.()
+    this.stopRequested.add(ticketId)
+    this.setups.get(ticketId)?.controller.abort()
+    // One step in the ticket's queue: nothing can start the ticket again between the stop and the move.
+    return this.serial(ticketId, async () => {
+      await this.stopNow(ticketId)
+      const outcome = await this.moveToDoneNow(ticketId, { wontDo: close })
+      return { outcome: outcome === 'done' ? ('moved' as const) : outcome, stopped: true }
+    })
+  }
+
+  /** The ids among these whose ticket is not Done: the ones a Won't do closing may release. */
+  private async openOnly(ids: string[]): Promise<string[]> {
+    const out: string[] = []
+    for (const id of ids) if ((await this.repos.tickets.get(id)).manualColumn !== 'done') out.push(id)
+    return out
   }
 
   /**
@@ -1568,7 +1619,7 @@ export class TicketRunner {
     this.deps.emit({ type: 'board.changed', workspaceId: ticket.workspaceId })
   }
 
-  private async moveToDoneNow(ticketId: string, opts: { deleteLeftover?: boolean } = {}): Promise<'done' | 'dirty' | 'asked'> {
+  private async moveToDoneNow(ticketId: string, opts: { deleteLeftover?: boolean; wontDo?: WontDoClose } = {}): Promise<'done' | 'dirty' | 'asked'> {
     const ticket = await this.repos.tickets.get(ticketId)
     const wasDone = ticket.manualColumn === 'done'
     const where = { ticketId, workspaceId: ticket.workspaceId }
@@ -1590,14 +1641,20 @@ export class TicketRunner {
         leftover: { workspaceSlug: workspace.slug, delete: opts.deleteLeftover ?? false }
       })
       if (outcome === 'dirty') return 'dirty'
-      if (outcome === 'leftover') return this.askAboutLeftover(ticket, workspace, run)
+      if (outcome === 'leftover') return this.askAboutLeftover(ticket, workspace, run, opts.wontDo)
       await this.repos.tickets.setWorktree(ticket.id, ticket.branch, null)
     }
     if (run && run.endReason === null) {
       // A paused run ends here, so nothing can revive an agent on a Done ticket.
       if (await this.repos.runs.end(run.id, 'stopped')) await this.record(this.target(run, ticket), { kind: 'stopped' })
     }
-    await this.repos.tickets.setManualColumn(ticket.id, 'done')
+    if (opts.wontDo) {
+      // Dependents that are open now, never more than the user was shown: worked out here, not trusted from the renderer.
+      const release = opts.wontDo.release ? await this.repos.dependencies.dependentsOf(ticket.id) : []
+      await this.repos.tickets.closeAsWontDo(ticket.id, { reason: opts.wontDo.reason, releaseDependentIds: await this.openOnly(release) })
+    } else {
+      await this.repos.tickets.setManualColumn(ticket.id, 'done')
+    }
     await this.expirePending(where, () => true)
     this.deps.emit({ type: 'board.changed', workspaceId: ticket.workspaceId })
     this.kickQueue()
@@ -1610,12 +1667,14 @@ export class TicketRunner {
    * does not use `ask`: that refuses a run that has ended, and a ticket in Review has an ended run. The ticket
    * stays where it was.
    */
-  private async askAboutLeftover(ticket: Ticket, workspace: Workspace, run: AgentRunRow | null): Promise<'asked'> {
+  private async askAboutLeftover(ticket: Ticket, workspace: Workspace, run: AgentRunRow | null, wontDo?: WontDoClose): Promise<'asked'> {
     const folder = ticket.worktreePath!
     const branch = ticket.branch!
     if (!run) throw new Error(`${folder} is no longer a git worktree but still holds files, so Mainbus left it alone. It needs looking at: check what is in it, then delete it or move the files out.`)
     const existing = await this.openActionDecision(ticket.id, run.id, 'leftover_folder')
     if (existing) {
+      // The question is already open: its answer now closes the ticket the way this move asked (or as a plain Done again).
+      await this.repos.decisions.setAction(existing.id, { kind: 'leftover_folder', path: folder, ...(wontDo ? { wontDo } : {}) })
       this.announceDecision(existing, ticket.workspaceId)
       return 'asked'
     }
@@ -1630,7 +1689,7 @@ export class TicketRunner {
         recommended: null,
         allowAlways: false
       },
-      { kind: 'leftover_folder', path: folder }
+      { kind: 'leftover_folder', path: folder, ...(wontDo ? { wontDo } : {}) }
     )
     await this.record(this.target(run, ticket), { kind: 'decision', decisionId: decision.id })
     this.announceDecision(decision, ticket.workspaceId)
@@ -1638,13 +1697,13 @@ export class TicketRunner {
   }
 
   /** Delete (option 0): the folder is deleted and the ticket moves to Done. Keep it leaves everything as it was. */
-  private async answerLeftover(decision: Decision, action: { path: string }, index: number): Promise<boolean> {
+  private async answerLeftover(decision: Decision, action: { path: string; wontDo?: WontDoClose }, index: number): Promise<boolean> {
     if (index !== 0) return true
     const ticket = await this.repos.tickets.get(decision.ticketId)
     // Only the folder that was asked about; the ticket may have moved on since.
     if (ticket.manualColumn === 'done' || ticket.worktreePath !== action.path) return true
     try {
-      await this.moveToDoneNow(ticket.id, { deleteLeftover: true })
+      await this.moveToDoneNow(ticket.id, { deleteLeftover: true, ...(action.wontDo ? { wontDo: action.wontDo } : {}) })
     } catch (err) {
       const run = await this.repos.runs.latest(ticket.id)
       if (run) await this.record(this.target(run, ticket), { kind: 'notice', text: `The folder could not be deleted: ${errorText(err)}` })

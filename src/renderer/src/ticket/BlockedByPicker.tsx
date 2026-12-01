@@ -20,10 +20,10 @@ export function BlockedByPicker({ value, onChange, ticketId, disabled, blockers 
   const data = [
     ...tickets
       .filter((t) => t.id !== ticketId)
-      .map((t) => ({ value: t.id, label: `#${t.number} ${t.title}${t.manualColumn === 'done' ? ' (Done)' : ''}` })),
+      .map((t) => ({ value: t.id, label: `#${t.number} ${t.title}${t.manualColumn === 'done' ? (t.outcome ? " (Won't do)" : ' (Done)') : ''}` })),
     ...blockers
       .filter((b) => !tickets.some((t) => t.id === b.id))
-      .map((b) => ({ value: b.id, label: `#${b.number} ${b.title} (Done, archived)` }))
+      .map((b) => ({ value: b.id, label: `#${b.number} ${b.title} (${b.wontDo ? "Won't do" : 'Done'}, archived)` }))
   ]
   return (
     <MultiSelect

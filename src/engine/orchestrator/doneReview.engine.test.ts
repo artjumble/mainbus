@@ -107,6 +107,20 @@ describe('a ticket that reached Done', () => {
     expect(events.map((e) => e.event)).toContainEqual({ kind: 'done_reviewed', followUps: 0, proposalIds: [] })
   })
 
+  test("closed as Won't do from Review, it is not reviewed; marked after it was queued, the review is dropped", async () => {
+    const { engine, runtime } = await makeEngine()
+    const dropped = await ran(engine, 'Dropped')
+    await engine.invoke('ticket.wontDo', dropped.id, {})
+    const queued = await ran(engine, 'Queued')
+    await moveToDone(engine, queued.id)
+    await engine.invoke('ticket.wontDo', queued.id, {})
+    await clock.advance(WAIT + MINUTE)
+    // Give a wrongly queued wake the chance to start a turn.
+    await new Promise((r) => setTimeout(r, 300))
+    expect(runtime.orchestratorSpecs).toHaveLength(0)
+    expect(await pendingWakes(engine)).toEqual([])
+  })
+
   test('is not reviewed when it never ran', async () => {
     const { engine, runtime } = await makeEngine()
     const ticket = await newTicket(engine, 'Never started')

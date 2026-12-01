@@ -32,3 +32,12 @@ describe('matchesSearch', () => {
     expect(matchesSearch(ticket, 'nothing')).toBe(false)
   })
 })
+
+test("a Won't do ticket is found by those words and by its reason", () => {
+  const dropped = { ...ticket, outcome: { kind: 'wont_do', reason: 'Superseded by the rewrite', at: '2026-11-30T10:00:00.000Z' } } as unknown as BoardTicket
+  const finished = { ...ticket, outcome: null } as unknown as BoardTicket
+  for (const q of ["won't do", 'Won’t do', 'wont', 'rewrite']) {
+    expect(matchesSearch(dropped, q)).toBe(true)
+    expect(matchesSearch(finished, q)).toBe(false)
+  }
+})

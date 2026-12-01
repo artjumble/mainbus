@@ -132,6 +132,12 @@ export const tickets = sqliteTable(
     archiveBatchId: text('archive_batch_id'),
     /** When the ticket was last restored from the archive; the automatic sweep counts its days from here. */
     restoredAt: text('restored_at'),
+    /** 'wont_do' when the ticket was closed as dropped rather than finished (it is in Done); null otherwise. */
+    outcome: text('outcome'),
+    /** Why it was dropped; null when none was given. */
+    outcomeReason: text('outcome_reason'),
+    /** When the outcome was set. */
+    outcomeAt: text('outcome_at'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull()
   },
@@ -443,7 +449,7 @@ export const ticketDependencyNotes = sqliteTable(
     ticketId: text('ticket_id')
       .notNull()
       .references(() => tickets.id, { onDelete: 'cascade' }),
-    kind: text('kind', { enum: ['unblocked', 'started_blocked'] }).notNull(),
+    kind: text('kind', { enum: ['unblocked', 'started_blocked', 'blocker_removed'] }).notNull(),
     at: text('at').notNull(),
     blockers: text('blockers').notNull(), // JSON: [{ number, title }]
     /** How a start-anyway was asked for: in the ticket view, or by confirming a proposal; null for an unblocked note. */

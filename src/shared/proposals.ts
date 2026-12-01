@@ -115,7 +115,7 @@ export interface StartLineupPayload {
   roles: StartRolePlan[]
   extraInstructions: string | null
   /** Set when the user asked for the start (a drag, or start-when-ready) while these blockers weren't Done: confirming starts it anyway. */
-  blockedBy?: { number: number; title: string }[]
+  blockedBy?: { number: number; title: string; wontDo?: boolean }[]
   /** Set when the orchestrator chose a preset for this start: its name, and what it dropped because the lineup changed. */
   preset?: { name: string; notices: string[] }
 }

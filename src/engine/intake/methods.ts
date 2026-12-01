@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { z } from 'zod'
-import type { BaseTestsSummary, Column, NewTicketInput, Ticket, TicketOwner, TicketState, Workspace } from '../../shared/domain'
+import type { BaseTestsSummary, Column, NewTicketInput, Ticket, TicketOutcome, TicketOwner, TicketState, Workspace } from '../../shared/domain'
 import { nonBlank, singleLine, text, ticketFields } from '../tickets/validate'
 import type {
   CreateParams,
@@ -89,8 +89,8 @@ export function isInside(inner: string, outer: string, platform: NodeJS.Platform
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${p.sep}`) && !p.isAbsolute(rel))
 }
 
-function status(state: TicketState, owner: TicketOwner): IntakeStatus {
-  return { column: state.column, phase: state.phase, agentStatus: state.agentStatus, owner }
+function status(state: TicketState, owner: TicketOwner, outcome: TicketOutcome | null): IntakeStatus {
+  return { column: state.column, phase: state.phase, agentStatus: state.agentStatus, owner, outcome: outcome === null ? null : outcome.kind, outcomeReason: outcome?.reason ?? null }
 }
 
 /**
@@ -158,7 +158,7 @@ export function createIntakeHandler(deps: IntakeDeps): IntakeHandler {
         .map((t) => ({
           number: t.number,
           title: t.title,
-          ...status(t.state, t.owner),
+          ...status(t.state, t.owner, t.outcome),
           labels: t.labels,
           source: t.intent[0]?.source ?? null,
           prUrl: t.pr?.url ?? null,
@@ -176,7 +176,7 @@ export function createIntakeHandler(deps: IntakeDeps): IntakeHandler {
       return {
         number: t.number,
         title: t.title,
-        ...status(t.state, t.owner),
+        ...status(t.state, t.owner, t.outcome),
         intent: t.intent.map((e) => ({ text: e.text, at: e.at, source: e.source ?? null })),
         spec: t.spec,
         criteria: t.criteria.map((c) => ({ text: c.text, checked: c.checked })),
