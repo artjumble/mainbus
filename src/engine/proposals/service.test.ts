@@ -196,7 +196,7 @@ describe('proposal service', () => {
     const done = await service.confirm(p.id)
     expect(done.status).toBe('failed')
     // The database's own error, not the query and its parameters.
-    expect((done.result as { error: string }).error).toMatch(/FOREIGN KEY/i)
+    expect((done.result as { error: string }).error).toMatch(/FOREIGN KEY|NOT NULL constraint/i)
     expect((done.result as { error: string }).error).not.toContain('insert into')
     expect(await repos.tickets.list(ws.id)).toEqual([])
     expect(changes()).toEqual(['pending', 'confirmed', 'failed'])

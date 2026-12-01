@@ -292,7 +292,8 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
     await get().refreshWorkspaces()
     if (workspace) await get().refreshBoard()
     set({ unattended: await invoke('unattended.get'), usage: await invoke('usage.get') })
-    const deleted = await invoke('ticket.deletedIds')
+    // Only the wording of links depends on it: a failed read must not stop the board from loading.
+    const deleted = (await invoke('ticket.deletedIds').catch(() => [])) ?? []
     set({ deletedTickets: Object.fromEntries(deleted.map((d) => [d.id, d.number])) })
   },
 
