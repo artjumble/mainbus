@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { switchOn } from './switches'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -48,7 +49,7 @@ async function switchPrsOn(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Workspace settings' }).click()
   const toggle = page.getByRole('switch', { name: /^Open a PR when a ticket reaches Review/ })
   await expect(toggle).not.toBeChecked()
-  await toggle.check()
+  await switchOn(toggle)
   await expect(toggle).toBeChecked()
   await page.keyboard.press('Escape')
 }
@@ -125,7 +126,7 @@ test('unattended mode opens PRs for queue tickets, and a PR failure does not sto
     await createReadyTicket(page, 'Second queued ticket')
 
     // No origin: neither PR can be opened, but both tickets reach Review and the queue runs to the end.
-    await page.getByRole('switch', { name: 'Unattended' }).check()
+    await switchOn(page.getByRole('switch', { name: 'Unattended' }))
     const review = page.getByRole('region', { name: 'Review' })
     await expect(review.getByText('First queued ticket')).toBeVisible()
     await expect(review.getByText('Second queued ticket')).toBeVisible()

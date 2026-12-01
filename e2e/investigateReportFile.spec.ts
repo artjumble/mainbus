@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { switchOn } from './switches'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -86,7 +87,7 @@ test("an Investigate ticket's report is committed on its branch as docs/investig
     await page.getByRole('button', { name: 'Workspace settings' }).click()
     await expect(page.getByRole('switch', { name: /^Save investigation reports in the repo/ })).toBeChecked()
     await expect(page.getByRole('textbox', { name: /^Reports folder/ })).toHaveValue('docs/investigations')
-    await page.getByRole('switch', { name: /^Open a PR when a ticket reaches Review/ }).check()
+    await switchOn(page.getByRole('switch', { name: /^Open a PR when a ticket reaches Review/ }))
     await page.keyboard.press('Escape')
 
     await startInvestigation(page, 'Why is login slow')

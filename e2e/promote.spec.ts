@@ -22,6 +22,8 @@ function makeRepo(): { tmp: string; home: string; repo: string } {
   const repo = path.join(tmp, 'repo')
   fs.mkdirSync(repo)
   git(repo, 'init', '-b', 'main')
+  git(repo, 'config', 'user.name', 'Mainbus E2E')
+  git(repo, 'config', 'user.email', 'e2e@mainbus.test')
   fs.writeFileSync(path.join(repo, 'README.md'), '# test repo\n')
   git(repo, 'add', '.')
   git(repo, 'commit', '-m', 'initial')
