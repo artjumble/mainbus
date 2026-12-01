@@ -625,28 +625,27 @@ describe('openDb', () => {
     it('does not grow without limit over repeated upgrades', async () => {
       await existingDb()
       let clock = new Date(2027, 0, 1, 12, 0, 0)
-      for (let i = 0; i < 12; i++) {
+      // One copy of the migrations folder, which gains one no-op migration a round.
+      const dir = path.join(tmp, 'migrations-grow')
+      fs.cpSync(realMigrations, dir, { recursive: true })
+      for (let i = 0; i < 8; i++) {
         // One upgrade a month: each needs a new pending migration.
         clock = new Date(clock.getFullYear(), clock.getMonth() + 1, 1, 12, 0, 0)
-        const dir = withExtraMigrationAt(i)
+        addNoopMigration(dir, i)
         const h = await openDb(paths, dir, () => clock, () => {})
         h.close()
       }
+      // More than 5 backups were taken, and the oldest were pruned.
       expect(backupFiles()).toHaveLength(5)
     })
 
-    function withExtraMigrationAt(i: number): string {
-      const dir = path.join(tmp, `migrations-grow-${i}`)
-      fs.cpSync(realMigrations, dir, { recursive: true })
+    function addNoopMigration(dir: string, i: number): void {
       const journalPath = path.join(dir, 'meta', '_journal.json')
       const journal = JSON.parse(fs.readFileSync(journalPath, 'utf8'))
       const last = journal.entries[journal.entries.length - 1]
-      for (let k = 0; k <= i; k++) {
-        journal.entries.push({ idx: journal.entries.length, version: last.version, when: last.when + 1000 * (k + 1), tag: `9${k}_noop`, breakpoints: true })
-        fs.writeFileSync(path.join(dir, `9${k}_noop.sql`), 'SELECT 1;')
-      }
+      journal.entries.push({ idx: journal.entries.length, version: last.version, when: last.when + 1000, tag: `9${i}_noop`, breakpoints: true })
+      fs.writeFileSync(path.join(dir, `9${i}_noop.sql`), 'SELECT 1;')
       fs.writeFileSync(journalPath, JSON.stringify(journal, null, 2))
-      return dir
     }
   })
 

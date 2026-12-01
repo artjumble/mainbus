@@ -16,8 +16,8 @@ export function modeOf(bundleDir: string): 'stable' | 'dev' {
 }
 
 /** The app this CLI talks to. `cwd` is where the command was run; a relative MAINBUS_HOME is taken from there. */
-export function resolveTarget(env: Env, mode: 'stable' | 'dev', cwd: string): IntakeTarget {
-  const root = resolveHome(env, mode, os.homedir(), cwd).root
+export function resolveTarget(env: Env, mode: 'stable' | 'dev', cwd: string, homedir: string = os.homedir()): IntakeTarget {
+  const root = resolveHome(env, mode, homedir, cwd).root
   return { endpoint: intakeEndpoint(root), homeRoot: root }
 }
 
