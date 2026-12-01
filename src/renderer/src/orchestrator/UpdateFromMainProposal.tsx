@@ -1,7 +1,7 @@
-import { Anchor, Stack, Text } from '@mantine/core'
+import { Stack, Text } from '@mantine/core'
 import type { ReactElement } from 'react'
 import type { UpdateFromMainPayload, UpdateFromMainResult } from '../../../shared/proposals'
-import { useMainbus } from '../store'
+import { TicketLink } from '../ticket/TicketLink'
 import type { ProposalView } from './proposalView'
 
 function Body({ payload }: { payload: UpdateFromMainPayload }): ReactElement {
@@ -23,13 +23,12 @@ function Body({ payload }: { payload: UpdateFromMainPayload }): ReactElement {
 }
 
 function Receipt({ result }: { result: UpdateFromMainResult }): ReactElement {
-  const openTicket = useMainbus((s) => s.openTicket)
   return (
     <Text size="sm" c="dimmed">
       Started an update from {result.base} on{' '}
-      <Anchor component="button" type="button" size="sm" title={result.title} onClick={() => openTicket(result.ticketId)}>
+      <TicketLink id={result.ticketId} size="sm" title={result.title}>
         #{result.number}
-      </Anchor>
+      </TicketLink>
     </Text>
   )
 }

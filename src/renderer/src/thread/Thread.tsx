@@ -23,6 +23,7 @@ import { ThinkingBlock } from './ThinkingBlock'
 import classes from './Thread.module.css'
 import { ROW_BADGE } from '../rowBadgeStyles'
 import { MentionText } from './MentionText'
+import { useMainbus } from '../store'
 import { ToolRow } from './ToolRow'
 import { summariseTools } from './toolSummary'
 
@@ -480,13 +481,24 @@ function renderEvent(event: ThreadEvent, lookup: Lookup): ReactElement | null {
       return lookup.edit ? (
         <TicketEditReceipt event={event} edit={lookup.edit} />
       ) : (
-        <Loader size="xs" type="dots" role="status" aria-label="Loading the edit" data-event="ticket_edited" />
+        <PendingEditReceipt ticketId={event.ticket.id} number={event.ticket.number} />
       )
     default:
       // session, rate_limit, vcs_changed, turn_end, role_handoff and role_hand_back (the handoff or hand-back
       // before it shows it), stuck and stuck_failed (the Activity list tells them) and the engine-only kinds are not for the person. annotate.ts keeps the same list.
       return null
   }
+}
+
+/** An edit receipt whose edit isn't loaded: a loader, or, once its ticket was deleted for good (its edits went with it), a line with no Undo. */
+function PendingEditReceipt({ ticketId, number }: { ticketId: string; number: number }): ReactElement {
+  const deleted = useMainbus((s) => s.deletedTickets[ticketId] !== undefined)
+  if (!deleted) return <Loader size="xs" type="dots" role="status" aria-label="Loading the edit" data-event="ticket_edited" />
+  return (
+    <Paper withBorder px="sm" py={6} radius="md" data-event="ticket_edited">
+      <Text size="sm" c="dimmed">{`Updated #${number} (deleted)`}</Text>
+    </Paper>
+  )
 }
 
 /** The name of the role speaking, above its message or its group of tool rows. */

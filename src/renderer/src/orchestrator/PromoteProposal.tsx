@@ -1,7 +1,7 @@
-import { Anchor, Stack, Text, Textarea, TextInput } from '@mantine/core'
+import { Stack, Text, Textarea, TextInput } from '@mantine/core'
 import type { ReactElement } from 'react'
 import type { PromotePayload, PromoteResult } from '../../../shared/proposals'
-import { useMainbus } from '../store'
+import { TicketLink } from '../ticket/TicketLink'
 import type { ProposalView } from './proposalView'
 
 /** The Override editor's state. */
@@ -48,17 +48,16 @@ function Editor({ value, onChange }: { value: PromoteEdit; onChange: (v: Promote
 }
 
 function Receipt({ result }: { result: PromoteResult }): ReactElement {
-  const openTicket = useMainbus((s) => s.openTicket)
   return (
     <Text size="sm" c="dimmed">
       {'Promoted '}
-      <Anchor component="button" type="button" size="sm" onClick={() => openTicket(result.fromTicketId)}>
+      <TicketLink id={result.fromTicketId} size="sm">
         #{result.fromNumber}
-      </Anchor>
+      </TicketLink>
       {' to '}
-      <Anchor component="button" type="button" size="sm" title={result.title} onClick={() => openTicket(result.ticketId)}>
+      <TicketLink id={result.ticketId} size="sm" title={result.title}>
         #{result.number}
-      </Anchor>
+      </TicketLink>
       {' in Ready'}
     </Text>
   )

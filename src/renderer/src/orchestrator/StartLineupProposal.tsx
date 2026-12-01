@@ -1,8 +1,9 @@
-import { Anchor, Group, Stack, Text } from '@mantine/core'
+import { Group, Stack, Text } from '@mantine/core'
 import type { ReactElement } from 'react'
 import { notDoneYetText } from '../../../shared/dependencies'
 import type { StartLineupOverride, StartLineupPayload, StartLineupResult } from '../../../shared/proposals'
 import { useMainbus } from '../store'
+import { TicketLink } from '../ticket/TicketLink'
 import { phaseLabel } from '../board/TicketCard'
 import type { RoleChoice } from '../ticket/RoleChoice'
 import { StartOverrideForm } from '../ticket/StartOverrideForm'
@@ -57,7 +58,6 @@ function Editor({ value, onChange }: { value: StartLineupEdit; onChange: (v: Sta
  * ticket's now, from the board, so the line stays true as the ticket moves on.
  */
 function Receipt({ result }: { result: StartLineupResult }): ReactElement {
-  const openTicket = useMainbus((s) => s.openTicket)
   const ticket = useMainbus((s) => s.tickets.find((t) => t.id === result.ticketId))
   const active = ticket?.lineup.find((r) => r.active)?.name ?? result.roles[0]?.name
   const state = ticket?.state
@@ -69,9 +69,9 @@ function Receipt({ result }: { result: StartLineupResult }): ReactElement {
       <Text size="sm" c="dimmed">
         {line}
       </Text>
-      <Anchor component="button" type="button" size="sm" onClick={() => openTicket(result.ticketId)}>
+      <TicketLink id={result.ticketId} size="sm">
         Open ticket
-      </Anchor>
+      </TicketLink>
     </Group>
   )
 }

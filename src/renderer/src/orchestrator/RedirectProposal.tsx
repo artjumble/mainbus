@@ -1,8 +1,8 @@
-import { Anchor, Stack, Text } from '@mantine/core'
+import { Stack, Text } from '@mantine/core'
 import { DictationTextarea } from '../voice/DictationTextarea'
 import type { ReactElement } from 'react'
 import type { RedirectOverride, RedirectPayload, RedirectResult } from '../../../shared/proposals'
-import { useMainbus } from '../store'
+import { TicketLink } from '../ticket/TicketLink'
 import type { ProposalView } from './proposalView'
 
 /** The Override editor's state: the message. */
@@ -37,13 +37,12 @@ function Editor({ value, onChange }: { value: RedirectEdit; onChange: (v: Redire
 }
 
 function Receipt({ result }: { result: RedirectResult }): ReactElement {
-  const openTicket = useMainbus((s) => s.openTicket)
   return (
     <Text size="sm" c="dimmed" style={{ whiteSpace: 'pre-wrap' }}>
       {`Redirected the ${result.role} on `}
-      <Anchor component="button" type="button" size="sm" title={result.title} onClick={() => openTicket(result.ticketId)}>
+      <TicketLink id={result.ticketId} size="sm" title={result.title}>
         #{result.number}
-      </Anchor>
+      </TicketLink>
       {`: ${result.message}`}
     </Text>
   )

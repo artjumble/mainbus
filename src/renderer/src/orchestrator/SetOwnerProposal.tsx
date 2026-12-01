@@ -1,10 +1,11 @@
-import { Anchor, Group, Stack, Text } from '@mantine/core'
+import { Group, Stack, Text } from '@mantine/core'
 import { useEffect, useState, type ReactElement } from 'react'
 import type { Column } from '../../../shared/domain'
 import { invoke } from '../api'
 import type { SetOwnerPayload, SetOwnerResult } from '../../../shared/proposals'
 import { YouBadge } from '../board/YouBadge'
 import { useMainbus } from '../store'
+import { TicketLink } from '../ticket/TicketLink'
 import { handBackNote, HAND_TO_AGENTS_EFFECT } from '../ticket/HandToAgentsModal'
 import type { ProposalView } from './proposalView'
 
@@ -40,13 +41,12 @@ function Body({ payload }: { payload: SetOwnerPayload }): ReactElement {
 }
 
 function Receipt({ result }: { result: SetOwnerResult }): ReactElement {
-  const openTicket = useMainbus((s) => s.openTicket)
   return (
     <Text size="sm" c="dimmed">
       {result.owner === 'human' ? 'Marked ' : 'Handed '}
-      <Anchor component="button" type="button" size="sm" title={result.title} onClick={() => openTicket(result.ticketId)}>
+      <TicketLink id={result.ticketId} size="sm" title={result.title}>
         #{result.number}
-      </Anchor>
+      </TicketLink>
       {result.owner === 'human' ? ' as yours' : ' to agents'}
     </Text>
   )
