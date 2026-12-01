@@ -10,6 +10,7 @@ import { runGit, type GitRunner } from './git/git'
 import { makeRepo } from './intake/testBoard'
 import { FakeRuntime, type FakeStep } from './runtime/fakeRuntime'
 import type { ExecFn } from './runtime/resolveClaude'
+import { UnattendedMode } from './runner/unattended'
 import { eventually } from './testWait'
 import { testHome } from './testFixtures'
 
@@ -177,17 +178,21 @@ describe('Move and stop', () => {
     expect((await ticketOf(engine, a.id)).state.column).not.toBe('done')
   })
 
-  test('a refused plain move leaves a set-aside ticket set aside, so unattended mode does not pick it up', async () => {
-    const engine = await makeEngine()
-    const a = await started(engine)
-    await engine.invoke('unattended.set', true)
-    await expect(engine.invoke('ticket.move', a.id, 'ready')).rejects.toThrow(/Stop the agent on this ticket/)
-    expect((await engine.invoke('unattended.get')).status.kind).not.toBe('off')
-    expect(runtime.specs).toHaveLength(1)
-    // Stopped by the user, then a refused move of the ticket (its run has ended) is not what brings it back.
-    await engine.invoke('agent.stop', a.id)
-    await new Promise((r) => setTimeout(r, 500))
-    expect(runtime.specs).toHaveLength(1)
+  test('a refused plain move never tells unattended mode the user moved the ticket; an accepted one does', async () => {
+    const spy = vi.spyOn(UnattendedMode.prototype, 'userMoved')
+    try {
+      const engine = await makeEngine()
+      const a = await newTicket(engine, 'First')
+      await engine.invoke('unattended.set', true)
+      await eventually(async () => expect((await ticketOf(engine, a.id)).state.agentStatus).toBe('working'))
+      await expect(engine.invoke('ticket.move', a.id, 'ready')).rejects.toThrow(/Stop the agent on this ticket/)
+      expect(spy).not.toHaveBeenCalled()
+      await engine.invoke('agent.stop', a.id)
+      await engine.invoke('ticket.move', a.id, 'backlog')
+      expect(spy).toHaveBeenCalledWith(a.id, 'backlog')
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   test('Move and stop to Ready of a ticket the user started, with unattended mode on: it is not started again', async () => {
