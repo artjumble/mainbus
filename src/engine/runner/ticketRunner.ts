@@ -882,6 +882,53 @@ export class TicketRunner {
   }
 
   /**
+   * The ticket view's Move and stop: stops the open run (working, queued, paused, waiting, launching or setting up), then moves
+   * the ticket, as one step in its queue. Only the confirmed dialog asks for it; a plain move of such a ticket is still refused.
+   * - The folder is checked first: with uncommitted work it answers 'dirty' and nothing is stopped.
+   * - `beforeStop` runs right before the stop, so the caller can tell unattended mode it was the user.
+   * - If the stop worked but the move was refused, it throws saying so (the agent is stopped, the ticket is in Ready).
+   * - 'moved' and 'dirty' carry whether the run was stopped.
+   */
+  async moveAndStop(
+    ticketId: string,
+    column: Column,
+    rank: number | undefined,
+    hooks: { beforeStop?: () => void | Promise<void>; accepted?: () => void | Promise<void> } = {}
+  ): Promise<{ outcome: 'moved' | 'dirty' | 'asked'; stopped: boolean }> {
+    const ticket = await this.repos.tickets.get(ticketId)
+    const run = await this.repos.runs.latest(ticketId)
+    const open = (run !== null && run.endReason === null) || this.isLaunching(ticketId) || this.setups.has(ticketId)
+    const move = async (): Promise<'moved' | 'dirty' | 'asked'> => {
+      if (column === 'done') {
+        const outcome = await this.moveToDoneNow(ticketId)
+        return outcome === 'done' ? 'moved' : outcome
+      }
+      await this.moveToColumnNow(ticketId, column, rank, hooks.accepted)
+      return 'moved'
+    }
+    if (!open) return { outcome: await this.serial(ticketId, move), stopped: false }
+    if (column !== 'done' && !lanesFor(ticket).includes(column)) {
+      throw new Error(`#${ticket.number}'s lane comes from its runs; it can't be put in ${column.replace('_', ' ')}`)
+    }
+    // Uncommitted work first: nothing is stopped for a move that would be refused.
+    if (ticket.worktreePath !== null && (await this.deps.worktrees.isDirty((await this.workspaceOf(ticket)).repoPath, ticket.worktreePath))) {
+      return { outcome: 'dirty', stopped: false }
+    }
+    await hooks.beforeStop?.()
+    this.stopRequested.add(ticketId)
+    this.setups.get(ticketId)?.controller.abort()
+    return this.serial(ticketId, async () => {
+      await this.stopNow(ticketId)
+      try {
+        return { outcome: await move(), stopped: true }
+      } catch (err) {
+        const why = err instanceof Error ? err.message : String(err)
+        throw new Error(`The agent on #${ticket.number} was stopped, but the move failed: ${why}`)
+      }
+    })
+  }
+
+  /**
    * What deleting the ticket for good would do now, for the dialog: whether a run is open or has ever been, the folder, the
    * tickets it blocks (every one, archived and Done too), and the counts of what goes.
    */
@@ -1006,8 +1053,8 @@ export class TicketRunner {
    * Moves a ticket to a column (any but Done) in its turn, so it can't slip in between `start` and the run it creates.
    * An agent's ticket takes only Backlog and Ready; the user's own may go to any lane.
    */
-  moveToColumn(ticketId: string, column: Exclude<Column, 'done'>, rank?: number): Promise<void> {
-    return this.serial(ticketId, () => this.moveToColumnNow(ticketId, column, rank))
+  moveToColumn(ticketId: string, column: Exclude<Column, 'done'>, rank?: number, accepted?: () => void | Promise<void>): Promise<void> {
+    return this.serial(ticketId, () => this.moveToColumnNow(ticketId, column, rank, accepted))
   }
 
   /** The ticket's state, from its latest agent run: mid-lineup, the active role's. */
@@ -1759,7 +1806,7 @@ export class TicketRunner {
     await settleWithin(live.done, STOP_DRAIN_MS)
   }
 
-  private async moveToColumnNow(ticketId: string, column: Exclude<Column, 'done'>, rank?: number): Promise<void> {
+  private async moveToColumnNow(ticketId: string, column: Exclude<Column, 'done'>, rank?: number, accepted?: () => void | Promise<void>): Promise<void> {
     const mover = await this.repos.tickets.get(ticketId)
     if (!lanesFor(mover).includes(column)) throw new Error(`#${mover.number}'s lane comes from its runs; it can't be put in ${column.replace('_', ' ')}`)
     const run = await this.repos.runs.latest(ticketId)
@@ -1769,6 +1816,8 @@ export class TicketRunner {
     const current = await this.repos.tickets.get(ticketId)
     const ended = run && (run.endReason === 'handoff' || run.endReason === 'failed')
     if (ended && current.manualColumn !== 'done' && agentsMayAct(current) && current.setAsideRunId !== run.id) throw new Error(ENDED_RUN_MOVE)
+    // Every refusal is behind us: only now is it the user's move, for unattended mode.
+    await accepted?.()
     const ticket = await this.repos.tickets.setManualColumn(ticketId, column, rank)
     this.deps.emit({ type: 'board.changed', workspaceId: ticket.workspaceId })
   }

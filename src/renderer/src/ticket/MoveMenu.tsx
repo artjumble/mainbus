@@ -52,6 +52,7 @@ interface Props {
  */
 export function MoveMenu({ ticket, openRun, disabled }: Props): ReactElement {
   const move = useMainbus((s) => s.moveTicket)
+  const moveAndStop = useMainbus((s) => s.moveAndStopTicket)
   const announce = useMainbus((s) => s.announce)
   const [asking, setAsking] = useState<Column | null>(null)
   const [moving, setMoving] = useState(false)
@@ -64,10 +65,10 @@ export function MoveMenu({ ticket, openRun, disabled }: Props): ReactElement {
     setTimeout(() => opener.current?.focus(), 0)
   }
 
-  async function run(to: Column): Promise<void> {
+  async function run(to: Column, stop = false): Promise<void> {
     setMoving(true)
     try {
-      await moveWithNotices(move, ticket.id, to)
+      await moveWithNotices(stop ? moveAndStop : move, ticket.id, to)
     } finally {
       setMoving(false)
     }
@@ -81,7 +82,7 @@ export function MoveMenu({ ticket, openRun, disabled }: Props): ReactElement {
   async function confirm(): Promise<void> {
     const to = asking
     if (to === null) return
-    await run(to)
+    await run(to, true)
     close()
   }
 

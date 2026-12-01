@@ -23,6 +23,7 @@ beforeEach(() => {
     if (command === 'thread.get') return { events: [], decisions: [], runs: [] }
     if (command === 'board.get') return { tickets: useMainbus.getState().tickets }
     if (command === 'ticket.move') return 'moved'
+    if (command === 'ticket.moveAndStop') return { outcome: 'moved', stopped: true }
     return undefined
   })
   vi.mocked(onEngineEvent).mockImplementation(() => () => {})
@@ -60,7 +61,8 @@ describe('the ticket view move', () => {
     renderWithMantine(<TicketView />)
     await chooseReady()
     await userEvent.click(await screen.findByRole('button', { name: 'Move and stop' }))
-    await waitFor(() => expect(moves()).toEqual([['ticket.move', ticket.id, 'ready']]))
+    await waitFor(() => expect(mockInvoke.mock.calls.filter(([c]) => c === 'ticket.moveAndStop')).toEqual([['ticket.moveAndStop', ticket.id, 'ready']]))
+    expect(moves()).toEqual([])
   })
 
   test('a ticket waiting on you asks too', async () => {
