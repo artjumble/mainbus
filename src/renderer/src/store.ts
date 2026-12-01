@@ -26,6 +26,8 @@ interface MainbusState {
   /** The Mainbus settings drawer: what applies to the whole app, whichever workspace is focused. */
   appSettingsOpen: boolean
   tickets: BoardTicket[]
+  /** Tickets deleted for good, by id, with their numbers: "#N (deleted)" links read it. */
+  deletedTickets: Record<string, number>
   /** False until the focused workspace's board has been read, so an empty board isn't shown as "No tickets yet" meanwhile. */
   boardLoaded: boolean
   /** Why the first load failed, shown with a Try again button; null otherwise. */
@@ -239,6 +241,7 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
   settingsOpen: false,
   appSettingsOpen: false,
   tickets: [],
+  deletedTickets: {},
   boardLoaded: false,
   loadError: null,
   currentTicketId: null,
@@ -289,6 +292,9 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
     await get().refreshWorkspaces()
     if (workspace) await get().refreshBoard()
     set({ unattended: await invoke('unattended.get'), usage: await invoke('usage.get') })
+    // Only the wording of links depends on it: a failed read must not stop the board from loading.
+    const deleted = (await invoke('ticket.deletedIds').catch(() => [])) ?? []
+    set({ deletedTickets: Object.fromEntries(deleted.map((d) => [d.id, d.number])) })
   },
 
   async openWorkspace(repoPath, options) {
@@ -359,6 +365,12 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
   }),
 
   openTicket(id) {
+    // A deleted ticket has nothing to open: say so and stay where it is.
+    const deleted = get().deletedTickets[id]
+    if (deleted !== undefined) {
+      get().announce(`#${deleted} was deleted`)
+      return
+    }
     set((s) => ({ currentTicketId: id, offBoardTicket: s.offBoardTicket?.id === id ? s.offBoardTicket : null }))
     // A ticket that isn't on the board (archived) is read by id.
     if (!get().tickets.some((t) => t.id === id)) void followOffBoardTicket(get().tickets)
@@ -436,6 +448,13 @@ export function startSync(onError: (err: unknown) => void): () => void {
     if (e.type === 'unattended.changed') {
       // The board shows the focused workspace; another workspace's mode is not its business.
       if (e.workspaceId === useMainbus.getState().workspace?.id) useMainbus.setState({ unattended: e.state })
+      return
+    }
+    if (e.type === 'ticket.deleted') {
+      useMainbus.setState((s) => ({
+        deletedTickets: { ...s.deletedTickets, [e.ticketId]: e.number },
+        ...(s.currentTicketId === e.ticketId ? { currentTicketId: null, offBoardTicket: null } : {})
+      }))
       return
     }
     if (e.type === 'workspaces.changed') {

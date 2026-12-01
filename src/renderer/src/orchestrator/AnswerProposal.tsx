@@ -1,7 +1,7 @@
-import { Anchor, Radio, Stack, Text, TextInput } from '@mantine/core'
+import { Radio, Stack, Text, TextInput } from '@mantine/core'
 import type { ReactElement } from 'react'
 import type { AnswerChoice, AnswerPayload, AnswerResult, JudgementReason } from '../../../shared/proposals'
-import { useMainbus } from '../store'
+import { TicketLink } from '../ticket/TicketLink'
 import type { ProposalView } from './proposalView'
 
 /** The Override editor's state: the option picked (its index, or a permission's choice) and the note. */
@@ -92,13 +92,12 @@ function Editor({ payload, value, onChange }: { payload: AnswerPayload; value: A
 }
 
 function Receipt({ result }: { result: AnswerResult }): ReactElement {
-  const openTicket = useMainbus((s) => s.openTicket)
   return (
     <Text size="sm" c="dimmed">
       {'Answered '}
-      <Anchor component="button" type="button" size="sm" title={result.title} onClick={() => openTicket(result.ticketId)}>
+      <TicketLink id={result.ticketId} size="sm" title={result.title}>
         #{result.number}
-      </Anchor>
+      </TicketLink>
       {` with "${result.answer}"${result.note === null ? '' : ` (note: ${result.note})`}`}
     </Text>
   )

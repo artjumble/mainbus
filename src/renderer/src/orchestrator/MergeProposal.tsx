@@ -1,8 +1,8 @@
-import { Anchor, Stack, Text } from '@mantine/core'
+import { Stack, Text } from '@mantine/core'
 import type { ReactElement } from 'react'
 import { mergePlanSentences } from '../../../shared/merge'
 import type { MergePayload, MergeResult } from '../../../shared/proposals'
-import { useMainbus } from '../store'
+import { TicketLink } from '../ticket/TicketLink'
 import type { ProposalView } from './proposalView'
 
 function Body({ payload }: { payload: MergePayload }): ReactElement {
@@ -22,13 +22,12 @@ function Body({ payload }: { payload: MergePayload }): ReactElement {
 }
 
 function Receipt({ result }: { result: MergeResult }): ReactElement {
-  const openTicket = useMainbus((s) => s.openTicket)
   return (
     <Text size="sm" c="dimmed">
       Merged{' '}
-      <Anchor component="button" type="button" size="sm" title={result.title} onClick={() => openTicket(result.ticketId)}>
+      <TicketLink id={result.ticketId} size="sm" title={result.title}>
         #{result.number}
-      </Anchor>
+      </TicketLink>
       {result.moved === 'moved' ? ' and moved it to Done' : result.moved === 'not_asked' ? '' : '; it is still in Review'}
     </Text>
   )

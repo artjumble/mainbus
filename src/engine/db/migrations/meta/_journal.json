@@ -344,6 +344,13 @@
       "when": 1796080377128,
       "tag": "0048_ticket_outcome",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "6",
+      "when": 1796093867794,
+      "tag": "0049_ticket_deletions",
+      "breakpoints": true
     }
   ]
 }

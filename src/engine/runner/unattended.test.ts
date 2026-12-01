@@ -878,3 +878,68 @@ describe('UnattendedMode with several tickets at once', () => {
     m.mode.dispose()
   })
 })
+
+describe('UnattendedMode when a ticket is deleted meanwhile', () => {
+  const none = { summary: null, canContinue: false, pausedByUser: false, deferredUntil: null }
+  const ready: TicketState = { ...none, column: 'ready', phase: 'not_started', agentStatus: null }
+
+  function deps(tickets: Ticket[], gone: Set<string>) {
+    const startedState = new Set<string>()
+    const started: string[] = []
+    const working: TicketState = { ...none, column: 'in_progress', phase: 'implementing', agentStatus: 'working' }
+    const mode = new UnattendedMode({
+      workspaceId: 'w',
+      runner: {
+        start: async (id: string) => void (started.push(id), startedState.add(id)),
+        // The list was read before the delete: reading a deleted ticket's state fails as the store does.
+        stateOf: async (id: string) => {
+          if (gone.has(id)) throw new Error(`Ticket not found: ${id}`)
+          return startedState.has(id) ? working : ready
+        },
+        isLaunching: () => false
+      },
+      tickets: async () => tickets,
+      checkCanRun: async () => {},
+      emit: () => {},
+      keepAwake: { start: () => {}, stop: () => {} },
+      now: () => new Date(),
+      limitedUntil: () => null
+    })
+    return { mode, started }
+  }
+
+  it('skips the deleted ticket, stays on, and starts the next', async () => {
+    const t = (id: string, n: number) => ({ id, number: n, rank: n, owner: 'agent' }) as Ticket
+    const { mode, started } = deps([t('t1', 1), t('t2', 2)], new Set(['t1']))
+    await mode.set(true)
+    await mode.settled()
+    expect(mode.get().on).toBe(true)
+    expect(started).toEqual(['t2'])
+  })
+
+  it('a ticket it is waiting on that is gone, before forget ran, frees its place without switching the mode off', async () => {
+    const t = (id: string, n: number) => ({ id, number: n, rank: n, owner: 'agent' }) as Ticket
+    const gone = new Set<string>()
+    const { mode, started } = deps([t('t1', 1), t('t2', 2)], gone)
+    await mode.set(true)
+    await mode.settled()
+    expect(started).toEqual(['t1'])
+    gone.add('t1')
+    mode.observe({ type: 'board.changed', workspaceId: 'w' })
+    await mode.settled()
+    expect(mode.get().on).toBe(true)
+    expect(started).toEqual(['t1', 't2'])
+  })
+
+  it('forget lets go of a ticket it was waiting on', async () => {
+    const t = { id: 't1', number: 1, rank: 1, owner: 'agent' } as Ticket
+    const gone = new Set<string>()
+    const { mode } = deps([t], gone)
+    await mode.set(true)
+    await mode.settled()
+    gone.add('t1')
+    mode.forget('t1')
+    await mode.settled()
+    expect(mode.get().on).toBe(true)
+  })
+})

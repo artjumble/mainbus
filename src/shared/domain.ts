@@ -753,12 +753,42 @@ export interface Blocker {
   archived: boolean
 }
 
+/** What is in a ticket folder that git no longer lists. */
+export interface LeftoverFound {
+  files: number
+  entries: { name: string; files: number }[]
+  commits: 'kept' | 'unknown'
+}
+
+/** What the Delete dialog's second step shows before a ticket is deleted for good. */
+export interface DeletePreview {
+  /** A run is open (running, paused, queued, launching or setting up): deleting is refused. */
+  openRun: boolean
+  /** The ticket has run at least once: the user types its number to confirm. */
+  everRan: boolean
+  counts: { criteria: number; runs: number; decisions: number; attachments: number }
+  hasReport: boolean
+  folder: string | null
+  /** The folder holds uncommitted work, which deleting loses. */
+  dirty: boolean
+  branch: string | null
+  pr: PullRequest | null
+  /** Every ticket it blocks, archived and Done ones too: deleting frees them all. */
+  dependents: { id: string; number: number; title: string; done: boolean; archived: boolean }[]
+  /** Pending proposals of tickets whose drafts name this ticket as a blocker. */
+  draftsBlockedBy: number
+  /** Its dependents are held back by it now. */
+  blocksNow: boolean
+}
+
 /** A pointer to another ticket, as a promotion link shows it. */
 export interface TicketRef {
   id: string
   number: number
   title: string
   archived: boolean
+  /** The ticket was deleted for good; only its id and number are left. */
+  deleted?: true
 }
 
 /** What the Archive view lists for each archived ticket. */

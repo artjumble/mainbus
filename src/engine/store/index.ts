@@ -17,6 +17,7 @@ import { createRunRepo, type RunRepo } from './runs'
 import { createSettingsRepo, type SettingsRepo } from './settings'
 import { createTicketEditRepo, type TicketEditRepo } from './ticketEdits'
 import { createStuckRepo, type StuckRepo } from './stuck'
+import { createTicketDeletionRepo, type TicketDeletionRepo } from './ticketDeletion'
 import { createTicketRepo, type TicketRepo } from './tickets'
 import { createWakeRepo, type WakeRepo } from './wakes'
 import { createWorkspaceRepo, type WorkspaceRepo } from './workspaces'
@@ -26,6 +27,7 @@ export interface Repos {
   lineups: LineupRepo
   presets: PresetRepo
   tickets: TicketRepo
+  ticketDeletions: TicketDeletionRepo
   archive: ArchiveRepo
   ticketEdits: TicketEditRepo
   attachments: AttachmentRepo
@@ -52,6 +54,7 @@ export function createRepos(db: Db, now: () => Date): Repos {
     lineups: createLineupRepo(db),
     presets: createPresetRepo(db, now),
     tickets,
+    ticketDeletions: createTicketDeletionRepo(db, now),
     archive: createArchiveRepo(db, now),
     ticketEdits: createTicketEditRepo(db, now, tickets),
     attachments: createAttachmentRepo(db, now),

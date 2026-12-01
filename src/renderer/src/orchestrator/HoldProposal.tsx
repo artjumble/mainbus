@@ -1,8 +1,8 @@
-import { Anchor, Checkbox, Stack, Text, TextInput } from '@mantine/core'
+import { Checkbox, Stack, Text, TextInput } from '@mantine/core'
 import type { ReactElement } from 'react'
 import type { HoldPayload, HoldResult } from '../../../shared/proposals'
 import { dateInputValue, fromDateInput, shortDay } from '../../../shared/hold'
-import { useMainbus } from '../store'
+import { TicketLink } from '../ticket/TicketLink'
 import type { ProposalView } from './proposalView'
 
 /** The Override editor's state: a day, as a date input holds it, or none. */
@@ -44,13 +44,12 @@ function Editor({ value, onChange }: { value: HoldEdit; onChange: (v: HoldEdit) 
 }
 
 function Receipt({ result }: { result: HoldResult }): ReactElement {
-  const openTicket = useMainbus((s) => s.openTicket)
   return (
     <Text size="sm" c="dimmed">
       {'Held '}
-      <Anchor component="button" type="button" size="sm" title={result.title} onClick={() => openTicket(result.ticketId)}>
+      <TicketLink id={result.ticketId} size="sm" title={result.title}>
         #{result.number}
-      </Anchor>
+      </TicketLink>
       {` ${until(result.until)}`}
     </Text>
   )

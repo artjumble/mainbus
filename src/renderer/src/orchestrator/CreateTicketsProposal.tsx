@@ -1,4 +1,4 @@
-import { Anchor, Badge, Button, Checkbox, Group, Paper, Stack, Text, Textarea, TextInput } from '@mantine/core'
+import { Badge, Button, Checkbox, Group, Paper, Stack, Text, Textarea, TextInput } from '@mantine/core'
 import { Fragment, useState, type ReactElement } from 'react'
 import type {
   CreateTicketsOverride,
@@ -11,7 +11,7 @@ import type { TicketKind } from '../../../shared/domain'
 import { SentImage } from '../attachments/Attachments'
 import { YouBadge } from '../board/YouBadge'
 import { splitCriteria, splitLabels } from '../board/NewTicketModal'
-import { useMainbus } from '../store'
+import { TicketLink } from '../ticket/TicketLink'
 import type { ProposalView } from './proposalView'
 
 const COLUMN_NAMES: Record<DraftColumn, string> = { backlog: 'Backlog', ready: 'Ready' }
@@ -263,7 +263,6 @@ function Editor({
 
 /** "Created #21 and #22", each number opening its ticket. */
 function Receipt({ result }: { result: CreateTicketsResult }): ReactElement {
-  const openTicket = useMainbus((s) => s.openTicket)
   const last = result.tickets.length - 1
   return (
     <Text size="sm" c="dimmed">
@@ -271,9 +270,9 @@ function Receipt({ result }: { result: CreateTicketsResult }): ReactElement {
       {result.tickets.map((t, i) => (
         <Fragment key={t.id}>
           {i > 0 && (i === last ? ' and ' : ', ')}
-          <Anchor component="button" type="button" size="sm" title={t.title} onClick={() => openTicket(t.id)}>
+          <TicketLink id={t.id} size="sm" title={t.title}>
             #{t.number}
-          </Anchor>
+          </TicketLink>
           {t.owner === 'human' && (
             <>
               {' '}

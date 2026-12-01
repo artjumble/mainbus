@@ -72,6 +72,7 @@ import { ProposalInvalid, type TicketToCreate } from './proposals/kind'
 import type { BatchItem } from 'drizzle-orm/batch'
 import { insertDependencyStatements, replaceDependencyStatements } from './store/dependencies'
 import { checkBlockers } from './tickets/dependencies'
+import { finishDeletions, locateTicketFiles } from './tickets/deletionFiles'
 import { notDoneYetText, openBlockers } from '../shared/dependencies'
 import type { UnblockedTicket } from './orchestrator/unblockedBlock'
 import { WakeScheduler } from './orchestrator/wakes'
@@ -356,6 +357,12 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       pullRequests,
       reportFiles: new ReportFileSaver(cfg.commands ?? runCommand),
       processes: sweeper,
+      onDeleted: async ({ workspaceId, ticketId, dropped, rewritten }) => {
+        // Unattended mode lets go first, so the board change that follows finds nothing of the ticket.
+        modes.get(workspaceId)?.forget(ticketId)
+        for (const id of [...dropped, ...rewritten]) emit({ type: 'proposal.changed', proposal: await repos.proposals.get(id) })
+      },
+      ticketFiles: { locate: (ws, ticket) => locateTicketFiles(cfg.paths, ticketPaths, ws, ticket) },
       setup: cfg.setupCommands ?? createSetupCommandRunner(sweeper),
       branchMoved: (workspaceId) => void freshness.refresh(workspaceId, { fetch: false }).catch(() => {}),
       onMovedToDone: (ticketId, wasDone) => movedToDone(ticketId, wasDone),
@@ -406,6 +413,8 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       ...(cfg.baseTests?.retryMs !== undefined ? { retryMs: cfg.baseTests.retryMs } : {})
     })
     await worktrees.recoverPendingCleanups()
+    // Files of tickets deleted for good that an earlier launch didn't finish removing.
+    await finishDeletions(repos.ticketDeletions, cfg.removeDir ?? ((dir) => fs.rm(dir, { recursive: true, force: true, maxRetries: 3 })), (m) => console.warn(m)).catch(() => {})
     // Before recovery kicks the queue: a limit stored at the last quit must hold the agents back from the start.
     await gate.load()
     await runner.markAllNotAlive()
@@ -788,6 +797,8 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
 
     // The ticket view's Promote; a confirmed proposal goes through the same functions.
     const promoting = new Set<string>()
+    /** Tickets being deleted for good right now: promoting or merging one meanwhile is refused, and the other way round. */
+    const deleting = new Set<string>()
     const whyNotPromotableNow = async (ticket: Ticket): Promise<string | null> =>
       whyNotPromotable(ticket, (await runner.stateOf(ticket.id)).column, await repos.tickets.promotedTo(ticket.id))
     const draftPromotion = async (ticket: Ticket) =>
@@ -859,6 +870,7 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       // The renderer is untrusted: the same rules as any ticket's fields.
       const fields = z.strictObject({ title: ticketFields.title, spec: ticketFields.spec }).parse(input)
       if (promoting.has(ticketId)) throw new Error('This ticket is already being promoted')
+      if (deleting.has(ticketId)) throw new Error('This ticket is being deleted')
       promoting.add(ticketId)
       try {
         const original = await repos.tickets.get(ticketId)
@@ -907,6 +919,7 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
      */
     const mergeTicket = async (ticketId: string, opts: MergeOptions & { expect: MergePlan; proposalId?: string }): Promise<MergeOutcome> => {
       if (merging.has(ticketId)) throw new Error('This ticket is already being merged')
+      if (deleting.has(ticketId)) throw new Error('This ticket is being deleted')
       merging.add(ticketId)
       try {
         const ticket = await repos.tickets.get(ticketId)
@@ -1059,10 +1072,18 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
         if (!fromOf.has(p.to.id)) fromOf.set(p.to.id, p.from)
         if (!toOf.has(p.from.id)) toOf.set(p.from.id, p.to)
       }
-      return Promise.all(
-        tickets.map(async (t) => ({
+      // A ticket deleted since the list was read is left out of this view.
+      const gone = (err: unknown): null => {
+        if (err instanceof Error && err.message.startsWith('Ticket not found')) return null
+        throw err
+      }
+      const built = await Promise.all(
+        tickets.map(async (t) => {
+          const view = await runner.boardView(t.id, () => workspaceLineup(t.kind)).catch(gone)
+          if (view === null) return null
+          return {
           ...t,
-          ...(await runner.boardView(t.id, () => workspaceLineup(t.kind))),
+          ...view,
           hold: holdOf.get(t.id) ?? null,
           stuck: stuckOf.get(t.id) ?? null,
           freshness: freshness.statusOf(t.id),
@@ -1077,8 +1098,10 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
           edits: (edited.get(t.id) ?? []).map(({ id, at, fields, intentAdded, undoneAt }) => ({ id, at, fields, userWords: intentAdded.length, undoneAt })),
           // Worked out on each read and never written back: they show until the user saves or resets.
           runSettingsNotices: t.runSettings === null ? [] : applyRunSettings(t.runSettings, await workspaceLineup(t.kind)).notices
-        }))
+          }
+        })
       )
+      return built.filter((t): t is NonNullable<typeof t> => t !== null)
     }
 
     /** Saves a ticket's run settings, checked against its own lineup, whenever no run is open: before the first start, or after a run has ended. */
@@ -1795,6 +1818,34 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
           { reason: reason === '' ? null : reason, release: opts.releaseDependents === true, stopRun: opts.stopRun === true },
           async () => (await modeOfTicket(id))?.userStopped(id)
         )
+      },
+      // Reached only through `invoke` (the renderer's IPC), like wontDo: no tool, proposal, CLI or MCP path can delete a ticket.
+      'ticket.deletePreview': async (id) => runner.deletionPlan(id),
+      'ticket.deletedIds': async () => (await repos.ticketDeletions.deleted()).map((d) => ({ id: d.id, number: d.number, workspaceId: d.workspaceId })),
+      'ticket.delete': async (id, input) => {
+        const opts = z
+          .strictObject({
+            typedNumber: z.number().int().optional(),
+            releaseDependents: z.array(z.string()).max(1000),
+            discardUncommitted: z.boolean().optional(),
+            deleteLeftover: z.boolean().optional()
+          })
+          .parse(input ?? {})
+        if (typeof id !== 'string') throw new Error('Unknown ticket')
+        if (promoting.has(id) || merging.has(id)) throw new Error('This ticket is being promoted or merged; try again in a moment')
+        if (deleting.has(id)) throw new Error('This ticket is already being deleted')
+        deleting.add(id)
+        try {
+          const result = await runner.deleteTicket(id, opts)
+          if (result.outcome === 'deleted') {
+            // The files go (what can't is finished at the next launch).
+            await finishDeletions(repos.ticketDeletions, cfg.removeDir ?? ((dir) => fs.rm(dir, { recursive: true, force: true, maxRetries: 3 })), (m) => console.warn(m), id).catch(() => {})
+            void freshness.refresh(result.workspaceId, { fetch: false }).catch(() => {})
+          }
+          return result.outcome === 'deleted' ? { outcome: 'deleted' as const, number: result.number } : result
+        } finally {
+          deleting.delete(id)
+        }
       },
       'ticket.reorder': async (id, before) => {
         if (before !== null && typeof before !== 'string') throw new Error('before must be a ticket id or null')

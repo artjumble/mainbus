@@ -1,7 +1,7 @@
-import { Anchor, Stack, Text } from '@mantine/core'
+import { Stack, Text } from '@mantine/core'
 import type { ReactElement } from 'react'
 import type { RoleControlPayload, RoleControlResult } from '../../../shared/proposals'
-import { useMainbus } from '../store'
+import { TicketLink } from '../ticket/TicketLink'
 import type { ProposalView } from './proposalView'
 
 type Control = 'pause' | 'stop' | 'skip'
@@ -45,11 +45,10 @@ function makeView(control: Control): ProposalView<RoleControlPayload, RoleContro
   }
 
   function Receipt({ result }: { result: RoleControlResult }): ReactElement {
-    const openTicket = useMainbus((s) => s.openTicket)
     const link = (
-      <Anchor component="button" type="button" size="sm" title={result.title} onClick={() => openTicket(result.ticketId)}>
+      <TicketLink id={result.ticketId} size="sm" title={result.title}>
         #{result.number}
-      </Anchor>
+      </TicketLink>
     )
     return (
       <Text size="sm" c="dimmed">

@@ -1,9 +1,10 @@
-import { Anchor, NativeSelect, Stack, Text, Textarea } from '@mantine/core'
+import { NativeSelect, Stack, Text, Textarea } from '@mantine/core'
 import type { ReactElement } from 'react'
 import type { Effort } from '../../../shared/domain'
 import { EFFORT_OPTIONS, EXTRA_INSTRUCTIONS_MAX, effortLabel, modelLabel } from '../../../shared/models'
 import type { ReplaceOverride, ReplacePayload, ReplaceResult } from '../../../shared/proposals'
 import { useMainbus } from '../store'
+import { TicketLink } from '../ticket/TicketLink'
 import { useModelOptions } from '../useModelOptions'
 import { withCurrent } from '../ticket/RoleChoice'
 import type { ProposalView } from './proposalView'
@@ -86,13 +87,12 @@ function Editor({ value, onChange, payload }: { value: ReplaceEdit; onChange: (v
 }
 
 function Receipt({ result }: { result: ReplaceResult }): ReactElement {
-  const openTicket = useMainbus((s) => s.openTicket)
   return (
     <Text size="sm" c="dimmed">
       {`Replaced the ${result.role} on `}
-      <Anchor component="button" type="button" size="sm" title={result.title} onClick={() => openTicket(result.ticketId)}>
+      <TicketLink id={result.ticketId} size="sm" title={result.title}>
         #{result.number}
-      </Anchor>
+      </TicketLink>
       {` (${modelLabel(result.model)} · ${effortLabel(result.effort)})`}
     </Text>
   )

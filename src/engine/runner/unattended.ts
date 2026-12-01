@@ -50,6 +50,8 @@ type Outcome =
   | { kind: 'limited' }
   /** The user stopped it or moved it to Done. */
   | { kind: 'taken' }
+  /** The ticket was deleted for good. */
+  | { kind: 'gone' }
 
 /**
  * Unattended mode of one workspace: keeps up to N tickets working (N is "Unattended: tickets at once", 1 by default),
@@ -155,6 +157,15 @@ export class UnattendedMode {
     else this.mine.delete(ticketId)
   }
 
+  /** The ticket was deleted for good: the mode keeps nothing of it. */
+  forget(ticketId: string): void {
+    this.mine.delete(ticketId)
+    this.starting.delete(ticketId)
+    this.skipped.delete(ticketId)
+    this.setAside.delete(ticketId)
+    if (this.on) this.kick()
+  }
+
   /** Called before the user's move reaches the runner: a ticket the user puts in Ready may be started again. */
   userMoved(ticketId: string, column: string): void {
     if (column === 'ready') this.setAside.delete(ticketId)
@@ -225,6 +236,10 @@ export class UnattendedMode {
           }
           this.mine.delete(ticket.id)
           break
+        case 'gone':
+          // Deleted by the user: only its place is freed. Not a stop (the mode stays on) and not a result (no failure count change).
+          this.mine.delete(ticket.id)
+          break
         case 'settled':
           this.failures = 0
           this.mine.delete(ticket.id)
@@ -239,7 +254,9 @@ export class UnattendedMode {
   }
 
   private async outcomeOf(ticket: Ticket): Promise<Outcome> {
-    const state = await this.deps.runner.stateOf(ticket.id)
+    // A ticket deleted meanwhile is simply not ours any more.
+    const state = await this.deps.runner.stateOf(ticket.id).catch((err: unknown) => (isGone(err) ? null : Promise.reject(err)))
+    if (state === null) return { kind: 'gone' }
     switch (state.column) {
       case 'review':
         return { kind: 'settled' }
@@ -275,8 +292,9 @@ export class UnattendedMode {
       // The user's own tickets are never started, and never count toward "tickets at once".
       if (!agentsMayAct(ticket)) continue
       if (this.mine.has(ticket.id)) continue
-      const state = await this.deps.runner.stateOf(ticket.id)
+      const state = await this.deps.runner.stateOf(ticket.id).catch((err: unknown) => (isGone(err) ? null : Promise.reject(err)))
       if (!this.on) return
+      if (state === null) continue
       if (this.mine.has(ticket.id)) continue
       if ((state.column === 'in_progress' && (state.agentStatus === 'working' || state.agentStatus === 'queued' || state.pausedByLimit)) || this.deps.runner.isLaunching(ticket.id)) {
         others.push(ticket.number)
@@ -376,4 +394,9 @@ export class UnattendedMode {
 
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
+}
+
+/** The error of reading a ticket that was deleted for good. */
+function isGone(err: unknown): boolean {
+  return err instanceof Error && err.message.startsWith('Ticket not found')
 }

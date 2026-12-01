@@ -6,6 +6,7 @@ import { describeEdit } from '../../../shared/ticketEdit'
 import { invoke } from '../api'
 import { navigateTo } from '../navigation'
 import { errorMessage, showError } from '../notify'
+import { useMainbus } from '../store'
 import { lineDiff } from './lineDiff'
 
 type Edited = Extract<ThreadEvent, { kind: 'ticket_edited' }>
@@ -126,22 +127,27 @@ export function TicketEditReceipt({ event, edit }: { event: Edited; edit: Ticket
       .finally(() => setBusy(false))
   }
   const undone = edit.undoneAt !== null
+  const isDeleted = useMainbus((s) => s.deletedTickets[event.ticket.id] !== undefined)
   const what = describeEdit(edit.fields, edit.intentAdded.length, 'your words')
   return (
     <Paper withBorder px="sm" py={6} radius="md" data-event="ticket_edited">
       <Group justify="space-between" wrap="nowrap" gap="xs" align="flex-start">
         <Text size="sm" c="dimmed">
           {undone ? 'Undone: ' : 'Updated '}
-          <Anchor component="button" type="button" size="sm" title={event.ticket.title} onClick={open}>
-            #{event.ticket.number}
-          </Anchor>
+          {isDeleted ? (
+            <span data-deleted-ticket={event.ticket.id}>{`#${event.ticket.number} (deleted)`}</span>
+          ) : (
+            <Anchor component="button" type="button" size="sm" title={event.ticket.title} onClick={open}>
+              #{event.ticket.number}
+            </Anchor>
+          )}
           {undone ? ` (was ${what})` : `: ${what}`}
         </Text>
         <Group gap={4} wrap="nowrap">
           <Button variant="subtle" size="compact-xs" aria-expanded={shown} onClick={() => setShown((s) => !s)}>
             Show changes
           </Button>
-          {!undone && (
+          {!undone && !isDeleted && (
             <Button variant="light" size="compact-xs" loading={busy} onClick={undo}>
               Undo
             </Button>

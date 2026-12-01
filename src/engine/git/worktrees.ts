@@ -53,7 +53,7 @@ const NOT_A_WORKTREE = (dir: string) =>
   `${dir} is no longer a git worktree but still holds files, so Mainbus left it alone. It needs looking at: check what is in it, then delete it or move the files out.`
 
 const HELD_OPEN = (contentsRemoved: boolean) =>
-  "Windows wouldn't delete the ticket's folder because a program still has it open: a terminal, an editor, or a process an agent left running. Close it, then try Move to Done again. " +
+  "Windows wouldn't delete the ticket's folder because a program still has it open: a terminal, an editor, or a process an agent left running. Close it, then try again. " +
   (contentsRemoved
     ? "Git had already removed the folder's contents, so trying again will finish it."
     : 'Git had not removed the folder yet.')
@@ -249,7 +249,7 @@ export class WorktreeManager {
   }
 
   /** True when `wtPath` is a real folder (not a link) directly inside the workspace's folder for ticket worktrees. */
-  private async isOwnFolder(wtPath: string, workspaceSlug: string): Promise<boolean> {
+  async isOwnFolder(wtPath: string, workspaceSlug: string): Promise<boolean> {
     if (path.basename(wtPath) === '') return false
     const stat = await fs.lstat(wtPath).catch(() => null)
     if (!stat || !stat.isDirectory() || stat.isSymbolicLink()) return false

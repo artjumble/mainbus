@@ -4,6 +4,7 @@ import type { ThreadEvent } from '../../../shared/events'
 import { YouBadge } from '../board/YouBadge'
 import { navigateTo } from '../navigation'
 import { showError } from '../notify'
+import { useMainbus } from '../store'
 
 type Created = Extract<ThreadEvent, { kind: 'tickets_created' }>
 
@@ -13,6 +14,7 @@ type Created = Extract<ThreadEvent, { kind: 'tickets_created' }>
  */
 export function CreatedTicketsReceipt({ event }: { event: Created }): ReactElement {
   const last = event.tickets.length - 1
+  const deleted = useMainbus((s) => s.deletedTickets)
   const open = (ticketId: string): void => {
     navigateTo({ to: 'ticket', workspaceId: event.workspaceId, ticketId }).catch((err: unknown) => showError(err, 'Could not open that ticket'))
   }
@@ -23,9 +25,13 @@ export function CreatedTicketsReceipt({ event }: { event: Created }): ReactEleme
         {event.tickets.map((t, i) => (
           <Fragment key={t.id}>
             {i > 0 && (i === last ? ' and ' : ', ')}
-            <Anchor component="button" type="button" size="sm" title={t.title} onClick={() => open(t.id)}>
-              #{t.number}
-            </Anchor>
+            {deleted[t.id] !== undefined ? (
+              <span data-deleted-ticket={t.id}>{`#${t.number} (deleted)`}</span>
+            ) : (
+              <Anchor component="button" type="button" size="sm" title={t.title} onClick={() => open(t.id)}>
+                #{t.number}
+              </Anchor>
+            )}
             {t.owner === 'human' && (
               <>
                 {' '}

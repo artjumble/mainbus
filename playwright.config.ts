@@ -26,6 +26,7 @@ const SERIAL_SPECS = [
   '**/a11y.spec.ts', // rail hover, focus and animation timing
   '**/artboards.spec.ts', // hover, and animation timing before screenshots
   '**/updateFromMain.spec.ts', // hovers Done, and waits on a git freshness probe that is slow under load
+  '**/deleteTicket.spec.ts', // asserts where focus is after each step of the dialog
   '**/wontDo.spec.ts' // opens the Done lane by focus
 ]
 
