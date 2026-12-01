@@ -71,7 +71,7 @@ test('the orchestrator panel answers from the board and keeps its thread in the 
     await page.getByRole('button', { name: /Add hello file/ }).click()
     await expect(page.getByRole('heading', { name: 'Add hello file' })).toBeVisible()
     await expect(panel.getByText('The board has one ticket.')).toBeVisible()
-    await expect(panel.getByText('What is on the board?')).toBeVisible()
+    await expect(panel.getByRole('paragraph').filter({ hasText: 'What is on the board?' })).toBeVisible()
 
     // Back on the board, at a narrow window: the board scrolls in its own area, and the panel never covers it.
     await page.getByRole('main').getByRole('button', { name: /^← .* board$/ }).click()
