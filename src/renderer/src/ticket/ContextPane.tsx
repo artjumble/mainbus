@@ -34,7 +34,8 @@ export function ContextPane({ ticket, events, decisions, runs, onViewRun }: Prop
   // A Done ticket is read-only: its controls are hidden or disabled until it is moved back.
   const readOnly = ticket.state.column === 'done'
   return (
-    <Stack gap="lg" p="md">
+    // Long unbroken text (a path, URL or hash) wraps instead of widening the column; the property is inherited.
+    <Stack gap="lg" p="md" style={{ overflowWrap: 'anywhere' }}>
       <Promotion ticket={ticket} />
       <YourWords ticket={ticket} readOnly={readOnly} />
       <Spec ticket={ticket} readOnly={readOnly} />
@@ -238,7 +239,7 @@ export function CriteriaChecklist({ ticket, readOnly }: { ticket: BoardTicket; r
   }
 
   return (
-    <Stack gap={6}>
+    <Stack gap={6} style={{ overflowWrap: 'anywhere' }}>
       {ticket.criteria.map((c) => (
         <Checkbox
           key={c.position}
@@ -288,7 +289,7 @@ function BlockedBy({ ticket, readOnly }: { ticket: BoardTicket; readOnly: boolea
         <Stack gap={2} mt="xs" component="ul" aria-label="Blockers" style={{ listStyle: 'none', padding: 0, margin: 0, marginTop: 'var(--mantine-spacing-xs)' }}>
           {ticket.blockedBy.map((b) => (
             <li key={b.id}>
-              <Anchor component="button" type="button" size="sm" onClick={() => openTicket(b.id)}>
+              <Anchor component="button" type="button" size="sm" ta="left" style={{ overflowWrap: 'anywhere' }} onClick={() => openTicket(b.id)}>
                 {`#${b.number} ${b.title}`}
               </Anchor>
               <Text span size="sm" c="dimmed">

@@ -97,7 +97,8 @@ export function TicketView(): ReactElement {
   const mine = !agentsMayAct(ticket)
 
   return (
-    <Flex direction="column" h="100vh" ref={widthRef}>
+    // Fills Main (a flex column of 100dvh, under the usage banner): 100vh would overshoot it and leave scroll area.
+    <Flex direction="column" flex={1} mih={0} ref={widthRef}>
       <Stack gap={4} px="md" py="sm" style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
         <Group gap="sm" align="baseline">
           {back}
@@ -492,6 +493,8 @@ function TicketBody({
             overflowY: 'auto',
             borderRight: '1px solid var(--mantine-color-default-border)',
             outline: 'none',
+            // A containing block, so absolutely positioned descendants (the visually hidden dictation status) are clipped here, not extending Main's scroll height.
+            position: 'relative',
             ...(narrow
               ? { position: 'absolute', top: 0, bottom: 0, left: 0, zIndex: 20, background: 'var(--mantine-color-body)', boxShadow: 'var(--mantine-shadow-md)' }
               : {})
@@ -744,7 +747,7 @@ function NobodyWorking({
 }): ReactElement {
   return (
     // mih 0 and its own scrolling, so a short window scrolls this panel and the composer stays on screen.
-    <Center flex={1} mih={0} p="md" data-nobody-working style={{ overflowY: 'auto' }}>
+    <Center flex={1} mih={0} p="md" data-nobody-working style={{ overflowY: 'auto', position: 'relative' }}>
       <Stack align="center" gap="sm" maw={460} ta="center">
         <Title order={3} size="h4">
           Nobody is working on this yet
