@@ -213,6 +213,15 @@ describe('ReportFileSaver', () => {
     expect(await fs.readFile(path.join(repo, 'docs/investigations/r.md'), 'utf8')).toBe('# One\n')
   })
 
+  it('a commit that was made but timed out in a slow hook keeps its file: the folder stays clean', async () => {
+    await fs.writeFile(path.join(repo, '.git', 'hooks', 'post-commit'), '#!/bin/sh\nsleep 6\n', { mode: 0o755 })
+    const before = (await git(['rev-parse', 'HEAD'])).trim()
+    await new ReportFileSaver(runCommand, 2500).save(input('# One\n'))
+    expect((await git(['rev-parse', 'HEAD'])).trim()).not.toBe(before)
+    expect((await git(['status', '--porcelain'])).trim()).toBe('')
+    expect(await fs.readFile(path.join(repo, 'docs/investigations/r.md'), 'utf8')).toBe('# One\n')
+  })
+
   it('says why when the file cannot be written', async () => {
     // A folder where the file should go.
     await fs.mkdir(path.join(repo, 'docs', 'investigations', 'r.md'), { recursive: true })
