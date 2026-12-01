@@ -155,6 +155,15 @@ export class UnattendedMode {
     else this.mine.delete(ticketId)
   }
 
+  /** The ticket was deleted for good: the mode keeps nothing of it. */
+  forget(ticketId: string): void {
+    this.mine.delete(ticketId)
+    this.starting.delete(ticketId)
+    this.skipped.delete(ticketId)
+    this.setAside.delete(ticketId)
+    if (this.on) this.kick()
+  }
+
   /** Called before the user's move reaches the runner: a ticket the user puts in Ready may be started again. */
   userMoved(ticketId: string, column: string): void {
     if (column === 'ready') this.setAside.delete(ticketId)

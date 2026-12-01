@@ -3,7 +3,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql, type SQL }
 import type { BatchItem } from 'drizzle-orm/batch'
 import type { Column, Criterion, IntentEntry, OwnerChange, TicketOwner, NewTicketInput, PullRequest, RunSettings, Ticket, TicketKind, TicketOutcome, TicketRef, TicketPatch, TicketSetup } from '../../shared/domain'
 import type { Db } from '../db/open'
-import { criteria, ticketDependencies, ticketDependencyNotes, ticketOwnerChanges, tickets } from '../db/schema'
+import { criteria, ticketDependencies, ticketDependencyNotes, ticketDeletions, ticketOwnerChanges, tickets, workspaces } from '../db/schema'
 
 export interface TicketRepo {
   create(input: NewTicketInput): Promise<Ticket>
@@ -106,6 +106,23 @@ type TicketRow = typeof tickets.$inferSelect
 /** One statement, so the rank is taken atomically with the insert or update, like the ticket number. */
 function bottomRank(workspaceId: SQL | string): SQL {
   return sql`(select coalesce(max(${tickets.rank}), 0) + 1 from ${tickets} where ${tickets.workspaceId} = ${workspaceId})`
+}
+
+/**
+ * Takes the workspace's next ticket number: the counter moves past the highest number in use and the one before it, so a deleted
+ * ticket's number is never given again. Runs in the same batch as the insert, which reads the number back with `nextNumber`.
+ */
+function takeNumber(db: Db, workspaceId: string): BatchItem<'sqlite'> {
+  return db
+    .update(workspaces)
+    .set({
+      lastTicketNumber: sql`max(${workspaces.lastTicketNumber}, (select coalesce(max(${tickets.number}), 0) from ${tickets} where ${tickets.workspaceId} = ${workspaceId})) + 1`
+    })
+    .where(eq(workspaces.id, workspaceId))
+}
+
+function nextNumber(workspaceId: string): SQL {
+  return sql`(select ${workspaces.lastTicketNumber} from ${workspaces} where ${workspaces.id} = ${workspaceId})`
 }
 
 function toTicket(row: TicketRow, ticketCriteria: Criterion[]): Ticket {
@@ -262,8 +279,8 @@ export function createTicketRepo(db: Db, now: () => Date): TicketRepo {
     const ticket = db.insert(tickets).values({
       id,
       workspaceId: input.workspaceId,
-      // One statement, so the number is allocated atomically with the insert.
-      number: sql`(select coalesce(max(${tickets.number}), 0) + 1 from ${tickets} where ${tickets.workspaceId} = ${input.workspaceId})`,
+      // Taken by the statement before it in the same batch.
+      number: nextNumber(input.workspaceId),
       kind: input.kind ?? 'change',
       owner: input.owner ?? 'agent',
       title: input.title,
@@ -277,18 +294,19 @@ export function createTicketRepo(db: Db, now: () => Date): TicketRepo {
       createdAt: at,
       updatedAt: at
     })
-    if (input.criteria.length === 0) return [ticket]
-    return [ticket, db.insert(criteria).values(input.criteria.map((text, position) => ({ ticketId: id, position, text, checked: false })))]
+    const take = takeNumber(db, input.workspaceId)
+    if (input.criteria.length === 0) return [take, ticket]
+    return [take, ticket, db.insert(criteria).values(input.criteria.map((text, position) => ({ ticketId: id, position, text, checked: false })))]
   }
 
   async function createPromoted(original: Ticket, fields: { title: string; spec: string }): Promise<Ticket> {
     const id = randomUUID()
     const at = now().toISOString()
-    await db.insert(tickets).values({
+    const insert = db.insert(tickets).values({
       id,
       workspaceId: original.workspaceId,
-      // One statement, so the number is allocated atomically with the insert.
-      number: sql`(select coalesce(max(${tickets.number}), 0) + 1 from ${tickets} where ${tickets.workspaceId} = ${original.workspaceId})`,
+      // Taken by the statement before it in the same batch.
+      number: nextNumber(original.workspaceId),
       kind: 'change',
       title: fields.title,
       intent: JSON.stringify(original.intent),
@@ -301,6 +319,7 @@ export function createTicketRepo(db: Db, now: () => Date): TicketRepo {
       createdAt: at,
       updatedAt: at
     })
+    await db.batch([takeNumber(db, original.workspaceId), insert])
     return get(id)
   }
 
@@ -423,8 +442,14 @@ export function createTicketRepo(db: Db, now: () => Date): TicketRepo {
             .where(inArray(tickets.id, ids))
         ).map((r) => [r.id, { id: r.id, number: r.number, title: r.title, archived: r.archivedAt !== null }] as const)
       )
+      // A source that was deleted for good shows as "deleted", by the number its tombstone kept.
+      const gone = new Map(
+        (await db.select({ id: ticketDeletions.ticketId, number: ticketDeletions.number }).from(ticketDeletions).where(inArray(ticketDeletions.ticketId, ids))).map(
+          (r) => [r.id, { id: r.id, number: r.number, title: '', archived: false, deleted: true as const }] as const
+        )
+      )
       return rows.flatMap((r) => {
-        const from = refs.get(r.promotedFrom!)
+        const from = refs.get(r.promotedFrom!) ?? gone.get(r.promotedFrom!)
         const to = refs.get(r.id)
         return from && to ? [{ from, to }] : []
       })

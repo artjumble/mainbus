@@ -11,6 +11,7 @@ import {
   type Effort,
   type LineupRole,
   type Phase,
+  type PullRequest,
   type StartOptions,
   type StripRole,
   type Ticket,
@@ -106,6 +107,8 @@ export interface RunnerDeps {
    * Mainbus runs it itself, after the handoff: it never goes through the agent's permissions.
    */
   pullRequests?: { publish(input: PublishInput): Promise<PublishResult> }
+  /** Where a ticket's own files outside its folder are (its attachments and scratch folders), for deleting it for good. */
+  ticketFiles?: { locate(ws: Workspace, ticket: Ticket): Promise<{ attachmentsPath: string | null; scratchPaths: string[] }> }
   /** Called after a ticket reached Done (`wasDone`: it already was there): what waited on it being open can move on. */
   onMovedToDone?: (ticketId: string, wasDone: boolean) => Promise<void>
   /** Called after a ticket's last role handed off and its push was tried: the branch may now differ from the newest base. */
@@ -212,6 +215,39 @@ export interface WontDoClose {
   reason: string | null
   release: boolean
 }
+
+/** What the Delete dialog needs to know before it asks to delete a ticket for good. */
+export interface DeletionPlan {
+  openRun: boolean
+  everRan: boolean
+  counts: { criteria: number; runs: number; decisions: number; attachments: number }
+  hasReport: boolean
+  folder: string | null
+  dirty: boolean
+  branch: string | null
+  pr: PullRequest | null
+  /** Every ticket it blocks, archived and Done ones too. */
+  dependents: { id: string; number: number; title: string; done: boolean; archived: boolean }[]
+  /** Pending create_tickets drafts that name this ticket as a blocker (they lose it). */
+  draftsBlockedBy: number
+  /** Whether its dependents are held back by it now (not for a finished Done ticket). */
+  blocksNow: boolean
+}
+
+export interface DeleteTicketOptions {
+  /** The number the user typed; required once the ticket has run. */
+  typedNumber?: number
+  /** The ids of the tickets it blocks, as the dialog showed them: all are released from it. */
+  releaseDependents: string[]
+  discardUncommitted?: boolean
+  deleteLeftover?: boolean
+}
+
+export type DeleteTicketOutcome =
+  | { outcome: 'deleted'; number: number; workspaceId: string }
+  | { outcome: 'dirty' }
+  | { outcome: 'leftover'; found: LeftoverFolder }
+  | { outcome: 'dependents_changed' }
 
 /** The question about a ticket folder that git no longer lists: what is in it and whether its commits are safe. */
 function leftoverQuestion(folder: string, branch: string, found: LeftoverFolder): string {
@@ -843,6 +879,115 @@ export class TicketRunner {
     })
   }
 
+  /**
+   * What deleting the ticket for good would do now, for the dialog: whether a run is open or has ever been, the folder, the
+   * tickets it blocks (every one, archived and Done too), and the counts of what goes.
+   */
+  async deletionPlan(ticketId: string): Promise<DeletionPlan> {
+    const ticket = await this.repos.tickets.get(ticketId)
+    const workspace = await this.workspaceOf(ticket)
+    const run = await this.repos.runs.latest(ticketId)
+    const dependents: DeletionPlan['dependents'] = []
+    for (const id of await this.repos.dependencies.dependentsOf(ticketId)) {
+      const d = await this.repos.tickets.get(id).catch(() => null)
+      if (d) dependents.push({ id: d.id, number: d.number, title: d.title, done: d.manualColumn === 'done', archived: d.archivedAt !== null })
+    }
+    dependents.sort((a, b) => a.number - b.number)
+    return {
+      openRun: this.hasOpenRun(run, ticketId),
+      everRan: run !== null,
+      counts: await this.repos.ticketDeletions.counts(ticketId),
+      hasReport: ticket.report !== null && ticket.report !== '',
+      folder: ticket.worktreePath,
+      dirty: ticket.worktreePath !== null ? await this.deps.worktrees.isDirty(workspace.repoPath, ticket.worktreePath).catch(() => false) : false,
+      branch: ticket.branch,
+      pr: ticket.pr,
+      dependents,
+      draftsBlockedBy: (await this.repos.ticketDeletions.draftsBlockedBy(workspace.id, ticket.number)).reduce((n, d) => n + d.drafts, 0),
+      // A finished Done ticket blocks nothing now; anything else (a Won't do ticket too) does.
+      blocksNow: !(ticket.manualColumn === 'done' && ticket.outcome === null)
+    }
+  }
+
+  private hasOpenRun(run: AgentRunRow | null, ticketId: string): boolean {
+    return (run !== null && run.endReason === null) || this.isLaunching(ticketId) || this.setups.has(ticketId) || this.recovering
+  }
+
+  /**
+   * Deletes the ticket for good. Only the user's command reaches this (the renderer's IPC): no tool, proposal, CLI or MCP path does.
+   * - Refused with a run open (running, paused, queued, launching, setting up) or while restart recovery runs.
+   * - A ticket that has ever run needs its number typed (`typedNumber`), checked here.
+   * - `releaseDependents` must be exactly the tickets it blocks now; if they changed since the dialog was read, nothing is done.
+   * - Order: the folder first (the ticket stays on any failure), then every row in one batch, then the files, which the next
+   *   launch finishes if they weren't (see `finishDeletions` in the engine).
+   * - Answers 'dirty' (uncommitted work, unless `discardUncommitted`) or 'leftover' (the folder isn't a worktree any more but
+   *   holds files, unless `deleteLeftover`) without changing anything; the dialog asks the user.
+   */
+  deleteTicket(ticketId: string, opts: DeleteTicketOptions): Promise<DeleteTicketOutcome> {
+    return this.serial(ticketId, () => this.deleteTicketNow(ticketId, opts))
+  }
+
+  private async deleteTicketNow(ticketId: string, opts: DeleteTicketOptions): Promise<DeleteTicketOutcome> {
+    const ticket = await this.repos.tickets.get(ticketId)
+    const workspace = await this.workspaceOf(ticket)
+    const run = await this.repos.runs.latest(ticketId)
+    const refused = `#${ticket.number} has a run open; stop it, or close it as Won't do`
+    if (this.hasOpenRun(run, ticketId)) throw new Error(refused)
+    if (run !== null && opts.typedNumber !== ticket.number) throw new Error(`Type ${ticket.number} to confirm deleting #${ticket.number}`)
+    const current = (await this.repos.dependencies.dependentsOf(ticketId)).sort()
+    const released = [...new Set(opts.releaseDependents)].sort()
+    if (current.length !== released.length || current.some((id, i) => id !== released[i])) return { outcome: 'dependents_changed' }
+
+    const live = run ? this.live.get(run.id) : undefined
+    if (live) {
+      // A handed-off agent may not have ended its last turn yet: its late writes must not meet a missing ticket.
+      if (!live.ended) throw new Error(refused)
+      await this.stopProcess(live)
+      await settleWithin(live.done, STOP_DRAIN_MS)
+    }
+    await this.sweepTicket(ticket)
+
+    const files = await this.deps.ticketFiles?.locate(workspace, ticket)
+    if (ticket.worktreePath !== null && ticket.branch !== null) {
+      const folder = ticket.worktreePath
+      // Only a folder Mainbus made for this very ticket: its number and a dash start the name, inside the workspace's folder.
+      if ((await pathExists(folder)) && (!path.basename(folder).startsWith(`${ticket.number}-`) || !(await this.deps.worktrees.isOwnFolder(folder, workspace.slug)))) {
+        throw new Error(`${folder} is not a folder Mainbus made for #${ticket.number}, so it was left alone and the ticket was not deleted`)
+      }
+      const outcome = await this.deps.worktrees
+        .remove(ticket.id, workspace.repoPath, folder, ticket.branch, {
+          discard: opts.discardUncommitted === true,
+          leftover: { workspaceSlug: workspace.slug, delete: opts.deleteLeftover === true }
+        })
+        .catch(async (err: unknown) => {
+          // A removal that failed with the folder still there: the ticket stays, so a recorded removal must not force it through at the next launch.
+          if (await pathExists(folder)) await this.repos.cleanups.done(ticket.id)
+          throw err
+        })
+      if (outcome === 'dirty') return { outcome: 'dirty' }
+      if (outcome === 'leftover') return { outcome: 'leftover', found: await this.deps.worktrees.describeLeftover(workspace.repoPath, folder, ticket.branch) }
+      await this.repos.tickets.setWorktree(ticket.id, ticket.branch, null)
+    }
+
+    await this.repos.ticketDeletions.deleteRows(ticketId, {
+      release: released,
+      attachmentsPath: files?.attachmentsPath ?? null,
+      scratchPaths: files?.scratchPaths ?? []
+    })
+    // Nothing of the ticket stays in memory.
+    for (const [runId, l] of [...this.live]) {
+      if (l.ticketId === ticketId) {
+        this.live.delete(runId)
+        this.processRefs.delete(runId)
+      }
+    }
+    this.stopRequested.delete(ticketId)
+    this.deps.emit({ type: 'ticket.deleted', workspaceId: workspace.id, ticketId, number: ticket.number })
+    this.deps.emit({ type: 'board.changed', workspaceId: workspace.id })
+    this.kickQueue()
+    return { outcome: 'deleted', number: ticket.number, workspaceId: workspace.id }
+  }
+
   /** The ids among these whose ticket is not Done: the ones a Won't do closing may release. */
   private async openOnly(ids: string[]): Promise<string[]> {
     const out: string[] = []
@@ -956,7 +1101,9 @@ export class TicketRunner {
     const unswept = new Set<string>()
     for (const run of await this.repos.runs.withProcess()) {
       if (this.shuttingDown) return
-      const ticket = await this.repos.tickets.get(run.ticketId)
+      // A ticket deleted since the list was read has nothing to recover.
+      const ticket = await this.repos.tickets.get(run.ticketId).catch(() => null)
+      if (!ticket) continue
       const target = this.target(run, ticket)
       const stored = { pid: run.processPid!, startedAt: run.processStartedAt ?? 0 }
       await this.serial(ticket.id, async () => {

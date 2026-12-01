@@ -72,6 +72,7 @@ import { ProposalInvalid, type TicketToCreate } from './proposals/kind'
 import type { BatchItem } from 'drizzle-orm/batch'
 import { insertDependencyStatements, replaceDependencyStatements } from './store/dependencies'
 import { checkBlockers } from './tickets/dependencies'
+import { finishDeletions, locateTicketFiles } from './tickets/deletionFiles'
 import { notDoneYetText, openBlockers } from '../shared/dependencies'
 import type { UnblockedTicket } from './orchestrator/unblockedBlock'
 import { WakeScheduler } from './orchestrator/wakes'
@@ -356,6 +357,7 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       pullRequests,
       reportFiles: new ReportFileSaver(cfg.commands ?? runCommand),
       processes: sweeper,
+      ticketFiles: { locate: (ws, ticket) => locateTicketFiles(cfg.paths, ticketPaths, ws, ticket) },
       setup: cfg.setupCommands ?? createSetupCommandRunner(sweeper),
       branchMoved: (workspaceId) => void freshness.refresh(workspaceId, { fetch: false }).catch(() => {}),
       onMovedToDone: (ticketId, wasDone) => movedToDone(ticketId, wasDone),
@@ -406,6 +408,8 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       ...(cfg.baseTests?.retryMs !== undefined ? { retryMs: cfg.baseTests.retryMs } : {})
     })
     await worktrees.recoverPendingCleanups()
+    // Files of tickets deleted for good that an earlier launch didn't finish removing.
+    await finishDeletions(repos.ticketDeletions, cfg.removeDir ?? ((dir) => fs.rm(dir, { recursive: true, force: true, maxRetries: 3 })), (m) => console.warn(m)).catch(() => {})
     // Before recovery kicks the queue: a limit stored at the last quit must hold the agents back from the start.
     await gate.load()
     await runner.markAllNotAlive()
@@ -788,6 +792,8 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
 
     // The ticket view's Promote; a confirmed proposal goes through the same functions.
     const promoting = new Set<string>()
+    /** Tickets being deleted for good right now: promoting or merging one meanwhile is refused, and the other way round. */
+    const deleting = new Set<string>()
     const whyNotPromotableNow = async (ticket: Ticket): Promise<string | null> =>
       whyNotPromotable(ticket, (await runner.stateOf(ticket.id)).column, await repos.tickets.promotedTo(ticket.id))
     const draftPromotion = async (ticket: Ticket) =>
@@ -859,6 +865,7 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       // The renderer is untrusted: the same rules as any ticket's fields.
       const fields = z.strictObject({ title: ticketFields.title, spec: ticketFields.spec }).parse(input)
       if (promoting.has(ticketId)) throw new Error('This ticket is already being promoted')
+      if (deleting.has(ticketId)) throw new Error('This ticket is being deleted')
       promoting.add(ticketId)
       try {
         const original = await repos.tickets.get(ticketId)
@@ -907,6 +914,7 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
      */
     const mergeTicket = async (ticketId: string, opts: MergeOptions & { expect: MergePlan; proposalId?: string }): Promise<MergeOutcome> => {
       if (merging.has(ticketId)) throw new Error('This ticket is already being merged')
+      if (deleting.has(ticketId)) throw new Error('This ticket is being deleted')
       merging.add(ticketId)
       try {
         const ticket = await repos.tickets.get(ticketId)
@@ -1795,6 +1803,35 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
           { reason: reason === '' ? null : reason, release: opts.releaseDependents === true, stopRun: opts.stopRun === true },
           async () => (await modeOfTicket(id))?.userStopped(id)
         )
+      },
+      // Reached only through `invoke` (the renderer's IPC), like wontDo: no tool, proposal, CLI or MCP path can delete a ticket.
+      'ticket.deletePreview': async (id) => runner.deletionPlan(id),
+      'ticket.deletedIds': async () => (await repos.ticketDeletions.deleted()).map((d) => ({ id: d.id, number: d.number, workspaceId: d.workspaceId })),
+      'ticket.delete': async (id, input) => {
+        const opts = z
+          .strictObject({
+            typedNumber: z.number().int().optional(),
+            releaseDependents: z.array(z.string()).max(1000),
+            discardUncommitted: z.boolean().optional(),
+            deleteLeftover: z.boolean().optional()
+          })
+          .parse(input ?? {})
+        if (typeof id !== 'string') throw new Error('Unknown ticket')
+        if (promoting.has(id) || merging.has(id)) throw new Error('This ticket is being promoted or merged; try again in a moment')
+        if (deleting.has(id)) throw new Error('This ticket is already being deleted')
+        deleting.add(id)
+        try {
+          const result = await runner.deleteTicket(id, opts)
+          if (result.outcome === 'deleted') {
+            // Unattended mode forgets it, then the files go (what can't is finished at the next launch).
+            for (const mode of modes.values()) mode.forget(id)
+            await finishDeletions(repos.ticketDeletions, cfg.removeDir ?? ((dir) => fs.rm(dir, { recursive: true, force: true, maxRetries: 3 })), (m) => console.warn(m), id).catch(() => {})
+            void freshness.refresh(result.workspaceId, { fetch: false }).catch(() => {})
+          }
+          return result.outcome === 'deleted' ? { outcome: 'deleted' as const, number: result.number } : result
+        } finally {
+          deleting.delete(id)
+        }
       },
       'ticket.reorder': async (id, before) => {
         if (before !== null && typeof before !== 'string') throw new Error('before must be a ticket id or null')

@@ -249,7 +249,7 @@ export class WorktreeManager {
   }
 
   /** True when `wtPath` is a real folder (not a link) directly inside the workspace's folder for ticket worktrees. */
-  private async isOwnFolder(wtPath: string, workspaceSlug: string): Promise<boolean> {
+  async isOwnFolder(wtPath: string, workspaceSlug: string): Promise<boolean> {
     if (path.basename(wtPath) === '') return false
     const stat = await fs.lstat(wtPath).catch(() => null)
     if (!stat || !stat.isDirectory() || stat.isSymbolicLink()) return false

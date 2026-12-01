@@ -119,6 +119,29 @@ describe('openDb', () => {
     expect(ticket).toMatchObject({ manualColumn: 'done', outcome: null, outcomeReason: null, outcomeAt: null })
   })
 
+  it("seeds each workspace's ticket counter from its highest ticket number", async () => {
+    // The migrations as they were before 0049 (the ticket counter).
+    const first = await open(firstMigrations(49))
+    for (const w of ['w1', 'w2']) {
+      await first.db.run(
+        sql`insert into workspaces (id, name, repo_path, base_branch, slug, created_at)
+            values (${w}, 'W', ${'repo-' + w}, 'main', ${w}, '2026-10-30T00:00:00.000Z')`
+      )
+    }
+    for (const [id, n] of [['t1', 1], ['t7', 7]] as const) {
+      await first.db.run(
+        sql`insert into tickets (id, workspace_id, number, kind, title, intent, spec, labels, manual_column, created_at, updated_at)
+            values (${id}, 'w1', ${n}, 'change', 'T', '[]', '', '[]', 'backlog', '2026-10-30T00:00:00.000Z', '2026-10-30T00:00:00.000Z')`
+      )
+    }
+    first.close()
+    closers = []
+
+    const { db } = await open()
+    const rows = await db.select().from(workspaces)
+    expect(Object.fromEntries(rows.map((w) => [w.id, w.lastTicketNumber]))).toEqual({ w1: 7, w2: 0 })
+  })
+
   it("backfills each ticket's rank with its number, so the board's order is unchanged", async () => {
     // The migrations as they were before 0042 (ticket ranks).
     const first = await open(firstMigrations(42))

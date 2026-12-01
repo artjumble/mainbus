@@ -38,6 +38,8 @@ export const workspaces = sqliteTable(
     autoArchiveDays: integer('auto_archive_days'),
     /** Set when the workspace was removed from Mainbus. The row stays so its tickets, history and proposal cards remain intact. */
     removedAt: text('removed_at'),
+    /** The highest ticket number ever given in this workspace; the next ticket takes one more, so a deleted ticket's number is never reused. */
+    lastTicketNumber: integer('last_ticket_number').notNull().default(0),
     createdAt: text('created_at').notNull()
   },
   (t) => [uniqueIndex('workspaces_slug_uq').on(t.slug)]
@@ -479,6 +481,22 @@ export const pendingCleanups = sqliteTable('pending_cleanups', {
   worktreePath: text('worktree_path').notNull(),
   branch: text('branch').notNull(),
   createdAt: text('created_at').notNull()
+})
+
+/**
+ * A ticket that was deleted for good: only its id, number and the files still to remove. No foreign key to tickets, so the row
+ * outlives it. It lets "#N" links say "deleted", and finishes the file cleanup after a crash. `attachmentsPath` and
+ * `scratchPaths` (JSON string[]) are null once removed.
+ */
+export const ticketDeletions = sqliteTable('ticket_deletions', {
+  ticketId: text('ticket_id').primaryKey(),
+  workspaceId: text('workspace_id')
+    .notNull()
+    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  number: integer('number').notNull(),
+  deletedAt: text('deleted_at').notNull(),
+  attachmentsPath: text('attachments_path'),
+  scratchPaths: text('scratch_paths')
 })
 
 /**

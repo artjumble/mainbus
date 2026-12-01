@@ -146,7 +146,10 @@ function YourWords({ ticket, readOnly }: { ticket: BoardTicket; readOnly: boolea
 function Promotion({ ticket }: { ticket: BoardTicket }): ReactElement | null {
   const openTicket = useMainbus((s) => s.openTicket)
   const { from, to } = ticket.promotion
-  const link = (label: string, other: TicketRef) => (
+  const link = (label: string, other: TicketRef) =>
+    other.deleted ? (
+      <Text size="sm">{`${label} #${other.number} (deleted)`}</Text>
+    ) : (
     <Text size="sm">
       {`${label} `}
       <Anchor component="button" type="button" size="sm" onClick={() => openTicket(other.id)}>
@@ -154,7 +157,7 @@ function Promotion({ ticket }: { ticket: BoardTicket }): ReactElement | null {
       </Anchor>
       {other.archived ? ' (archived)' : ''}
     </Text>
-  )
+    )
   if (!from && !to) return null
   return (
     <Section title="Promotion">

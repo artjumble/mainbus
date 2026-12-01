@@ -7,6 +7,8 @@ import type {
   ArchiveBatch,
   AllowRule,
   Blocker,
+  DeletePreview,
+  LeftoverFound,
   ArchivedTicket,
   TicketRef,
   DependencyNote,
@@ -198,6 +200,8 @@ export interface NewAttachment {
  */
 export type EngineEvent =
   | { type: 'board.changed'; workspaceId: string }
+  /** A ticket was deleted for good (only the user can); its id and number are what is left of it. */
+  | { type: 'ticket.deleted'; workspaceId: string; ticketId: string; number: number }
   /** The workspace's base-branch test run started, progressed, finished, or is waiting for agents to finish. */
   | { type: 'baseTests.changed'; workspaceId: string }
   | { type: 'thread.appended'; workspaceId: string; ticketId: string; event: StoredEvent; run: ThreadRun }
@@ -389,6 +393,22 @@ export interface EngineCommands {
     id: string,
     opts?: { reason?: string; releaseDependents?: boolean; stopRun?: boolean }
   ): { outcome: 'moved' | 'dirty' | 'asked'; stopped: boolean }
+  /**
+   * What deleting the ticket for good would remove and leave, for the Delete dialog's second step. Reached only from the app.
+   */
+  'ticket.deletePreview'(id: string): DeletePreview
+  /**
+   * Deletes the ticket for good, from inside the Delete dialog. Refused with a run open; a ticket that has run needs its number
+   * typed; `releaseDependents` must be exactly the tickets it blocks now ('dependents_changed' otherwise, nothing done).
+   * 'dirty' and 'leftover' change nothing and ask: the dialog repeats with `discardUncommitted` or `deleteLeftover`. Reached only
+   * from the app, never by the orchestrator, a proposal, the CLI or MCP.
+   */
+  'ticket.delete'(
+    id: string,
+    opts: { typedNumber?: number; releaseDependents: string[]; discardUncommitted?: boolean; deleteLeftover?: boolean }
+  ): { outcome: 'deleted'; number: number } | { outcome: 'dirty' } | { outcome: 'leftover'; found: LeftoverFound } | { outcome: 'dependents_changed' }
+  /** The tickets deleted for good (id and number only), so "#N" links to them can say "deleted". */
+  'ticket.deletedIds'(): { id: string; number: number; workspaceId: string }[]
   /**
    * Moves a ticket within its column, Backlog or Ready: just above the ticket `before`, or to the bottom when null.
    * Refused when the ticket is in another column, or `before` isn't in the same column. Not a move: nothing else changes.
