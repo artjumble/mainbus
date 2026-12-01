@@ -9,6 +9,11 @@ export const REPORT_COMMAND_TIMEOUT_MS = 2 * 60 * 1000
 /** Nothing Mainbus runs here may stop to ask for input. */
 const NO_PROMPTS = { GIT_TERMINAL_PROMPT: '0' }
 const REASON_MAX = 500
+const IDENTITY_FAILURE = /tell me who you are|auto-detect email|no email was given|unable to auto-detect|empty ident/i
+const NO_IDENTITY_REASON =
+  'git has no user.name and user.email, so it can\'t commit. The report is kept on the ticket; nothing was changed in the folder. ' +
+  'Run git config --global user.name "Your Name" and git config --global user.email "you@example.com", then retry saving the report. ' +
+  'Mainbus never sets these for you'
 
 /** The date a report is saved on, as `YYYY-MM-DD` in the user's own time zone. */
 export function reportDate(at: Date): string {
@@ -80,6 +85,11 @@ export class ReportFileSaver {
     })
     const file = path.resolve(root, relPath)
     if (!isInside(file, root)) throw new SaveFailure(`${relPath} is outside the repository`)
+    // Before anything is written: a missing identity must leave the folder as it was. Mainbus never sets one.
+    for (const which of ['GIT_AUTHOR_IDENT', 'GIT_COMMITTER_IDENT']) {
+      const ident = await this.run('git', ['var', which], { cwd: root, env: NO_PROMPTS, timeoutMs: this.timeoutMs }).catch(() => null)
+      if (ident !== null && ident.code !== 0 && !ident.timedOut) throw new SaveFailure(NO_IDENTITY_REASON)
+    }
     try {
       await fs.mkdir(path.dirname(file), { recursive: true })
       // A folder in the repo may be a link to somewhere else: what it really is must still be inside.
@@ -91,9 +101,24 @@ export class ReportFileSaver {
     }
 
     // `--` so a path is never taken for an option. Only this file is staged and committed.
-    await this.git(['add', '--', relPath], root, 'git add')
-    await this.git(['commit', '--allow-empty', '-m', message, '--', relPath], root, 'git commit')
-    return (await this.git(['rev-parse', 'HEAD'], root, 'git rev-parse')).stdout.trim()
+    // Whatever fails from here on must not leave the report staged or lying in the folder, where it would block Promote
+    // and Done: the report stays on the ticket, and a retry writes it again.
+    const tracked = (await this.run('git', ['cat-file', '-e', `HEAD:${relPath}`], { cwd: root, env: NO_PROMPTS, timeoutMs: this.timeoutMs }).catch(() => null))?.code === 0
+    try {
+      await this.git(['add', '--', relPath], root, 'git add')
+      try {
+        await this.git(['commit', '--allow-empty', '-m', message, '--', relPath], root, 'git commit')
+      } catch (err) {
+        if (err instanceof SaveFailure && IDENTITY_FAILURE.test(err.message)) throw new SaveFailure(NO_IDENTITY_REASON)
+        throw err
+      }
+      return (await this.git(['rev-parse', 'HEAD'], root, 'git rev-parse')).stdout.trim()
+    } catch (err) {
+      await this.run('git', ['reset', '-q', '--', relPath], { cwd: root, env: NO_PROMPTS, timeoutMs: this.timeoutMs }).catch(() => null)
+      if (tracked) await this.run('git', ['checkout', 'HEAD', '--', relPath], { cwd: root, env: NO_PROMPTS, timeoutMs: this.timeoutMs }).catch(() => null)
+      else await fs.rm(file, { force: true }).catch(() => undefined)
+      throw err
+    }
   }
 
   private async git(args: string[], cwd: string, what: string): Promise<CommandOutput> {

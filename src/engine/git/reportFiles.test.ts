@@ -157,6 +157,62 @@ describe('ReportFileSaver', () => {
     expect(gone).toEqual({ ok: false, reason: "the ticket's folder is missing" })
   })
 
+  it('with no git identity: says how to set one, leaves the folder clean, never touches the config, and a retry works once one exists', async () => {
+    // No global or system config, and git may not guess an identity from the host.
+    const noConfig = path.join(tmp, 'no-config')
+    await fs.writeFile(noConfig, '')
+    const bare: typeof runCommand = (cmd, args, opts) =>
+      runCommand(cmd, args, {
+        ...opts,
+        env: {
+          ...opts?.env,
+          GIT_CONFIG_GLOBAL: noConfig,
+          GIT_CONFIG_SYSTEM: noConfig,
+          GIT_CONFIG_COUNT: '1',
+          GIT_CONFIG_KEY_0: 'user.useConfigOnly',
+          GIT_CONFIG_VALUE_0: 'true'
+        }
+      })
+    const bareRepo = path.join(tmp, 'bare-repo')
+    await fs.mkdir(bareRepo)
+    const g = async (args: string[]) => {
+      const r = await bare('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', ...args], { cwd: bareRepo, timeoutMs: 60000 })
+      expect(r.code).toBe(0)
+      return r.stdout
+    }
+    await g(['init', '-b', 'main'])
+    await g(['commit', '--allow-empty', '-m', 'initial'])
+    const configBefore = await fs.readFile(path.join(bareRepo, '.git', 'config'), 'utf8')
+
+    const noId = new ReportFileSaver(bare)
+    const failed = await noId.save({ ...input('# One\n'), worktreePath: bareRepo })
+    expect(failed.ok).toBe(false)
+    if (!failed.ok) expect(failed.reason).toMatch(/no user\.name and user\.email.*retry/)
+    expect((await bare('git', ['status', '--porcelain'], { cwd: bareRepo, timeoutMs: 60000 })).stdout.trim()).toBe('')
+    expect(await fs.readFile(path.join(bareRepo, '.git', 'config'), 'utf8')).toBe(configBefore)
+
+    // An identity now exists (in the repo's own config, as the user would set it): the retry commits.
+    await g(['config', 'user.name', 'Late'])
+    await g(['config', 'user.email', 'late@example.com'])
+    const retried = await noId.save({ ...input('# One\n'), worktreePath: bareRepo })
+    expect(retried.ok).toBe(true)
+    expect((await bare('git', ['status', '--porcelain'], { cwd: bareRepo, timeoutMs: 60000 })).stdout.trim()).toBe('')
+  })
+
+  it('a commit that fails leaves nothing staged or written, and restores a report committed earlier', async () => {
+    const hook = path.join(repo, '.git', 'hooks', 'pre-commit')
+    await fs.writeFile(hook, '#!/bin/sh\necho no >&2\nexit 1\n', { mode: 0o755 })
+    const first = await saver().save(input('# One\n'))
+    expect(first.ok).toBe(false)
+    expect((await git(['status', '--porcelain'])).trim()).toBe('')
+    await fs.rm(hook)
+    expect((await saver().save(input('# One\n'))).ok).toBe(true)
+    await fs.writeFile(hook, '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+    expect((await saver().save(input('# Two\n'))).ok).toBe(false)
+    expect((await git(['status', '--porcelain'])).trim()).toBe('')
+    expect(await fs.readFile(path.join(repo, 'docs/investigations/r.md'), 'utf8')).toBe('# One\n')
+  })
+
   it('says why when the file cannot be written', async () => {
     // A folder where the file should go.
     await fs.mkdir(path.join(repo, 'docs', 'investigations', 'r.md'), { recursive: true })
