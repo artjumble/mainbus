@@ -118,9 +118,10 @@ test('closing the window with an agent working keeps it running in the tray; the
     await expect.poll(() => isAway(app)).toBe(true)
     expect(session.app.process().exitCode).toBeNull()
     expect(await tray(app, (h) => h.tooltip())).toBe('Mainbus: 1 working')
-    expect(await tray(app, (h) => h.notifications())).toEqual([
-      { title: 'Mainbus is still running', body: STILL_RUNNING_BODY }
-    ])
+    // On macOS closing the window always hides it, as other Mac apps do, and says nothing.
+    expect(await tray(app, (h) => h.notifications())).toEqual(
+      process.platform === 'darwin' ? [] : [{ title: 'Mainbus is still running', body: STILL_RUNNING_BODY }]
+    )
 
     // A click on the tray icon brings the same board back, the card still In progress, and the same agent answers.
     await tray(app, (h) => h.trayClick())
@@ -155,6 +156,11 @@ test('closing the window with no agent open quits as before', async () => {
     await addWorkspace(session.page)
     await createTicket(session.page, 'Idle ticket')
     await session.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close())
+    if (process.platform === 'darwin') {
+      // On macOS closing the window hides it and the app stays; Quit from the tray ends it.
+      await expect.poll(() => isAway(session!.app)).toBe(true)
+      await tray(session.app, (h) => h.choose('Quit')).catch(() => {})
+    }
     expect(await exitsByItself(session)).toBe(0)
   } finally {
     await session?.app.close().catch(() => {})

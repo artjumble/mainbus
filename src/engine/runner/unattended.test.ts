@@ -331,9 +331,13 @@ describe('unattended mode', () => {
       ['ready', 'ready', 'ready', 'ready', 'ready', 'ready']
     )
     await h.engine.invoke('unattended.set', true)
+    // Wait for each ticket in turn, so a slow runner has the time for each and not one budget for all six.
+    for (let n = 1; n <= 6; n++) {
+      await eventually(async () => expect(started(h)).toContain(n), { timeout: 15_000 })
+    }
     await waitForState(h, { on: true, status: { kind: 'idle' } })
     expect(started(h)).toEqual([1, 2, 3, 4, 5, 6])
-  })
+  }, 90_000)
 
   it('pressing Stop on the queue’s ticket turns the mode off', async () => {
     const h = await harness(runtimeFor({ 1: working }), ['ready', 'ready'])

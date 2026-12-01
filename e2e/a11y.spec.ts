@@ -239,8 +239,12 @@ test(`every screen passes axe, with colour contrast, and every control has a 44 
     expect(await smallTargets(page), 'small targets in the ticket view').toEqual([])
 
     // The settings window.
-    await page.getByRole('navigation', { name: 'Workspaces' }).hover()
-    await expect(page.getByRole('navigation', { name: 'Workspaces' })).toHaveAttribute('data-expanded', 'true')
+    // The rail may still be collapsing from an earlier hover; hovering then can leave the pointer outside it.
+    const rail = page.getByRole('navigation', { name: 'Workspaces' })
+    await expect(rail).toHaveAttribute('data-expanded', 'false')
+    await animationsSettled(page)
+    await rail.hover()
+    await expect(rail).toHaveAttribute('data-expanded', 'true')
     await expectNoAxeViolations(page, 'the expanded workspace rail')
     expect(await smallTargets(page, 'nav'), 'small targets in the expanded rail').toEqual([])
     await page.getByRole('button', { name: `Options for ${repoName}`, exact: true }).click()
@@ -283,7 +287,12 @@ test(`every screen passes axe, with colour contrast, and every control has a 44 
     await expect(page.getByText('Ready for review', { exact: true })).toBeVisible()
 
     // An open tooltip: a segment of the time report, hovered. Axe measures it as it is on screen, so it waits for the fade.
-    await page.getByRole('navigation', { name: 'Workspaces' }).hover()
+    // The rail may still be collapsing from an earlier hover; hovering then can leave the pointer outside it.
+    const rail2 = page.getByRole('navigation', { name: 'Workspaces' })
+    await expect(rail2).toHaveAttribute('data-expanded', 'false')
+    await animationsSettled(page)
+    await rail2.hover()
+    await expect(rail2).toHaveAttribute('data-expanded', 'true')
     await page.getByRole('button', { name: `Options for ${repoName}`, exact: true }).click()
     await page.getByRole('menuitem', { name: 'Settings' }).click()
     const segment = page.getByRole('dialog', { name: 'Workspace settings' }).locator('[data-category]').first()

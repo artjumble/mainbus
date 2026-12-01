@@ -208,6 +208,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - name: Package
+        # On a pull request electron-builder skips code signing, which leaves a bundle that `codesign --verify` rejects.
+        # This makes it sign with the ad-hoc identity (no certificate, no secrets) as a local build does.
+        env:
+          CSC_FOR_PULL_REQUEST: 'true'
         run: pnpm exec electron-builder --${{ matrix.target }} dir
       - name: Check the macOS bundle
         if: matrix.target == 'mac'
