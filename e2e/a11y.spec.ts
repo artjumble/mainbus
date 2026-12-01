@@ -6,7 +6,6 @@ import { _electron as electron, expect, test, type ElectronApplication, type Loc
 import { SMALL_WINDOW } from './windowSize'
 import { addWorkspace } from './addWorkspace'
 import { expectNoAxeViolations } from './axe'
-import { themeOf } from '../src/shared/domain'
 import { animationsSettled, boxStable, keyboardDragReady } from './waits'
 import { THEME_IDS, makeRepo, useTheme, type ThemeId } from './artboardHelpers'
 
@@ -158,7 +157,7 @@ async function withSession(body: (page: Page, repoName: string) => Promise<void>
     await page.getByRole('button', { name: 'New ticket' }).waitFor()
   }
   added++
-  // Always set, light included: an earlier test may have left Match Windows on.
+  // Always set, light included: an earlier test may have left another theme on.
   await useTheme(page, theme)
   // The shell's navbar and aside settle into place just after the first paint; measure after that.
   await animationsSettled(page)
@@ -272,17 +271,6 @@ test(`every screen passes axe, with colour contrast, and every control has a 44 
     await page.keyboard.press('Escape')
     await expect(page.getByRole('listbox')).toBeHidden()
     await expect(drawer).toBeVisible()
-
-    // Match Windows and its Light theme and Dark theme choices, still in this theme: Windows, as the page sees it,
-    // is in this theme's scheme, and this theme is the pick for it.
-    const scheme = themeOf(theme).scheme
-    await page.emulateMedia({ colorScheme: scheme })
-    await drawer.getByRole('radiogroup', { name: 'Theme', exact: true }).getByText('Match Windows', { exact: true }).click()
-    await drawer.getByRole('combobox', { name: scheme === 'light' ? 'When Windows is light' : 'When Windows is dark', exact: true }).click()
-    await page.getByRole('option', { name: new RegExp(`^${themeOf(theme).name} ?,`) }).click()
-    await expect(page.locator('html')).toHaveAttribute('data-mainbus-theme', theme)
-    await expectNoAxeViolations(page, 'the Mainbus settings with Match Windows')
-    expect(await smallTargets(page, '[role="dialog"]'), 'small targets in the Mainbus settings with Match Windows').toEqual([])
 
     // Esc closes it, and focus is back on the button that opened it.
     await page.keyboard.press('Escape')

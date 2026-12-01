@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GROUND, resolveTheme, THEME_CHOICES, THEME_IDS, THEME_SETTING_DEFAULT, THEMES, themeOf, type ThemeSetting } from './domain'
+import { GROUND, THEME_DEFAULT, THEME_IDS, THEMES, themeOf } from './domain'
 
 describe('the theme registry', () => {
   it('lists Light, Dark, Night Owl and Light Owl, with Light first and the default', () => {
@@ -9,8 +9,7 @@ describe('the theme registry', () => {
       ['night-owl', 'Night Owl', 'dark'],
       ['light-owl', 'Light Owl', 'light']
     ])
-    expect(THEME_SETTING_DEFAULT).toEqual({ choice: 'light', light: 'light', dark: 'dark' })
-    expect(THEME_CHOICES).toEqual([...THEME_IDS, 'system'])
+    expect(THEME_DEFAULT).toBe('light')
   })
 
   it('has a ground for every theme, the one each theme gives, and Light and Dark keep theirs', () => {
@@ -23,21 +22,5 @@ describe('the theme registry', () => {
 
   it('finds a theme by id', () => {
     expect(themeOf('night-owl').name).toBe('Night Owl')
-  })
-})
-
-describe('resolveTheme', () => {
-  it.each(THEME_IDS.flatMap((id) => [[id, false], [id, true]] as const))('%s draws %s whatever Windows is (dark %s)', (id, systemDark) => {
-    expect(resolveTheme({ ...THEME_SETTING_DEFAULT, choice: id }, systemDark)).toBe(id)
-  })
-
-  it.each([
-    [{ choice: 'system', light: 'light', dark: 'dark' }, false, 'light'],
-    [{ choice: 'system', light: 'light', dark: 'dark' }, true, 'dark'],
-    [{ choice: 'system', light: 'light-owl', dark: 'night-owl' }, false, 'light-owl'],
-    [{ choice: 'system', light: 'light-owl', dark: 'night-owl' }, true, 'night-owl'],
-    [{ choice: 'system', light: 'light', dark: 'night-owl' }, true, 'night-owl']
-  ] as [ThemeSetting, boolean, string][])('Match Windows %o with Windows dark %s draws %s', (setting, systemDark, expected) => {
-    expect(resolveTheme(setting, systemDark)).toBe(expected)
   })
 })

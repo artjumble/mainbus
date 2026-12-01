@@ -28,8 +28,8 @@ test('a theme added to the registry appears in its scheme group with a swatch, w
   mockInvoke.mockReset()
   mockInvoke.mockImplementation(async (command: string) =>
     command === 'settings.get'
-      ? { maxAgents: 3, whenClosed: 'tray', orchestratorWebAccess: true, theme: { choice: 'light', light: 'light', dark: 'dark' } }
-      : { maxAgents: 3, whenClosed: 'tray', orchestratorWebAccess: true, theme: { choice: 'test-dusk', light: 'light', dark: 'dark' } }
+      ? { maxAgents: 3, whenClosed: 'tray', orchestratorWebAccess: true, theme: 'light' }
+      : { maxAgents: 3, whenClosed: 'tray', orchestratorWebAccess: true, theme: 'test-dusk' }
   )
   renderWithMantine(<ThemeSettings opened />)
   const box = await screen.findByRole('combobox', { name: 'Theme' })

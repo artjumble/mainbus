@@ -42,10 +42,7 @@ import type {
   TicketEdit,
   TicketEditNote,
   TicketPatch,
-  ThemeChoice,
   ThemeId,
-  ThemeScheme,
-  ThemeSetting,
   TicketState,
   UnattendedState,
   UsageState,
@@ -223,7 +220,7 @@ export type EngineEvent =
   /** The orchestrator edited a ticket, or the edit was undone. */
   | { type: 'ticketEdit.changed'; edit: TicketEdit }
   /** The Theme setting changed: the window and the page switch theme without a restart. */
-  | { type: 'theme.changed'; theme: ThemeSetting }
+  | { type: 'theme.changed'; theme: ThemeId }
   /** The Voice input setting changed. */
   | { type: 'voice.changed'; voice: VoiceSettings }
   /** A voice model's download progressed, finished, failed, or the model was removed. */
@@ -534,10 +531,8 @@ export interface EngineCommands {
   'settings.setOrchestratorModel'(family: OrchestratorFamily): AppSettings
   /** The orchestrator's effort, low to max. Applies from its next turn, in the same conversation. Only the renderer can reach it. */
   'settings.setOrchestratorEffort'(effort: Effort): AppSettings
-  /** "Theme": a theme id, or 'system' (Match Windows). Applied live, through a theme.changed event. Only the renderer can reach it. */
-  'settings.setTheme'(v: ThemeChoice): AppSettings
-  /** The light or the dark theme Match Windows uses. Applied live, through a theme.changed event. Only the renderer can reach it. */
-  'settings.setMatchWindowsTheme'(scheme: ThemeScheme, id: ThemeId): AppSettings
+  /** "Theme": a theme id. Applied live, through a theme.changed event. Only the renderer can reach it. */
+  'settings.setTheme'(v: ThemeId): AppSettings
   /** "Voice input": changes the given settings; rejects an unknown model or language. Applied live, through a voice.changed event. Only the renderer can reach it. */
   'settings.setVoice'(patch: Partial<VoiceSettings>): AppSettings
   /** Whether each voice model is on disk, and the progress of one being downloaded. Only the renderer can reach it. */

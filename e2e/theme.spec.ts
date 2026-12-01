@@ -47,7 +47,7 @@ async function pickTheme(scope: Page | Locator, label: string, name: string): Pr
   await ('goto' in scope ? scope : scope.page()).getByRole('option', { name: new RegExp(`^${name} ?,`) }).click()
 }
 
-test('the Theme setting switches between Light, Dark, Night Owl and Light Owl without a restart, Match Windows can use Night Owl for dark, and a dark app opens in its theme', async () => {
+test('the Theme setting switches between Light, Dark, Night Owl and Light Owl without a restart, and a dark app opens in its theme', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mainbus-theme-'))
   let app: ElectronApplication | undefined
   try {
@@ -63,7 +63,8 @@ test('the Theme setting switches between Light, Dark, Night Owl and Light Owl wi
     expect(await windowTheme(app)).toEqual({ source: 'light', background: GROUND.light.toUpperCase() })
 
     await openSettings(page)
-    const mode = page.getByRole('radiogroup', { name: 'Theme', exact: true })
+    await expect(page.getByRole('radiogroup')).toHaveCount(0)
+    await expect(page.getByText('Match Windows')).toHaveCount(0)
     const theme = page.getByRole('combobox', { name: 'Theme', exact: true })
     await expect(theme).toHaveValue('Light')
     // Every theme, by name.
@@ -100,35 +101,7 @@ test('the Theme setting switches between Light, Dark, Night Owl and Light Owl wi
     await expect.poll(() => pageGround(page)).toBe(rgb(GROUND.light))
     await expect.poll(() => windowTheme(app!)).toEqual({ source: 'light', background: GROUND.light.toUpperCase() })
 
-    // Match Windows hands the frame to Windows; the page takes whatever Windows says. (Playwright pretends the page
-    // prefers light unless told otherwise; with that off, the page sees what Electron reports from Windows.)
-    await page.emulateMedia({ colorScheme: null })
-    await mode.getByText('Match Windows', { exact: true }).click()
-    await expect.poll(async () => (await windowTheme(app!)).source).toBe('system')
-    const windowsDark = await app.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors)
-    await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme', windowsDark ? 'dark' : 'light')
-    expect((await windowTheme(app)).background).toBe((windowsDark ? GROUND.dark : GROUND.light).toUpperCase())
-    // Windows changing while the app runs, as the page sees it: the page follows.
-    await page.emulateMedia({ colorScheme: windowsDark ? 'light' : 'dark' })
-    await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme', windowsDark ? 'light' : 'dark')
-    await page.emulateMedia({ colorScheme: windowsDark ? 'dark' : 'light' })
-    await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme', windowsDark ? 'dark' : 'light')
-    await page.emulateMedia({ colorScheme: null })
-
-    // Match Windows with Night Owl for dark: the page follows Windows between Light and Night Owl.
-    await pickTheme(page, 'When Windows is dark', 'Night Owl')
-    await expect(page.getByRole('combobox', { name: 'When Windows is light', exact: true })).toHaveValue('Light')
-    await page.emulateMedia({ colorScheme: 'dark' })
-    await expect(page.locator('html')).toHaveAttribute('data-mainbus-theme', 'night-owl')
-    await expect.poll(() => pageGround(page)).toBe(rgb(GROUND['night-owl']))
-    await page.emulateMedia({ colorScheme: 'light' })
-    await expect(page.locator('html')).toHaveAttribute('data-mainbus-theme', 'light')
-    await expect.poll(() => pageGround(page)).toBe(rgb(GROUND.light))
-    await page.emulateMedia({ colorScheme: null })
-    await expect.poll(async () => (await windowTheme(app!)).source).toBe('system')
-
     // Night Owl is remembered: the next launch paints the window in its ground before the page loads, and the page starts dark.
-    await mode.getByText('Single theme', { exact: true }).click()
     await pickTheme(page, 'Theme', 'Night Owl')
     await expect.poll(async () => (await windowTheme(app!)).source).toBe('dark')
     await app.close()
@@ -139,11 +112,8 @@ test('the Theme setting switches between Light, Dark, Night Owl and Light Owl wi
     expect(await pageScheme(page)).toBe('dark')
     await expect(page.locator('html')).toHaveAttribute('data-mainbus-theme', 'night-owl')
     expect(await pageGround(page)).toBe(rgb(GROUND['night-owl']))
-    // And so are the Match Windows picks.
     await openSettings(page)
     await expect(page.getByRole('combobox', { name: 'Theme', exact: true })).toHaveValue('Night Owl')
-    await page.getByRole('radiogroup', { name: 'Theme', exact: true }).getByText('Match Windows', { exact: true }).click()
-    await expect(page.getByRole('combobox', { name: 'When Windows is dark', exact: true })).toHaveValue('Night Owl')
   } finally {
     await app?.close().catch(() => {})
     try {

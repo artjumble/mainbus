@@ -12,8 +12,8 @@ beforeEach(async () => {
 })
 afterEach(() => cleanup())
 
-/** The Theme setting of a new user: Light, and Match Windows between Light and Dark. */
-const LIGHT = { choice: 'light', light: 'light', dark: 'dark' } as const
+/** The Theme setting of a new user: Light. */
+const LIGHT = 'light'
 /** The orchestrator of a new user: Opus at medium effort, as before there was a setting. */
 const ORCHESTRATOR = { orchestratorModel: 'opus', orchestratorEffort: 'medium', reviewDoneTickets: true, reviewDoneWaitMinutes: 2, ticketFoldersLocation: null } as const
 
@@ -95,54 +95,76 @@ describe('settings repo', () => {
     expect(await createSettingsRepo(db).get()).toMatchObject(ORCHESTRATOR)
   })
 
-  it('draws the app in Light until the user picks, and remembers each theme and Match Windows', async () => {
-    expect((await createSettingsRepo(db).get()).theme).toEqual(LIGHT)
-    expect(await createSettingsRepo(db).setTheme('dark')).toEqual({ maxAgents: 3, whenClosed: 'tray', orchestratorWebAccess: true, ...ORCHESTRATOR, theme: { ...LIGHT, choice: 'dark' }, voice: VOICE_DEFAULTS })
-    for (const choice of ['night-owl', 'light-owl', 'system', 'dark', 'light'] as const) {
-      await createSettingsRepo(db).setTheme(choice)
-      expect((await createSettingsRepo(db).get()).theme).toEqual({ ...LIGHT, choice })
+  it('draws the app in Light until the user picks, and remembers each theme', async () => {
+    expect((await createSettingsRepo(db).get()).theme).toBe(LIGHT)
+    expect(await createSettingsRepo(db).setTheme('dark')).toEqual({ maxAgents: 3, whenClosed: 'tray', orchestratorWebAccess: true, ...ORCHESTRATOR, theme: 'dark', voice: VOICE_DEFAULTS })
+    for (const theme of ['night-owl', 'light-owl', 'dark', 'light'] as const) {
+      await createSettingsRepo(db).setTheme(theme)
+      expect((await createSettingsRepo(db).get()).theme).toBe(theme)
     }
   })
 
-  it.each(['auto', 'Dark', 'Night Owl', '', null, 1])('refuses %s as the theme, and an unknown stored value reads as Light', async (v) => {
-    await expect(createSettingsRepo(db).setTheme(v as unknown as 'dark')).rejects.toThrow("'light', 'dark', 'night-owl', 'light-owl' or 'system'")
+  it.each(['auto', 'system', 'Dark', 'Night Owl', '', null, 1])('refuses %s as the theme, and an unknown stored value reads as Light', async (v) => {
+    await expect(createSettingsRepo(db).setTheme(v as unknown as 'dark')).rejects.toThrow("'light', 'dark', 'night-owl', 'light-owl'")
     await db.insert(appSettings).values({ key: 'theme', value: 'bogus' })
-    expect((await createSettingsRepo(db).get()).theme).toEqual(LIGHT)
+    expect((await createSettingsRepo(db).get()).theme).toBe(LIGHT)
   })
 
-  it.each(['light', 'dark', 'system'] as const)('a %s stored before named themes reads as it did, with Light and Dark for Match Windows', async (v) => {
-    // The rows as the app wrote them before: just the choice.
-    await db.insert(appSettings).values({ key: 'theme', value: v })
-    expect((await createSettingsRepo(db).get()).theme).toEqual({ choice: v, light: 'light', dark: 'dark' })
+  it('reads a stored system choice as Light until it is migrated', async () => {
+    await db.insert(appSettings).values({ key: 'theme', value: 'system' })
+    expect((await createSettingsRepo(db).get()).theme).toBe(LIGHT)
   })
 
-  it('remembers the light and the dark theme Match Windows uses, and keeps the choice', async () => {
-    await createSettingsRepo(db).setTheme('system')
-    expect((await createSettingsRepo(db).setMatchWindowsTheme('dark', 'night-owl')).theme).toEqual({ choice: 'system', light: 'light', dark: 'night-owl' })
-    await createSettingsRepo(db).setMatchWindowsTheme('light', 'light-owl')
-    expect((await createSettingsRepo(db).get()).theme).toEqual({ choice: 'system', light: 'light-owl', dark: 'night-owl' })
-    // Picking a theme outright leaves the Match Windows picks for next time.
-    await createSettingsRepo(db).setTheme('dark')
-    expect((await createSettingsRepo(db).get()).theme).toEqual({ choice: 'dark', light: 'light-owl', dark: 'night-owl' })
-  })
+  describe('migrating Match Windows', () => {
+    const rows = async (): Promise<Record<string, string>> => Object.fromEntries((await db.select().from(appSettings)).map((r) => [r.key, r.value]))
 
-  it.each([
-    ['dark', 'light-owl'],
-    ['light', 'night-owl'],
-    ['dark', 'system'],
-    ['dark', 'bogus'],
-    ['dim', 'dark']
-  ])('refuses %s %s for Match Windows', async (scheme, id) => {
-    await expect(createSettingsRepo(db).setMatchWindowsTheme(scheme as 'dark', id as 'dark')).rejects.toThrow()
-    expect((await createSettingsRepo(db).get()).theme).toEqual(LIGHT)
-  })
+    it.each([
+      [true, 'night-owl'],
+      [false, 'light-owl']
+    ])('with the system dark %s, a stored system choice becomes their theme for that scheme, once, and the old picks go', async (systemDark, expected) => {
+      await db.insert(appSettings).values([
+        { key: 'theme', value: 'system' },
+        { key: 'theme_light', value: 'light-owl' },
+        { key: 'theme_dark', value: 'night-owl' }
+      ])
+      await createSettingsRepo(db).migrateSystemTheme(systemDark)
+      expect((await createSettingsRepo(db).get()).theme).toBe(expected)
+      expect(await rows()).toEqual({ theme: expected })
 
-  it('a stored Match Windows theme of the wrong scheme, or unknown, reads as Light or Dark', async () => {
-    await db.insert(appSettings).values([
-      { key: 'theme_light', value: 'night-owl' },
-      { key: 'theme_dark', value: 'bogus' }
-    ])
-    expect((await createSettingsRepo(db).get()).theme).toEqual(LIGHT)
+      // Once: the next launch, with the other scheme, changes nothing.
+      await createSettingsRepo(db).migrateSystemTheme(!systemDark)
+      expect((await createSettingsRepo(db).get()).theme).toBe(expected)
+    })
+
+    it('uses Light or Dark when they never picked, or the pick is unknown or of the other scheme', async () => {
+      await db.insert(appSettings).values({ key: 'theme', value: 'system' })
+      await createSettingsRepo(db).migrateSystemTheme(true)
+      expect((await createSettingsRepo(db).get()).theme).toBe('dark')
+
+      await db.delete(appSettings)
+      await db.insert(appSettings).values([
+        { key: 'theme', value: 'system' },
+        { key: 'theme_light', value: 'night-owl' },
+        { key: 'theme_dark', value: 'bogus' }
+      ])
+      await createSettingsRepo(db).migrateSystemTheme(false)
+      expect((await createSettingsRepo(db).get()).theme).toBe('light')
+    })
+
+    it.each(['light', 'dark', 'night-owl', 'light-owl'] as const)('leaves %s as it is, and drops stale picks', async (theme) => {
+      await db.insert(appSettings).values([
+        { key: 'theme', value: theme },
+        { key: 'theme_dark', value: 'night-owl' }
+      ])
+      await createSettingsRepo(db).migrateSystemTheme(true)
+      expect(await rows()).toEqual({ theme })
+    })
+
+    it('does nothing for a new user', async () => {
+      await createSettingsRepo(db).migrateSystemTheme(true)
+      expect(await rows()).toEqual({})
+      expect((await createSettingsRepo(db).get()).theme).toBe(LIGHT)
+    })
   })
 
   it('accepts both ends of the range', async () => {
