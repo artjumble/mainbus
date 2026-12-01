@@ -917,6 +917,20 @@ describe('UnattendedMode when a ticket is deleted meanwhile', () => {
     expect(started).toEqual(['t2'])
   })
 
+  it('a ticket it is waiting on that is gone, before forget ran, frees its place without switching the mode off', async () => {
+    const t = (id: string, n: number) => ({ id, number: n, rank: n, owner: 'agent' }) as Ticket
+    const gone = new Set<string>()
+    const { mode, started } = deps([t('t1', 1), t('t2', 2)], gone)
+    await mode.set(true)
+    await mode.settled()
+    expect(started).toEqual(['t1'])
+    gone.add('t1')
+    mode.observe({ type: 'board.changed', workspaceId: 'w' })
+    await mode.settled()
+    expect(mode.get().on).toBe(true)
+    expect(started).toEqual(['t1', 't2'])
+  })
+
   it('forget lets go of a ticket it was waiting on', async () => {
     const t = { id: 't1', number: 1, rank: 1, owner: 'agent' } as Ticket
     const gone = new Set<string>()

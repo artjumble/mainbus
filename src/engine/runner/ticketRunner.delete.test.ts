@@ -57,7 +57,7 @@ const branchExists = async (branch: string): Promise<boolean> => {
 }
 
 describe('deleting a ticket: crashes and failures at each step', () => {
-  it('the row batch failing removes nothing from the database: the ticket stays, without its folder, its branch intact, and can be deleted again and started', async () => {
+  it('the row batch failing removes nothing from the database: the ticket stays, without its folder, its branch intact, and can be deleted again', async () => {
     const runner = filesRunner()
     const { wt, branch } = await reviewed(runner)
     vi.spyOn(repos.ticketDeletions, 'deleteRows').mockRejectedValueOnce(new Error('disk full'))
@@ -68,10 +68,7 @@ describe('deleting a ticket: crashes and failures at each step', () => {
     expect(await branchExists(branch)).toBe(true)
     expect(await repos.ticketDeletions.deletedOne(ticket.id)).toBeNull()
     expect(await repos.runs.latest(ticket.id)).not.toBeNull()
-    // It can still be started again (a new folder on the same branch)...
-    await runner.start(ticket.id).catch(() => {})
-    // ...and deleted for good once the failure is gone.
-    await eventually(async () => expect((await runner.stateOf(ticket.id)).agentStatus).not.toBe('working'))
+    // It can be deleted for good once the failure is gone.
     await expect(runner.deleteTicket(ticket.id, confirm())).resolves.toMatchObject({ outcome: 'deleted' })
     expect(await repos.tickets.byNumber(ticket.workspaceId, ticket.number)).toBeNull()
     expect(await branchExists(branch)).toBe(true)

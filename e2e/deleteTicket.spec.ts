@@ -73,10 +73,23 @@ test('Delete permanently: two steps, a choice about dependents, and the number i
     const del = dialog.getByRole('button', { name: 'Delete #1 permanently' })
     await expect(del).toBeDisabled()
 
-    // Back and forward again keeps nothing ticked; Enter never deletes.
+    // Back returns to the button that led here.
     await dialog.getByRole('button', { name: 'Back' }).click()
     await expect(first.getByRole('button', { name: 'Delete permanently instead' })).toBeFocused()
     await first.getByRole('button', { name: 'Delete permanently instead' }).click()
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+
+    // Enter with Cancel focused cancels: it never deletes. The ticket is still on the board.
+    await page.keyboard.press('Enter')
+    await expect(dialog).toHaveCount(0)
+    // Still in the ticket's view, which is where Delete… is.
+    await expect(page.getByRole('button', { name: 'Delete…' })).toBeVisible()
+
+    // Reopen, and tick the box: Enter on the checkbox does nothing, so the dialog stays open.
+    await page.getByRole('button', { name: 'Delete…' }).click()
+    await first.getByRole('button', { name: 'Delete permanently instead' }).click()
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+    await dialog.getByRole('checkbox', { name: 'Remove #1 as its blocker' }).focus()
     await page.keyboard.press('Enter')
     await expect(dialog).toBeVisible()
 
