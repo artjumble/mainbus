@@ -285,7 +285,7 @@ function BlockedBy({ ticket, readOnly }: { ticket: BoardTicket; readOnly: boolea
         <Stack gap={2} mt="xs" component="ul" aria-label="Blockers" style={{ listStyle: 'none', padding: 0, margin: 0, marginTop: 'var(--mantine-spacing-xs)' }}>
           {ticket.blockedBy.map((b) => (
             <li key={b.id}>
-              <Anchor component="button" type="button" size="sm" onClick={() => openTicket(b.id)}>
+              <Anchor component="button" type="button" size="sm" ta="left" style={{ overflowWrap: 'anywhere' }} onClick={() => openTicket(b.id)}>
                 {`#${b.number} ${b.title}`}
               </Anchor>
               <Text span size="sm" c="dimmed">
