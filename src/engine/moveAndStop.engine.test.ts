@@ -6,7 +6,7 @@ import type { BoardTicket } from '../shared/api'
 import type { Column, Ticket } from '../shared/domain'
 import { type HomePaths } from './home'
 import { createEngine, type Engine } from './index'
-import { runGit } from './git/git'
+import { runGit, type GitRunner } from './git/git'
 import { makeRepo } from './intake/testBoard'
 import { FakeRuntime, type FakeStep } from './runtime/fakeRuntime'
 import type { ExecFn } from './runtime/resolveClaude'
@@ -44,9 +44,9 @@ const ASKING: FakeStep[] = [
   { waitForSend: true }
 ]
 
-async function makeEngine(script: FakeStep[] = WORKING): Promise<Engine> {
+async function makeEngine(script: FakeStep[] = WORKING, git: GitRunner = runGit): Promise<Engine> {
   runtime = new FakeRuntime(script, { orchestrator: [{ emit: { kind: 'session', sessionId: 'orch' } }, { waitForSend: true }] })
-  const engine = await createEngine({ paths, migrationsDir, runtime, git: runGit, exec })
+  const engine = await createEngine({ paths, migrationsDir, runtime, git, exec })
   engines.push(engine)
   await engine.invoke('workspace.open', repoPath)
   return engine
@@ -62,6 +62,9 @@ async function started(engine: Engine, title = 'First'): Promise<Ticket> {
   await eventually(async () => expect((await ticketOf(engine, a.id)).state.column).not.toBe('ready'))
   return a
 }
+
+/** Whether the ticket's run was ended as stopped: the thread has its stopped event. */
+const runEnded = async (engine: Engine, id: string): Promise<boolean> => (await engine.invoke('thread.get', id)).events.some((e) => e.event.kind === 'stopped')
 
 type Setup = (engine: Engine) => Promise<Ticket>
 const STATES: Array<[string, Setup, FakeStep[]?]> = [
@@ -107,13 +110,14 @@ describe('Move and stop', () => {
         const before = (await ticketOf(engine, a.id)).state.column
         // A plain move is refused and changes nothing.
         if (target !== 'done') {
-          await expect(engine.invoke('ticket.move', a.id, target)).rejects.toThrow()
+          await expect(engine.invoke('ticket.move', a.id, target)).rejects.toThrow(/Stop the agent on this ticket/)
           expect((await ticketOf(engine, a.id)).state.column).toBe(before)
         }
         expect(await engine.invoke('ticket.moveAndStop', a.id, target)).toEqual({ outcome: 'moved', stopped: true })
         const t = await ticketOf(engine, a.id)
         expect(t.state.column).toBe(target)
         expect(t.state.agentStatus ?? 'none').not.toMatch(/working|queued|paused|waiting_on_you/)
+        expect(await runEnded(engine, a.id)).toBe(true)
       })
     }
   }
@@ -125,15 +129,75 @@ describe('Move and stop', () => {
     expect((await ticketOf(engine, a.id)).state.column).toBe('ready')
   })
 
-  test('uncommitted work: nothing is stopped', async () => {
+  test('uncommitted work to Done: nothing is stopped, and the agent keeps working', async () => {
     const engine = await makeEngine()
     const a = await started(engine)
     const { worktreePath } = await ticketOf(engine, a.id)
     await fs.writeFile(path.join(worktreePath!, 'wip.txt'), 'unsaved\n')
-    expect(await engine.invoke('ticket.moveAndStop', a.id, 'ready')).toEqual({ outcome: 'dirty', stopped: false })
+    expect(await engine.invoke('ticket.moveAndStop', a.id, 'done')).toEqual({ outcome: 'dirty', stopped: false })
     const t = await ticketOf(engine, a.id)
     expect(t.state.column).toBe('in_progress')
     expect(t.state.agentStatus).toBe('working')
+    expect(await runEnded(engine, a.id)).toBe(false)
+  })
+
+  for (const target of ['ready', 'backlog'] as const) {
+    test(`uncommitted work to ${target}: the agent is stopped, the ticket moves and the file stays in the folder`, async () => {
+      const engine = await makeEngine()
+      const a = await started(engine)
+      const { worktreePath } = await ticketOf(engine, a.id)
+      await fs.writeFile(path.join(worktreePath!, 'wip.txt'), 'unsaved\n')
+      expect(await engine.invoke('ticket.moveAndStop', a.id, target)).toEqual({ outcome: 'moved', stopped: true })
+      expect((await ticketOf(engine, a.id)).state.column).toBe(target)
+      expect(await runEnded(engine, a.id)).toBe(true)
+      expect(await fs.readFile(path.join(worktreePath!, 'wip.txt'), 'utf8')).toBe('unsaved\n')
+    })
+  }
+
+  test('a leftover folder to Done: the agent is stopped and the user is asked', async () => {
+    const engine = await makeEngine()
+    const a = await started(engine)
+    const t = await ticketOf(engine, a.id)
+    // Git forgets the worktree but the files stay.
+    await runGit(['worktree', 'remove', '--force', t.worktreePath!], repoPath)
+    await fs.mkdir(t.worktreePath!, { recursive: true })
+    await fs.writeFile(path.join(t.worktreePath!, 'left.txt'), 'x')
+    expect(await engine.invoke('ticket.moveAndStop', a.id, 'done')).toEqual({ outcome: 'asked', stopped: true })
+    expect(await runEnded(engine, a.id)).toBe(true)
+    expect((await ticketOf(engine, a.id)).state.column).not.toBe('done')
+  })
+
+  test('the stop works but the move fails: the error says so, and the agent stays stopped', async () => {
+    const engine = await makeEngine(WORKING, async (args, cwd) =>
+      args.includes('worktree') && args.includes('remove') ? { code: 1, stdout: '', stderr: 'cannot remove' } : runGit(args, cwd)
+    )
+    const a = await started(engine)
+    await expect(engine.invoke('ticket.moveAndStop', a.id, 'done')).rejects.toThrow(/was stopped, but the move failed/)
+    expect(await runEnded(engine, a.id)).toBe(true)
+    expect((await ticketOf(engine, a.id)).state.column).not.toBe('done')
+  })
+
+  test('a refused plain move leaves a set-aside ticket set aside, so unattended mode does not pick it up', async () => {
+    const engine = await makeEngine()
+    const a = await started(engine)
+    await engine.invoke('unattended.set', true)
+    await expect(engine.invoke('ticket.move', a.id, 'ready')).rejects.toThrow(/Stop the agent on this ticket/)
+    expect((await engine.invoke('unattended.get')).status.kind).not.toBe('off')
+    expect(runtime.specs).toHaveLength(1)
+    // Stopped by the user, then a refused move of the ticket (its run has ended) is not what brings it back.
+    await engine.invoke('agent.stop', a.id)
+    await new Promise((r) => setTimeout(r, 500))
+    expect(runtime.specs).toHaveLength(1)
+  })
+
+  test('Move and stop to Ready of a ticket the user started, with unattended mode on: it is not started again', async () => {
+    const engine = await makeEngine()
+    const a = await started(engine)
+    await engine.invoke('unattended.set', true)
+    expect(await engine.invoke('ticket.moveAndStop', a.id, 'ready')).toEqual({ outcome: 'moved', stopped: true })
+    await new Promise((r) => setTimeout(r, 1500))
+    expect((await ticketOf(engine, a.id)).state.column).toBe('ready')
+    expect(runtime.specs).toHaveLength(1)
   })
 
   test('a refused move leaves unattended mode on; Move and stop of its own ticket does not start it again', async () => {
@@ -141,7 +205,7 @@ describe('Move and stop', () => {
     const a = await newTicket(engine, 'First')
     await engine.invoke('unattended.set', true)
     await eventually(async () => expect((await ticketOf(engine, a.id)).state.column).toBe('in_progress'))
-    await expect(engine.invoke('ticket.move', a.id, 'ready')).rejects.toThrow()
+    await expect(engine.invoke('ticket.move', a.id, 'ready')).rejects.toThrow(/Stop the agent on this ticket/)
     expect((await engine.invoke('unattended.get')).status.kind).not.toBe('off')
     expect(runtime.specs).toHaveLength(1)
     await engine.invoke('ticket.moveAndStop', a.id, 'backlog')

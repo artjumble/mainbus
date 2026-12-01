@@ -115,7 +115,7 @@ interface MainbusState {
   /** `before` is the ticket the card is dropped above in Backlog or Ready; left out, it goes to the bottom. */
   moveTicket(id: string, to: ManualColumn, before?: string | null): Promise<'moved' | 'dirty' | 'asked'>
   /** The Move and stop dialog's move: stops the ticket's open run, then moves it. */
-  moveAndStopTicket(id: string, to: ManualColumn): Promise<'moved' | 'dirty' | 'asked'>
+  moveAndStopTicket(id: string, to: ManualColumn): Promise<{ outcome: 'moved' | 'dirty' | 'asked'; stopped: boolean }>
   /** Moves a card within its column (Backlog or Ready), above the ticket `before`, or to the bottom when null. */
   reorderTicket(id: string, before: string | null): Promise<void>
   /** Switches unattended mode; rejects with the engine's reason when it can't be switched on. */
@@ -408,7 +408,7 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
         const result = await invoke('ticket.moveAndStop', id, to)
         // The run is stopped even when the folder needs a look first: the board shows it.
         await get().refreshBoard()
-        return result.outcome
+        return result
       })
     } finally {
       set((s) => {
