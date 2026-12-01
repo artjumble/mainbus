@@ -83,7 +83,7 @@ describe('deleting a ticket', () => {
     expect((await db.select().from(orchestratorWakes)).map((w) => w.id).sort()).toEqual([`w-${twin.id}`, `wh-${twin.id}`].sort())
     expect((await db.select().from(pendingCleanups)).map((c) => c.ticketId)).toEqual([twin.id])
     const ps = Object.fromEntries((await db.select().from(proposals)).map((p) => [p.id, p]))
-    expect(ps[`p-${a.id}`]).toMatchObject({ status: 'failed', result: JSON.stringify({ error: `#${a.number} was deleted` }) })
+    expect(ps[`p-${a.id}`]).toMatchObject({ status: 'failed', result: JSON.stringify({ error: `#${a.number} was deleted`, dropped: true }) })
     expect(ps[`p-${a.id}`]!.decidedAt).not.toBeNull()
     expect(ps[`p-${twin.id}`]!.status).toBe('pending')
     expect(ps.settled!.status).toBe('confirmed')

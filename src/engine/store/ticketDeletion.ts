@@ -49,7 +49,7 @@ export interface TicketDeletionRepo {
    * user agreed to free (their link goes, with a note); the others must have no link left to this ticket by then, which the caller
    * checks. `files` are recorded in the ticket's tombstone, to be removed after.
    */
-  deleteRows(ticketId: string, opts: { release: string[]; attachmentsPath: string | null; scratchPaths: string[] }): Promise<void>
+  deleteRows(ticketId: string, opts: { release: string[]; attachmentsPath: string | null; scratchPaths: string[] }): Promise<{ dropped: string[]; rewritten: string[] }>
   /** Every deleted ticket of the workspace (or of all), for "#N (deleted)". */
   deleted(workspaceId?: string): Promise<DeletedTicket[]>
   /** One deleted ticket, or null. */
@@ -112,6 +112,12 @@ export function createTicketDeletionRepo(db: Db, now: () => Date): TicketDeletio
         .where(
           sql`(${holds.targetKind} = 'ticket' and ${holds.targetId} = ${ticketId}) or (${holds.targetKind} = 'decision' and ${holds.targetId} in (${decisionIds}))`
         )
+      const droppedBefore = (
+        await db
+          .select({ id: proposals.id })
+          .from(proposals)
+          .where(and(eq(proposals.status, 'pending'), sql`json_extract(${proposals.payload}, '$.ticketId') = ${ticketId}`))
+      ).map((p) => p.id)
       const items: BatchItem<'sqlite'>[] = [
         // News about the ticket's runs, episodes, holds and decisions, and its own review: nothing is left to hear.
         db
@@ -127,11 +133,13 @@ export function createTicketDeletionRepo(db: Db, now: () => Date): TicketDeletio
         // A pending proposal about the ticket can no longer be carried out; settled ones stay as receipts.
         db
           .update(proposals)
-          .set({ status: 'failed', result: JSON.stringify({ error: `#${row.number} was deleted` }), decidedAt: at })
-          .where(and(eq(proposals.status, 'pending'), sql`instr(${proposals.payload}, ${ticketId}) > 0`))
+          .set({ status: 'failed', result: JSON.stringify({ error: `#${row.number} was deleted`, dropped: true }), decidedAt: at })
+          // The structured field only: a mention of the id in free text leaves a proposal alone.
+          .where(and(eq(proposals.status, 'pending'), sql`json_extract(${proposals.payload}, '$.ticketId') = ${ticketId}`))
       ]
       // Pending create_tickets drafts that name this number as a blocker lose it, only while unchanged.
-      for (const p of await draftsPayloads(row.workspaceId, row.number)) {
+      const drafts = await draftsPayloads(row.workspaceId, row.number)
+      for (const p of drafts) {
         items.push(
           db
             .update(proposals)
@@ -178,6 +186,14 @@ export function createTicketDeletionRepo(db: Db, now: () => Date): TicketDeletio
       )
       const [first, ...rest] = items
       await db.batch([first!, ...rest])
+      // What the batch dropped, read back (a proposal made between the read above and the batch is included).
+      const dropped = (
+        await db
+          .select({ id: proposals.id })
+          .from(proposals)
+          .where(and(eq(proposals.status, 'failed'), eq(proposals.decidedAt, at), sql`json_extract(${proposals.result}, '$.dropped') = 1`))
+      ).map((p) => p.id)
+      return { dropped: [...new Set([...droppedBefore, ...dropped])], rewritten: drafts.map((d) => d.id) }
     },
 
     async deleted(workspaceId) {

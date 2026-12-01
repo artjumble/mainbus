@@ -263,3 +263,18 @@ describe('leftovers of an unfinished deletion', () => {
     expect(existsSync(attachmentFoldersFor(paths, ws.slug))).toBe(true)
   })
 })
+
+describe('what else hears of the deletion', () => {
+  test('a pending proposal about the ticket is dropped and its card is told; board.get is fine meanwhile', async () => {
+    const engine = await makeEngine()
+    const a = await newTicket(engine, 'First', 'ready')
+    const events: { type: string; proposal?: { id: string; status: string } }[] = []
+    engine.on((e) => events.push(e as never))
+    const proposal = await engine.invoke('ticket.proposeStart', a.id)
+    expect(proposal.status).toBe('pending')
+    await engine.invoke('ticket.delete', a.id, { releaseDependents: [] })
+    const told = events.filter((e) => e.type === 'proposal.changed' && e.proposal?.id === proposal.id).map((e) => e.proposal!.status)
+    expect(told.at(-1)).toBe('failed')
+    expect((await engine.invoke('board.get')).tickets.map((t) => t.id)).not.toContain(a.id)
+  })
+})

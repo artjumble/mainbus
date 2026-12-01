@@ -147,7 +147,7 @@ export function TicketEditReceipt({ event, edit }: { event: Edited; edit: Ticket
           <Button variant="subtle" size="compact-xs" aria-expanded={shown} onClick={() => setShown((s) => !s)}>
             Show changes
           </Button>
-          {!undone && (
+          {!undone && !isDeleted && (
             <Button variant="light" size="compact-xs" loading={busy} onClick={undo}>
               Undo
             </Button>

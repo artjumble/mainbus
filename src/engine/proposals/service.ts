@@ -119,7 +119,9 @@ export function createProposalService(deps: ProposalServiceDeps): ProposalServic
       case 'rejected':
         return `${head}: rejected by the user.`
       case 'failed':
-        return `${head}: the user confirmed it, but it failed: ${oneLine((p.result as ProposalFailure).error)}`
+        return (p.result as ProposalFailure).dropped
+          ? `${head}: dropped by Mainbus, never confirmed: ${oneLine((p.result as ProposalFailure).error)}`
+          : `${head}: the user confirmed it, but it failed: ${oneLine((p.result as ProposalFailure).error)}`
       case 'confirmed':
       case 'overridden': {
         const how = p.status === 'confirmed' ? 'confirmed by the user' : 'changed by the user, then confirmed'

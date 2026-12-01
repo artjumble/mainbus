@@ -1,4 +1,5 @@
-import { sql } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
+import { proposals } from '../db/schema'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { EngineEvent } from '../../shared/api'
 import type { Hold, Workspace } from '../../shared/domain'
@@ -266,6 +267,16 @@ describe('proposal service', () => {
       await loose.failUnfinished()
       expect(await repos.proposals.get(p.id)).toMatchObject({ status: 'failed', result: { error: QUIT_PARTIAL_ERROR } })
       expect(QUIT_PARTIAL_ERROR).toBe('Mainbus quit while carrying this out; it may have partly happened. Check the board.')
+    })
+
+    test('a proposal Mainbus dropped itself is reported as dropped, not as confirmed by the user', async () => {
+      const p = await proposeTwo()
+      await repos.proposals.failPending(p.id, '#4 was deleted')
+      expect(await service.outcomeBlock(null)).toContain('the user confirmed it, but it failed: #4 was deleted')
+      const q = await proposeTwo()
+      await db.update(proposals).set({ status: 'failed', result: JSON.stringify({ error: '#4 was deleted', dropped: true }), decidedAt: new Date().toISOString() }).where(eq(proposals.id, q.id))
+      const block = await service.outcomeBlock(null)
+      expect(block).toContain(`Proposal ${q.id} (create tickets): dropped by Mainbus, never confirmed: #4 was deleted`)
     })
 
     test('the outcome block then reports it as failed, not as still being carried out', async () => {

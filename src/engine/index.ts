@@ -357,6 +357,11 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       pullRequests,
       reportFiles: new ReportFileSaver(cfg.commands ?? runCommand),
       processes: sweeper,
+      onDeleted: async ({ workspaceId, ticketId, dropped, rewritten }) => {
+        // Unattended mode lets go first, so the board change that follows finds nothing of the ticket.
+        modes.get(workspaceId)?.forget(ticketId)
+        for (const id of [...dropped, ...rewritten]) emit({ type: 'proposal.changed', proposal: await repos.proposals.get(id) })
+      },
       ticketFiles: { locate: (ws, ticket) => locateTicketFiles(cfg.paths, ticketPaths, ws, ticket) },
       setup: cfg.setupCommands ?? createSetupCommandRunner(sweeper),
       branchMoved: (workspaceId) => void freshness.refresh(workspaceId, { fetch: false }).catch(() => {}),
@@ -1067,10 +1072,18 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
         if (!fromOf.has(p.to.id)) fromOf.set(p.to.id, p.from)
         if (!toOf.has(p.from.id)) toOf.set(p.from.id, p.to)
       }
-      return Promise.all(
-        tickets.map(async (t) => ({
+      // A ticket deleted since the list was read is left out of this view.
+      const gone = (err: unknown): null => {
+        if (err instanceof Error && err.message.startsWith('Ticket not found')) return null
+        throw err
+      }
+      const built = await Promise.all(
+        tickets.map(async (t) => {
+          const view = await runner.boardView(t.id, () => workspaceLineup(t.kind)).catch(gone)
+          if (view === null) return null
+          return {
           ...t,
-          ...(await runner.boardView(t.id, () => workspaceLineup(t.kind))),
+          ...view,
           hold: holdOf.get(t.id) ?? null,
           stuck: stuckOf.get(t.id) ?? null,
           freshness: freshness.statusOf(t.id),
@@ -1085,8 +1098,10 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
           edits: (edited.get(t.id) ?? []).map(({ id, at, fields, intentAdded, undoneAt }) => ({ id, at, fields, userWords: intentAdded.length, undoneAt })),
           // Worked out on each read and never written back: they show until the user saves or resets.
           runSettingsNotices: t.runSettings === null ? [] : applyRunSettings(t.runSettings, await workspaceLineup(t.kind)).notices
-        }))
+          }
+        })
       )
+      return built.filter((t): t is NonNullable<typeof t> => t !== null)
     }
 
     /** Saves a ticket's run settings, checked against its own lineup, whenever no run is open: before the first start, or after a run has ended. */
@@ -1823,8 +1838,7 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
         try {
           const result = await runner.deleteTicket(id, opts)
           if (result.outcome === 'deleted') {
-            // Unattended mode forgets it, then the files go (what can't is finished at the next launch).
-            for (const mode of modes.values()) mode.forget(id)
+            // The files go (what can't is finished at the next launch).
             await finishDeletions(repos.ticketDeletions, cfg.removeDir ?? ((dir) => fs.rm(dir, { recursive: true, force: true, maxRetries: 3 })), (m) => console.warn(m), id).catch(() => {})
             void freshness.refresh(result.workspaceId, { fetch: false }).catch(() => {})
           }

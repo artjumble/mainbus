@@ -248,7 +248,9 @@ export class UnattendedMode {
   }
 
   private async outcomeOf(ticket: Ticket): Promise<Outcome> {
-    const state = await this.deps.runner.stateOf(ticket.id)
+    // A ticket deleted meanwhile is simply not ours any more.
+    const state = await this.deps.runner.stateOf(ticket.id).catch((err: unknown) => (isGone(err) ? null : Promise.reject(err)))
+    if (state === null) return { kind: 'taken' }
     switch (state.column) {
       case 'review':
         return { kind: 'settled' }
@@ -284,8 +286,9 @@ export class UnattendedMode {
       // The user's own tickets are never started, and never count toward "tickets at once".
       if (!agentsMayAct(ticket)) continue
       if (this.mine.has(ticket.id)) continue
-      const state = await this.deps.runner.stateOf(ticket.id)
+      const state = await this.deps.runner.stateOf(ticket.id).catch((err: unknown) => (isGone(err) ? null : Promise.reject(err)))
       if (!this.on) return
+      if (state === null) continue
       if (this.mine.has(ticket.id)) continue
       if ((state.column === 'in_progress' && (state.agentStatus === 'working' || state.agentStatus === 'queued' || state.pausedByLimit)) || this.deps.runner.isLaunching(ticket.id)) {
         others.push(ticket.number)
@@ -385,4 +388,9 @@ export class UnattendedMode {
 
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
+}
+
+/** The error of reading a ticket that was deleted for good. */
+function isGone(err: unknown): boolean {
+  return err instanceof Error && err.message.startsWith('Ticket not found')
 }

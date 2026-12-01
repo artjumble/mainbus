@@ -491,7 +491,7 @@ function renderEvent(event: ThreadEvent, lookup: Lookup): ReactElement | null {
 }
 
 /** An edit receipt whose edit isn't loaded: a loader, or, once its ticket was deleted for good (its edits went with it), a line with no Undo. */
-function PendingEditReceipt({ ticketId, number }: { ticketId: string; number: number }): ReactElement {
+export function PendingEditReceipt({ ticketId, number }: { ticketId: string; number: number }): ReactElement {
   const deleted = useMainbus((s) => s.deletedTickets[ticketId] !== undefined)
   if (!deleted) return <Loader size="xs" type="dots" role="status" aria-label="Loading the edit" data-event="ticket_edited" />
   return (

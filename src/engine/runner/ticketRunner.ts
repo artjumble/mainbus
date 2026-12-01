@@ -109,6 +109,8 @@ export interface RunnerDeps {
   pullRequests?: { publish(input: PublishInput): Promise<PublishResult> }
   /** Where a ticket's own files outside its folder are (its attachments and scratch folders), for deleting it for good. */
   ticketFiles?: { locate(ws: Workspace, ticket: Ticket): Promise<{ attachmentsPath: string | null; scratchPaths: string[] }> }
+  /** Called right after a ticket was deleted for good, before the board is told: what else holds on to it lets go (proposal cards, unattended mode). */
+  onDeleted?: (info: { workspaceId: string; ticketId: string; dropped: string[]; rewritten: string[] }) => void | Promise<void>
   /** Called after a ticket reached Done (`wasDone`: it already was there): what waited on it being open can move on. */
   onMovedToDone?: (ticketId: string, wasDone: boolean) => Promise<void>
   /** Called after a ticket's last role handed off and its push was tried: the branch may now differ from the newest base. */
@@ -947,7 +949,9 @@ export class TicketRunner {
     }
     await this.sweepTicket(ticket)
 
-    const files = await this.deps.ticketFiles?.locate(workspace, ticket)
+    if (ticket.worktreePath !== null && ticket.branch === null) {
+      throw new Error(`#${ticket.number} has a folder but no branch on record, so Mainbus can't tell it is safe to remove; the ticket was not deleted`)
+    }
     if (ticket.worktreePath !== null && ticket.branch !== null) {
       const folder = ticket.worktreePath
       // Only a folder Mainbus made for this very ticket: its number and a dash start the name, inside the workspace's folder.
@@ -969,11 +973,14 @@ export class TicketRunner {
       await this.repos.tickets.setWorktree(ticket.id, ticket.branch, null)
     }
 
-    await this.repos.ticketDeletions.deleteRows(ticketId, {
+    // Looked up as late as possible: a file added meanwhile is still recorded.
+    const files = await this.deps.ticketFiles?.locate(workspace, ticket)
+    const changed = await this.repos.ticketDeletions.deleteRows(ticketId, {
       release: released,
       attachmentsPath: files?.attachmentsPath ?? null,
       scratchPaths: files?.scratchPaths ?? []
     })
+    await this.deps.onDeleted?.({ workspaceId: workspace.id, ticketId, ...changed })
     // Nothing of the ticket stays in memory.
     for (const [runId, l] of [...this.live]) {
       if (l.ticketId === ticketId) {

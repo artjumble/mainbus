@@ -382,4 +382,6 @@ export interface ReplaceResult {
 /** The result of a proposal that failed while being carried out. */
 export interface ProposalFailure {
   error: string
+  /** Set when Mainbus dropped a pending proposal itself (its ticket was deleted); the user never confirmed it. */
+  dropped?: true
 }
