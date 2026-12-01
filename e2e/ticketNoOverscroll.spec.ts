@@ -41,18 +41,29 @@ for (const size of WINDOW_SIZES) {
       const page = await app.firstWindow()
       await addWorkspace(page)
       await expect(page.getByRole('button', { name: 'New ticket' })).toBeVisible()
-      await page.evaluate(() =>
-        (globalThis as unknown as { mainbus: { invoke: (c: string, ...a: unknown[]) => Promise<unknown> } }).mainbus.invoke('ticket.create', {
-          title: 'A long ticket '.repeat(8),
-          intent: 'Words '.repeat(300),
-          spec: Array.from({ length: 120 }, (_, i) => `Spec line ${i} ${'wide '.repeat(10)}`).join('\n'),
-          criteria: Array.from({ length: 30 }, (_, i) => `Criterion ${i}`),
-          labels: [],
-          column: 'backlog'
-        })
+      const token = 'x'.repeat(170)
+      const created = await page.evaluate(
+        async ({ token }) => {
+          const api = (globalThis as unknown as { mainbus: { invoke: (c: string, ...a: unknown[]) => Promise<unknown> } }).mainbus
+          const blocker = (await api.invoke('ticket.create', { title: 'Blocker ' + 'long '.repeat(30) + token, intent: 'b', spec: '', criteria: [], labels: [], column: 'backlog' })) as { id: string }
+          const ticket = (await api.invoke('ticket.create', {
+            title: 'A long ticket '.repeat(8),
+            intent: 'Words ' + token + ' '.repeat(1) + 'more '.repeat(300),
+            spec: Array.from({ length: 120 }, (_, i) => `Spec line ${i} ${'wide '.repeat(10)}`).join('\n') + token,
+            criteria: [token, ...Array.from({ length: 30 }, (_, i) => `Criterion ${i}`)],
+            labels: ['label-' + token],
+            column: 'backlog'
+          })) as { id: string }
+          await api.invoke('ticket.appendIntent', ticket.id, 'Added ' + token)
+          await api.invoke('ticket.setBlockedBy', ticket.id, [blocker.id])
+          return ticket.id
+        },
+        { token }
       )
-      await page.getByText('A long ticket').first().click()
+      expect(created).toBeTruthy()
+      await page.getByRole('button', { name: /A long ticket/ }).first().click()
       await openDetailsIfNarrow(page)
+      if (size === null) await expect(page.getByRole('separator', { name: 'Resize ticket details' })).toBeVisible()
 
       const measure = (): Promise<{ main: number; column: number }> =>
         page.evaluate(() => {
@@ -60,19 +71,38 @@ for (const size of WINDOW_SIZES) {
           const col = document.querySelector('#ticket-details') as HTMLElement
           return { main: main.scrollHeight - main.clientHeight, column: col.scrollWidth - col.clientWidth }
         })
-
       const column = page.locator('#ticket-details')
-      await column.evaluate((el) => (el.scrollTop = el.scrollHeight))
-      expect(await measure()).toEqual({ main: 0, column: 0 })
+      const noOverflow = async (): Promise<void> => expect(await measure()).toEqual({ main: 0, column: 0 })
 
-      // Focusing each field scrolls it into view; none of that may extend Main's scroll area.
-      const fields = column.locator('textarea, input, button')
-      const count = await fields.count()
-      for (let i = 0; i < count; i++) {
-        const f = fields.nth(i)
-        if (await f.isVisible()) await f.focus()
+      // Every width the column can have, and the usage banner's room taken from the top.
+      const widths: Array<string | null> = size === null ? [null, 'Home', 'End'] : [null]
+      for (const withBanner of [false, true]) {
+        if (withBanner)
+          await page.evaluate(() => {
+            const status = document.querySelector('[role="status"][aria-label="Usage limit"]') as HTMLElement
+            const filler = document.createElement('div')
+            filler.style.height = '52px'
+            status.append(filler)
+          })
+        for (const key of widths) {
+          if (key) {
+            await page.getByRole('separator', { name: 'Resize ticket details' }).focus()
+            await page.keyboard.press(key)
+          }
+          await column.evaluate((el) => (el.scrollTop = el.scrollHeight))
+          await noOverflow()
+          // Focusing each field scrolls it into view; none of that may extend Main's scroll area.
+          const fields = column.locator('textarea, input, button')
+          const count = await fields.count()
+          for (let i = 0; i < count; i++) {
+            const f = fields.nth(i)
+            if (await f.isVisible()) {
+              await f.focus()
+              await noOverflow()
+            }
+          }
+        }
       }
-      expect(await measure()).toEqual({ main: 0, column: 0 })
     } finally {
       await app?.close()
       fs.rmSync(tmp, { recursive: true, force: true })

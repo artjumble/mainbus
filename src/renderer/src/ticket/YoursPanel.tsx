@@ -22,7 +22,7 @@ export function YoursPanel({
   const [asking, setAsking] = useState(false)
   return (
     // mih 0 and its own scrolling, like NobodyWorking, so the composer line stays on screen.
-    <Center flex={1} mih={0} p="md" data-yours-panel style={{ overflowY: 'auto', alignItems: 'flex-start' }}>
+    <Center flex={1} mih={0} p="md" data-yours-panel style={{ overflowY: 'auto', alignItems: 'flex-start', position: 'relative' }}>
       <Stack gap="sm" maw={460} w="100%">
         <Title order={3} size="h4">
           This ticket is yours

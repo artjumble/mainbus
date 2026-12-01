@@ -110,7 +110,7 @@ export function Thread({
   const groups = useToolGroups(events, notes, results, called, summarise)
 
   return (
-    <Box ref={scroller} onScroll={onScroll} style={{ flex: 1, minHeight: 0, minWidth: 0, overflowY: 'auto', overflowX: 'hidden' }}>
+    <Box ref={scroller} onScroll={onScroll} style={{ flex: 1, minHeight: 0, minWidth: 0, overflowY: 'auto', overflowX: 'hidden', position: 'relative' }}>
       <Stack gap="sm" p="md" style={{ minWidth: 0 }}>
         {events.map((stored, i) => {
           const { event } = stored

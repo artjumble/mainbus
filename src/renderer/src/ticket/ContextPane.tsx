@@ -34,7 +34,8 @@ export function ContextPane({ ticket, events, decisions, runs, onViewRun }: Prop
   // A Done ticket is read-only: its controls are hidden or disabled until it is moved back.
   const readOnly = ticket.state.column === 'done'
   return (
-    <Stack gap="lg" p="md">
+    // Long unbroken text (a path, URL or hash) wraps instead of widening the column; the property is inherited.
+    <Stack gap="lg" p="md" style={{ overflowWrap: 'anywhere' }}>
       <Promotion ticket={ticket} />
       <YourWords ticket={ticket} readOnly={readOnly} />
       <Spec ticket={ticket} readOnly={readOnly} />
@@ -235,7 +236,7 @@ export function CriteriaChecklist({ ticket, readOnly }: { ticket: BoardTicket; r
   }
 
   return (
-    <Stack gap={6}>
+    <Stack gap={6} style={{ overflowWrap: 'anywhere' }}>
       {ticket.criteria.map((c) => (
         <Checkbox
           key={c.position}
