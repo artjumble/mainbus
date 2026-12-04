@@ -4,6 +4,8 @@ import { invoke, onEngineEvent } from '../api'
 import { useMainbus } from '../store'
 import type { TicketState } from '../../../shared/domain'
 import { makeTicket, renderWithMantine, workspace } from '../test-utils'
+import { notifications } from '@mantine/notifications'
+import { moveWithNotices } from './MoveMenu'
 import { TicketView } from './TicketView'
 
 vi.mock('../api', () => ({ invoke: vi.fn(), onEngineEvent: vi.fn(), isSetupRequired: () => false }))
@@ -23,6 +25,7 @@ beforeEach(() => {
     if (command === 'thread.get') return { events: [], decisions: [], runs: [] }
     if (command === 'board.get') return { tickets: useMainbus.getState().tickets }
     if (command === 'ticket.move') return 'moved'
+    if (command === 'ticket.moveAndStop') return { outcome: 'moved', stopped: true }
     return undefined
   })
   vi.mocked(onEngineEvent).mockImplementation(() => () => {})
@@ -60,7 +63,8 @@ describe('the ticket view move', () => {
     renderWithMantine(<TicketView />)
     await chooseReady()
     await userEvent.click(await screen.findByRole('button', { name: 'Move and stop' }))
-    await waitFor(() => expect(moves()).toEqual([['ticket.move', ticket.id, 'ready']]))
+    await waitFor(() => expect(mockInvoke.mock.calls.filter(([c]) => c === 'ticket.moveAndStop')).toEqual([['ticket.moveAndStop', ticket.id, 'ready']]))
+    expect(moves()).toEqual([])
   })
 
   test('a ticket waiting on you asks too', async () => {
@@ -180,5 +184,24 @@ describe('handing back says where the ticket goes', () => {
     else expect(dialog).not.toHaveTextContent('moves to Ready')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Hand to agents' }))
     await waitFor(() => expect(announce).toHaveBeenCalledWith(moves ? 'Handed #7 to agents; it moved to Ready' : 'Handed #7 to agents'))
+  })
+})
+
+describe('the notices when Move and stop could not finish the move', () => {
+  test.each([
+    ['dirty', /uncommitted changes.*The agent was stopped\./],
+    ['asked', /no longer a git worktree.*The agent was stopped\./]
+  ] as const)('%s says the agent was stopped', async (outcome, message) => {
+    const show = vi.spyOn(notifications, 'show').mockReturnValue('x')
+    await moveWithNotices(async () => ({ outcome, stopped: true }), 't1', 'done')
+    expect(show).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringMatching(message) }))
+    show.mockRestore()
+  })
+
+  test('a plain move answer carries no such sentence', async () => {
+    const show = vi.spyOn(notifications, 'show').mockReturnValue('x')
+    await moveWithNotices(async () => 'dirty', 't1', 'done')
+    expect(show.mock.calls[0]![0].message).not.toMatch(/stopped/)
+    show.mockRestore()
   })
 })

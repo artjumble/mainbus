@@ -61,6 +61,7 @@ const COMMANDS: Record<CommandName, Effect> = {
   'ticket.delete': 'none',
   'ticket.deletedIds': 'none',
   'ticket.move': 'none',
+  'ticket.moveAndStop': 'none',
   'ticket.reorder': 'none',
   'ticket.hold': 'none',
   'ticket.unhold': 'none',

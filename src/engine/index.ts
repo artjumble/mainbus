@@ -811,6 +811,20 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       const outcome = await runner.moveToDone(id)
       return outcome === 'done' ? 'moved' : outcome
     }
+    /** Where a move puts the ticket among the ranked lanes: undefined for the bottom. Refuses an agent's ticket a lane its runs decide. */
+    const rankFor = async (id: string, column: Exclude<Column, 'done'>, before: unknown): Promise<number | undefined> => {
+      const owned = await repos.tickets.get(id)
+      // An agent's ticket takes its lane from its runs: only the user's own tickets are placed in the other lanes.
+      if (!lanesFor(owned).includes(column)) throw new Error(`#${owned.number} is an agent's ticket; its ${COLUMNS[column]} lane comes from its runs`)
+      if (before !== undefined && before !== null && typeof before !== 'string') throw new Error('before must be a ticket id or null')
+      if (typeof before === 'string' && isRanked(column)) {
+        const inColumn = await columnInOrder(owned.workspaceId, column)
+        const place = placement(inColumn, id, before)
+        await repos.tickets.setRanks(place.rebalance)
+        if (place.rank !== 'bottom') return place.rank
+      }
+      return undefined
+    }
     /** After a ticket reached Done, by a move or by the answer to a question about its folder. */
     const movedToDone = async (id: string, wasDone: boolean): Promise<void> => {
       // A Done ticket has nothing left to hold back.
@@ -1787,24 +1801,22 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
         // The renderer is untrusted.
         const column = z.enum(BOARD_COLUMNS as [Column, ...Column[]]).parse(input)
         if (column === 'done') return moveTicketToDone(id)
-        const owned = await repos.tickets.get(id)
-        // An agent's ticket takes its lane from its runs: only the user's own tickets are placed in the other lanes.
-        if (!lanesFor(owned).includes(column)) throw new Error(`#${owned.number} is an agent's ticket; its ${COLUMNS[column]} lane comes from its runs`)
-        if (before !== undefined && before !== null && typeof before !== 'string') throw new Error('before must be a ticket id or null')
-        let rank: number | undefined
-        if (typeof before === 'string') {
-          const ticket = await repos.tickets.get(id)
-          if (isRanked(column)) {
-            const inColumn = await columnInOrder(ticket.workspaceId, column)
-            const place = placement(inColumn, id, before)
-            await repos.tickets.setRanks(place.rebalance)
-            if (place.rank !== 'bottom') rank = place.rank
-          }
-        }
-        ;(await modeOfTicket(id))?.userMoved(id, column)
-        await runner.moveToColumn(id, column, rank)
+        const rank = await rankFor(id, column, before)
+        // Unattended mode hears of the move only once the runner has accepted it: a refused move changes nothing for it.
+        await runner.moveToColumn(id, column, rank, async () => (await modeOfTicket(id))?.userMoved(id, column))
         if (column === 'ready') await proposeStartIfAsked(id)
         return 'moved'
+      },
+      // Reached only through `invoke` (the renderer's IPC), from the confirmed Move and stop dialog: a plain move stays refused.
+      'ticket.moveAndStop': async (id, input, before) => {
+        const column = z.enum(BOARD_COLUMNS as [Column, ...Column[]]).parse(input)
+        const rank = column === 'done' ? undefined : await rankFor(id, column, before)
+        const result = await runner.moveAndStop(id, column, rank, {
+          beforeStop: async () => (await modeOfTicket(id))?.userStopped(id),
+          accepted: async () => (await modeOfTicket(id))?.userMoved(id, column)
+        })
+        if (result.outcome === 'moved' && column === 'ready') await proposeStartIfAsked(id)
+        return result
       },
       // Reached only through `invoke` (the renderer's IPC): the orchestrator has no way to drop a ticket.
       'ticket.wontDo': async (id, input) => {

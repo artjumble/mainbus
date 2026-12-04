@@ -383,6 +383,12 @@ export interface EngineCommands {
   /** Moving to done can answer 'dirty': the worktree has uncommitted work and the ticket stays where it was. */
   'ticket.move'(id: string, c: Column, before?: string | null): 'moved' | 'dirty' | 'asked'
   /**
+   * The Move and stop of the ticket view's dialog: stops the ticket's open run, then moves it, as one step. A plain `ticket.move`
+   * of such a ticket is refused. 'dirty' (uncommitted work) stops nothing. If the stop worked but the move failed, it throws
+   * and says so. Reached only from the app, never by the orchestrator.
+   */
+  'ticket.moveAndStop'(id: string, c: Column, before?: string | null): { outcome: 'moved' | 'dirty' | 'asked'; stopped: boolean }
+  /**
    * Closes the ticket as Won't do: moves it to Done and records that it was dropped, with an optional reason. Done tickets can
    * be marked too (or have the reason changed). `releaseDependents` stops the open tickets it blocks from being blocked by it.
    * A ticket with an open run needs `stopRun`, which stops it first; with uncommitted work in its folder nothing is stopped

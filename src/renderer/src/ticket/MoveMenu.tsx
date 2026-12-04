@@ -21,18 +21,23 @@ const TITLES: Record<Column, string> = {
 const ASKED_MESSAGE = "This ticket's folder is no longer a git worktree. Open the ticket to decide whether to delete it."
 const DIRTY_MESSAGE = 'This ticket has uncommitted changes in its folder. Ask the Implementer to commit them first.'
 
+type MoveOutcome = 'moved' | 'dirty' | 'asked'
+
 /** Moves the ticket and says so when the engine can't finish (uncommitted changes, or a folder that needs the user's answer) or refuses. */
 export async function moveWithNotices(
-  move: (id: string, to: Column) => Promise<'moved' | 'dirty' | 'asked'>,
+  move: (id: string, to: Column) => Promise<MoveOutcome | { outcome: MoveOutcome; stopped: boolean }>,
   ticketId: string,
   to: Column
 ): Promise<void> {
   try {
-    const result = await move(ticketId, to)
+    const answer = await move(ticketId, to)
+    const result = typeof answer === 'string' ? answer : answer.outcome
+    // Move and stop: the agent is already stopped, and the notice says so.
+    const stopped = typeof answer === 'string' ? '' : answer.stopped ? ' The agent was stopped.' : ''
     if (result === 'dirty') {
-      notifications.show({ color: 'needs', title: "Can't move this ticket yet", message: DIRTY_MESSAGE })
+      notifications.show({ color: 'needs', title: "Can't move this ticket yet", message: DIRTY_MESSAGE + stopped })
     } else if (result === 'asked') {
-      notifications.show({ color: 'needs', title: 'Mainbus needs your answer first', message: ASKED_MESSAGE })
+      notifications.show({ color: 'needs', title: 'Mainbus needs your answer first', message: ASKED_MESSAGE + stopped })
     }
   } catch (err) {
     showError(err, "Can't move this ticket")
@@ -52,6 +57,7 @@ interface Props {
  */
 export function MoveMenu({ ticket, openRun, disabled }: Props): ReactElement {
   const move = useMainbus((s) => s.moveTicket)
+  const moveAndStop = useMainbus((s) => s.moveAndStopTicket)
   const announce = useMainbus((s) => s.announce)
   const [asking, setAsking] = useState<Column | null>(null)
   const [moving, setMoving] = useState(false)
@@ -64,10 +70,10 @@ export function MoveMenu({ ticket, openRun, disabled }: Props): ReactElement {
     setTimeout(() => opener.current?.focus(), 0)
   }
 
-  async function run(to: Column): Promise<void> {
+  async function run(to: Column, stop = false): Promise<void> {
     setMoving(true)
     try {
-      await moveWithNotices(move, ticket.id, to)
+      await moveWithNotices(stop ? moveAndStop : move, ticket.id, to)
     } finally {
       setMoving(false)
     }
@@ -81,7 +87,7 @@ export function MoveMenu({ ticket, openRun, disabled }: Props): ReactElement {
   async function confirm(): Promise<void> {
     const to = asking
     if (to === null) return
-    await run(to)
+    await run(to, true)
     close()
   }
 
