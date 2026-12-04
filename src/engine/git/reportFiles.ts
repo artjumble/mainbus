@@ -9,6 +9,10 @@ export const REPORT_COMMAND_TIMEOUT_MS = 2 * 60 * 1000
 /** Nothing Mainbus runs here may stop to ask for input. */
 const NO_PROMPTS = { GIT_TERMINAL_PROMPT: '0' }
 const REASON_MAX = 500
+const IDENTITY_FAILURE = /tell me who you are|auto-detect email|no email was given|unable to auto-detect|empty ident/i
+const NO_IDENTITY_REASON =
+  'git has no user.name and user.email, so it can\'t commit. ' +
+  'Run git config --global user.name "Your Name" and git config --global user.email "you@example.com", then retry saving the report'
 
 /** The date a report is saved on, as `YYYY-MM-DD` in the user's own time zone. */
 export function reportDate(at: Date): string {
@@ -80,6 +84,14 @@ export class ReportFileSaver {
     })
     const file = path.resolve(root, relPath)
     if (!isInside(file, root)) throw new SaveFailure(`${relPath} is outside the repository`)
+    // Before anything is written: a missing identity must leave the folder as it was. Mainbus never sets one.
+    for (const which of ['GIT_AUTHOR_IDENT', 'GIT_COMMITTER_IDENT']) {
+      const ident = await this.run('git', ['var', which], { cwd: root, env: NO_PROMPTS, timeoutMs: this.timeoutMs }).catch(() => null)
+      if (ident !== null && ident.code !== 0 && !ident.timedOut) {
+        const text = ident.stderr || ident.stdout
+        throw new SaveFailure(IDENTITY_FAILURE.test(text) ? NO_IDENTITY_REASON : `git var ${which} failed: ${firstLines(text) || `exit code ${ident.code}`}`)
+      }
+    }
     try {
       await fs.mkdir(path.dirname(file), { recursive: true })
       // A folder in the repo may be a link to somewhere else: what it really is must still be inside.
@@ -91,9 +103,32 @@ export class ReportFileSaver {
     }
 
     // `--` so a path is never taken for an option. Only this file is staged and committed.
-    await this.git(['add', '--', relPath], root, 'git add')
-    await this.git(['commit', '--allow-empty', '-m', message, '--', relPath], root, 'git commit')
-    return (await this.git(['rev-parse', 'HEAD'], root, 'git rev-parse')).stdout.trim()
+    // Whatever fails from here on must not leave the report staged or lying in the folder, where it would block Promote
+    // and Done: the report stays on the ticket, and a retry writes it again.
+    const quiet = (args: string[]): Promise<CommandOutput | null> =>
+      this.run('git', args, { cwd: root, env: NO_PROMPTS, timeoutMs: this.timeoutMs }).catch(() => null)
+    const tracked = (await quiet(['cat-file', '-e', `HEAD:${relPath}`]))?.code === 0
+    const headBefore = (await quiet(['rev-parse', 'HEAD']))?.stdout.trim()
+    try {
+      await this.git(['add', '--', relPath], root, 'git add')
+      try {
+        await this.git(['commit', '--allow-empty', '-m', message, '--', relPath], root, 'git commit')
+      } catch (err) {
+        if (err instanceof SaveFailure && IDENTITY_FAILURE.test(err.message)) throw new SaveFailure(NO_IDENTITY_REASON)
+        throw err
+      }
+      return (await this.git(['rev-parse', 'HEAD'], root, 'git rev-parse')).stdout.trim()
+    } catch (err) {
+      // If the commit was made after all (a slow hook timed out, say), the file is committed: leave the folder alone.
+      const headNow = (await quiet(['rev-parse', 'HEAD']))?.stdout.trim()
+      if (headNow && headNow !== headBefore) return headNow
+      // Only undo once the unstage worked: with the index locked, removing the file would leave it staged and deleted.
+      if ((await quiet(['reset', '-q', '--', relPath]))?.code === 0) {
+        if (tracked) await quiet(['checkout', 'HEAD', '--', relPath])
+        else await fs.rm(file, { force: true }).catch(() => undefined)
+      }
+      throw err
+    }
   }
 
   private async git(args: string[], cwd: string, what: string): Promise<CommandOutput> {
