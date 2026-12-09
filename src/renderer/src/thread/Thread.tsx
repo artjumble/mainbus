@@ -5,6 +5,7 @@ import remarkGfm from 'remark-gfm'
 import type { Decision } from '../../../shared/domain'
 import type { StoredEvent, ThreadEvent, ThreadRun } from '../../../shared/events'
 import type { Proposal } from '../../../shared/proposals'
+import { VERDICT_LABEL } from '../../../shared/criteria'
 import { waitingText } from '../../../shared/waiting'
 import { mergedText } from '../../../shared/merge'
 import { wakeEventText } from '../../../shared/wake'
@@ -386,6 +387,12 @@ function renderEvent(event: ThreadEvent, lookup: Lookup): ReactElement | null {
       return (
         <Text size="xs" c="dimmed" data-event="criterion_checked" className={classes.wrap}>
           {`${lookup.role} checked: ${event.text}`}
+        </Text>
+      )
+    case 'criterion_verdict':
+      return (
+        <Text size="xs" c="dimmed" data-event="criterion_verdict" className={classes.wrap}>
+          {`${lookup.role} judged ${VERDICT_LABEL[event.verdict]}: ${event.text} (${event.reason})`}
         </Text>
       )
     case 'stopped':

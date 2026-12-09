@@ -142,8 +142,8 @@ describe('ticket repo', () => {
       intent: [{ text: 'Let people log in', at: FIXED_NOW.toISOString() }],
       spec: 'Use a form',
       criteria: [
-        { position: 0, text: 'form renders', checked: false },
-        { position: 1, text: 'bad password rejected', checked: false }
+        { position: 0, text: 'form renders', checked: false, verdict: null },
+        { position: 1, text: 'bad password rejected', checked: false, verdict: null }
       ],
       labels: ['auth'],
       manualColumn: 'ready',
@@ -259,7 +259,7 @@ describe('ticket repo', () => {
     const after = await repo.update(t.id, {
       criteria: [{ position: 0, text: 'only one', checked: true }]
     })
-    expect(after.criteria).toEqual([{ position: 0, text: 'only one', checked: true }])
+    expect(after.criteria).toEqual([{ position: 0, text: 'only one', checked: true, verdict: null }])
     expect((await repo.get(t.id)).criteria).toEqual(after.criteria)
   })
 
@@ -309,16 +309,47 @@ describe('ticket repo', () => {
     const repo = createTicketRepo(db, now)
     const t = await repo.create(input())
     clock = new Date('2026-10-30T12:30:00.000Z')
-    expect(await repo.checkCriterion(t.id, 1)).toEqual({ position: 1, text: 'bad password rejected', checked: true, wasChecked: false })
+    expect(await repo.checkCriterion(t.id, 1)).toEqual({ position: 1, text: 'bad password rejected', checked: true, verdict: null, wasChecked: false })
     const after = await repo.get(t.id)
     expect(after.criteria.map((c) => c.checked)).toEqual([false, true])
     expect(after.updatedAt).toBe('2026-10-30T12:30:00.000Z')
     // Ticking it again changes nothing and says it was already ticked.
-    expect(await repo.checkCriterion(t.id, 1)).toEqual({ position: 1, text: 'bad password rejected', checked: true, wasChecked: true })
+    expect(await repo.checkCriterion(t.id, 1)).toEqual({ position: 1, text: 'bad password rejected', checked: true, verdict: null, wasChecked: true })
     expect((await repo.get(t.id)).criteria.map((c) => c.checked)).toEqual([false, true])
     expect(await repo.checkCriterion(t.id, 2)).toBeNull()
     expect(await repo.checkCriterion(t.id, -1)).toBeNull()
     expect(await repo.checkCriterion('missing', 0)).toBeNull()
+  })
+
+  it('setCriterionVerdict stores and replaces a verdict, ticks on met, never unticks, and survives update() that carries it', async () => {
+    const repo = createTicketRepo(db, now)
+    const t = await repo.create(input())
+    expect(t.criteria.map((c) => c.verdict)).toEqual([null, null])
+    clock = new Date('2026-10-30T12:30:00.000Z')
+    expect(await repo.setCriterionVerdict(t.id, 0, { verdict: 'partly', reason: 'no test' })).toEqual({
+      position: 0,
+      text: 'form renders',
+      checked: false,
+      verdict: { verdict: 'partly', reason: 'no test' }
+    })
+    let after = await repo.get(t.id)
+    expect(after.updatedAt).toBe('2026-10-30T12:30:00.000Z')
+    expect(after.criteria[0]!.checked).toBe(false)
+    await repo.setCriterionVerdict(t.id, 0, { verdict: 'met', reason: 'ran it' })
+    after = await repo.get(t.id)
+    expect(after.criteria[0]).toMatchObject({ checked: true, verdict: { verdict: 'met', reason: 'ran it' } })
+    await repo.setCriterionVerdict(t.id, 0, { verdict: 'not_met', reason: 'fails now' })
+    after = await repo.get(t.id)
+    expect(after.criteria[0]).toMatchObject({ text: 'form renders', checked: true, verdict: { verdict: 'not_met', reason: 'fails now' } })
+    expect(await repo.setCriterionVerdict(t.id, 2, { verdict: 'met', reason: 'x' })).toBeNull()
+    expect(await repo.setCriterionVerdict('missing', 0, { verdict: 'met', reason: 'x' })).toBeNull()
+    // checkCriterion and the lists show it too.
+    expect((await repo.checkCriterion(t.id, 0))?.verdict).toEqual({ verdict: 'not_met', reason: 'fails now' })
+    // An update that carries the criteria keeps the verdict; one that drops it clears it.
+    await repo.update(t.id, { criteria: after.criteria })
+    expect((await repo.get(t.id)).criteria[0]!.verdict).toEqual({ verdict: 'not_met', reason: 'fails now' })
+    await repo.update(t.id, { criteria: [{ position: 0, text: 'form renders', checked: true }] })
+    expect((await repo.get(t.id)).criteria[0]!.verdict).toBeNull()
   })
 
   it('createPromoted copies the intent exactly, the report and labels, into a Ready Change ticket linked to the original', async () => {

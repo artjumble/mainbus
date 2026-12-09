@@ -15,6 +15,7 @@ import {
   EXTRA_INSTRUCTIONS_HEADING,
   NO_USER_WORDS,
   ROLE_PROTOCOL,
+  setsVerdicts,
   USER_WORDS_HEADING,
   buildRolePrompt,
   firstMessage,
@@ -171,6 +172,42 @@ ${d.instructions}`)
     expect(implementer!.instructions).toContain('as its CLAUDE.md or README says')
     expect(reviewer!.instructions).toContain('run the full test suite')
     expect(reviewer!.instructions).toContain('You may skip the tests only when the branch changes no code')
+  })
+})
+
+describe('verdicts in the prompt', () => {
+  const reviewer: LineupRole = { ...role, name: 'Reviewer', activePhase: 'reviewing' }
+  const verdictTool = 'mcp__mainbus__set_criterion_verdict(index, verdict, reason)'
+
+  test('the reviewing role is told to set a verdict on every criterion before it hands off', () => {
+    const p = buildRolePrompt(reviewer, ticket, [])
+    expect(p).toContain('You have six Mainbus tools:')
+    expect(p).toContain(verdictTool)
+    expect(p).toContain('Before you hand off, set a verdict on every acceptance criterion.')
+    expect(p).toContain('A verdict never changes the criterion')
+  })
+
+  test('a role that ends with a report is told to do it before it submits', () => {
+    const p = buildRolePrompt(role, { ...ticket, kind: 'investigate' }, [], [], undefined, true)
+    expect(p).toContain(verdictTool)
+    expect(p).toContain('Before you submit your report, set a verdict on every acceptance criterion.')
+  })
+
+  test('other roles keep the protocol unchanged', () => {
+    const p = buildRolePrompt(role, ticket, [])
+    expect(p).toContain(ROLE_PROTOCOL)
+    expect(p).not.toContain('set_criterion_verdict')
+    expect(setsVerdicts(role, false)).toBe(false)
+    expect(setsVerdicts(role, true)).toBe(true)
+    expect(setsVerdicts(reviewer, false)).toBe(true)
+  })
+
+  test('a criterion with a verdict shows it inside the criteria block', () => {
+    const judged: Ticket = {
+      ...ticket,
+      criteria: [{ position: 0, text: 'Test passes', checked: false, verdict: { verdict: 'not_met', reason: 'fails\non CI' } }]
+    }
+    expect(buildRolePrompt(reviewer, judged, [])).toContain('- [ ] 0: Test passes\n  Verdict: Not met: fails on CI')
   })
 })
 

@@ -122,6 +122,19 @@ describe('carryTicks', () => {
     ])
   })
 
+  test('carries a verdict with an unchanged text and drops it from an edited one', () => {
+    const judged = [
+      { position: 0, text: 'a', checked: false, verdict: { verdict: 'partly' as const, reason: 'r' } },
+      { position: 1, text: 'b', checked: true, verdict: { verdict: 'met' as const, reason: 'ok' } }
+    ]
+    const next = carryTicks(judged, ['b', 'a edited', 'a'])
+    expect(next.map((c) => [c.text, c.checked, c.verdict?.verdict ?? null])).toEqual([
+      ['b', true, 'met'],
+      ['a edited', false, null],
+      ['a', false, 'partly']
+    ])
+  })
+
   test('drops the tick of an edited criterion', () => {
     expect(carryTicks(old, ['a!', 'b']).map((c) => [c.text, c.checked])).toEqual([
       ['a!', false],

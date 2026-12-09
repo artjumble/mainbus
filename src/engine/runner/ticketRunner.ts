@@ -20,8 +20,11 @@ import {
   type TicketSetup,
   type BaseTestsSummary,
   type TicketState,
+  type Verdict,
+  VERDICTS,
   type Workspace
 } from '../../shared/domain'
+import { VERDICT_LABEL } from '../../shared/criteria'
 import type { AgentEvent, StoredEvent, ThreadEvent, ThreadRun, UsageEvent } from '../../shared/events'
 import { defaultFor, EFFORTS, EXTRA_INSTRUCTIONS_MAX, modelAllowed, resolveModelEffort } from '../../shared/models'
 import { agentsMayAct, lanesFor, yoursText } from '../../shared/owner'
@@ -46,7 +49,7 @@ import { BACKGROUND_DENIED, commandOf, describeRequest, isAllowed, isBackgroundS
 import { parseShell } from '../permissions/shell'
 import { DISALLOWED_TOOLS } from '../roles/hardening'
 import type { BranchChanges } from '../git/changedFiles'
-import { buildRolePrompt, data, firstMessage, oneLine, type EarlierHandoff, type PromptAttachment } from '../roles/prompt'
+import { buildRolePrompt, data, setsVerdicts, firstMessage, oneLine, type EarlierHandoff, type PromptAttachment } from '../roles/prompt'
 import {
   ResumeFailedError,
   type AgentRuntime,
@@ -188,6 +191,8 @@ const NO_REPORT = 'This ticket has no report to save'
 const REPORT_NOT_IN_REVIEW = 'Only an Investigate ticket in Review can save its report to the repo'
 const REPORT_NO_BRANCH = 'This ticket has no branch to save its report on'
 const RUN_ENDED = 'This run has ended.'
+/** The longest reason a verdict may carry; it is meant to be short. */
+const VERDICT_REASON_MAX = 500
 const REDIRECT_STALE = 'The agent is no longer stuck in that episode, or it was already redirected'
 const NOT_WORKING = 'No agent is working on this ticket'
 export const MOVED_ON = 'The ticket has moved on: that role is no longer the active one'
@@ -2240,13 +2245,14 @@ export class TicketRunner {
       effort: role.effort ?? fallback.effort,
       toolProfile: role.toolProfile,
       endsWithReport,
+      setsVerdicts: setsVerdicts(role, endsWithReport),
       disallowedTools: DISALLOWED_TOOLS,
       // Edits and simple file commands in the scratch folder run without asking, as in the worktree.
       additionalDirectories: [worktree.scratch],
       ...(resumeSessionId !== undefined
         ? { resumeSessionId, usageBaseline: sessionUsageSoFar((await this.repos.runs.events(runId)).map((e) => e.event), resumeSessionId) }
         : {}),
-      roleTools: this.roleTools(target, worktree.path, ticket.kind, endsWithReport),
+      roleTools: this.roleTools(target, worktree.path, ticket.kind, endsWithReport, setsVerdicts(role, endsWithReport)),
       onPermission: (req) => this.onPermission(target, worktree, req),
       onProcessStart: (p) => void (claude = this.processStarted(target, p)),
       onProcessExit: () => void (claude && this.sweepRun(target, claude).catch(() => {}))
@@ -2518,7 +2524,7 @@ export class TicketRunner {
     return (await this.repos.runs.ticketRun(ticketRunId)).roles.at(-1)?.id === roleId
   }
 
-  private roleTools(target: ThreadTarget, worktreePath: string, kind: TicketKind, endsWithReport: boolean): RoleToolHandlers {
+  private roleTools(target: ThreadTarget, worktreePath: string, kind: TicketKind, endsWithReport: boolean, mayJudge: boolean): RoleToolHandlers {
     return {
       askUser: async ({ question, options, recommended }) => {
         if (options.length === 0) return 'Not asked: give the user at least one option to choose from.'
@@ -2658,6 +2664,23 @@ export class TicketRunner {
         if (checked.wasChecked) return `Criterion ${index} was already checked.`
         await this.record(target, { kind: 'criterion_checked', index, text: checked.text })
         return `Checked ${index}: ${checked.text}`
+      },
+
+      setCriterionVerdict: async ({ index, verdict, reason }) => {
+        if (!(await this.isOpen(target))) return RUN_ENDED
+        if (!mayJudge) return 'Not recorded: only the reviewing role sets verdicts. Use check_criterion to tick a criterion.'
+        if (!(VERDICTS as readonly string[]).includes(verdict)) return `Not recorded: the verdict must be one of ${VERDICTS.join(', ')}.`
+        const why = typeof reason === 'string' ? reason.trim() : ''
+        if (why === '') return 'Not recorded: give a short reason for the verdict.'
+        if (why.length > VERDICT_REASON_MAX) return `Not recorded: the reason is too long (${why.length} characters); keep it to ${VERDICT_REASON_MAX}.`
+        const { criteria } = await this.repos.tickets.get(target.ticketId)
+        if (criteria.length === 0) return 'Not recorded: this ticket has no acceptance criteria.'
+        const judged = Number.isInteger(index)
+          ? await this.repos.tickets.setCriterionVerdict(target.ticketId, index, { verdict: verdict as Verdict, reason: why })
+          : null
+        if (!judged) return `Not recorded: there is no criterion ${index}. This ticket's criteria are numbered 0 to ${criteria.length - 1}.`
+        await this.record(target, { kind: 'criterion_verdict', index, text: judged.text, verdict: verdict as Verdict, reason: why })
+        return `Recorded ${VERDICT_LABEL[verdict as Verdict]} on ${index}: ${judged.text}`
       }
     }
   }

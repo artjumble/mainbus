@@ -159,7 +159,7 @@ export function lastMilestoneAt(i: RuleInput): number {
   for (const { at, event } of i.events) {
     const t = Date.parse(at)
     if (t <= last) continue
-    if ((event.kind === 'message' && event.text.trim() !== '') || event.kind === 'criterion_checked' || event.kind === 'waiting') last = t
+    if ((event.kind === 'message' && event.text.trim() !== '') || event.kind === 'criterion_checked' || event.kind === 'criterion_verdict' || event.kind === 'waiting') last = t
   }
   return last
 }

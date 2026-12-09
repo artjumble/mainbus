@@ -1,4 +1,5 @@
 import { BOARD_COLUMNS, inBoardOrder } from '../../shared/boardOrder'
+import { VERDICT_LABEL } from '../../shared/criteria'
 import { agentsMayAct } from '../../shared/owner'
 import fs from 'node:fs/promises'
 import type { BoardTicket } from '../../shared/api'
@@ -10,7 +11,7 @@ import { applyRunSettings, runSettingsSummary } from '../../shared/runSettings'
 import { usageBannerText } from '../../shared/usage'
 import { clockTime } from '../../shared/waiting'
 import { knownFailuresText } from '../baseline/text'
-import { AGENT_FILED_SUFFIX, data, intentSections, oneLine } from '../roles/prompt'
+import { AGENT_FILED_SUFFIX, criteriaText, data, intentSections, oneLine } from '../roles/prompt'
 import type { OrchestratorReadToolHandlers } from '../runtime/types'
 import { NO_WORKSPACE, resolveWorkspaceRef } from './workspaceRef'
 import { NOT_RECORDED, ticketUsage, usageLine } from '../../shared/usageTotals'
@@ -320,6 +321,8 @@ function describe(e: ThreadEvent, role: string, decisions: Map<string, Decision>
       return `${oneLine(e.from)} handed the ticket back to ${oneLine(e.to)}`
     case 'criterion_checked':
       return `${role} checked criterion ${e.index}: ${data('criterion', clip(oneLine(e.text), MESSAGE_MAX), true)}`
+    case 'criterion_verdict':
+      return `${role} judged criterion ${e.index} ${VERDICT_LABEL[e.verdict]}: ${data('criterion', clip(oneLine(e.text), MESSAGE_MAX), true)} (reason: ${data('reason', clip(oneLine(e.reason), MESSAGE_MAX), true)})`
     case 'report_file':
       return `Mainbus saved the report as ${oneLine(e.path)} and committed it on ${oneLine(e.branch)} (${e.commit.slice(0, 7)})`
     case 'pull_request':
@@ -468,7 +471,7 @@ export function createReadTools(deps: ReadToolDeps): OrchestratorReadToolHandler
       if (typeof found === 'string') return found
       const { t } = found
       const byAgent = filedByAgent(t) ? ` ${AGENT_FILED_SUFFIX}` : ''
-      const criteria = t.criteria.map((c) => `- [${c.checked ? 'x' : ' '}] ${c.position}: ${c.text}`).join('\n')
+      const criteria = criteriaText(t.criteria)
       const ref = (x: { number: number; title: string }): string => `#${x.number} ${data('title', oneLine(x.title), true)}`
       const promoted = [
         ...(t.promotion.from ? [`Promoted from ${ref(t.promotion.from)}`] : []),

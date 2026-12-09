@@ -2,7 +2,7 @@
 import type { ImageRef } from './attachments'
 import type { MentionRef } from './mentions'
 import type { LocalMergeHow, MergeMethod } from './merge'
-import type { AgentStatus, StuckRule, TicketEdit } from './domain'
+import type { AgentStatus, StuckRule, TicketEdit, Verdict } from './domain'
 import type { Proposal } from './proposals'
 
 /** What an agent asks the user; the engine turns it into a stored Decision. */
@@ -147,6 +147,8 @@ export type ThreadEvent =
   | { kind: 'role_hand_back'; from: string; to: string }
   /** The run's role ticked the ticket's acceptance criterion at zero-based `index`. */
   | { kind: 'criterion_checked'; index: number; text: string }
+  /** The reviewing role recorded its verdict on the criterion at zero-based `index`, with a short reason. */
+  | { kind: 'criterion_verdict'; index: number; text: string; verdict: Verdict; reason: string }
   /** The run joined the queue for a free agent slot; it ends when the run's process starts. */
   | { kind: 'queued' }
   /** The user paused the run's role: its process stopped, and the run stays open until Resume. */

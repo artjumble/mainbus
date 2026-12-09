@@ -95,7 +95,8 @@ function makeSpec(over: Partial<RunSpec> = {}): RunSpec {
     submitReport: vi.fn(async () => 'submitted'),
     reportProblem: vi.fn(async () => 'reported'),
     reportWaiting: vi.fn(async () => 'waiting'),
-    checkCriterion: vi.fn(async () => 'checked')
+    checkCriterion: vi.fn(async () => 'checked'),
+    setCriterionVerdict: vi.fn(async () => 'recorded')
   }
   return {
     cwd: path.join(ROOT, 'work', 'ws', '1-fix'),
@@ -473,6 +474,24 @@ describe('SdkRuntime', () => {
     expect(Object.keys(f.tools[4].shape)).toEqual(['index'])
     expect(Object.keys(f.calls[0].options.mcpServers)).toEqual(['mainbus'])
     expect(f.calls[0].options.mcpServers.mainbus.name).toBe('mainbus')
+  })
+
+  test('a role that sets verdicts is also offered set_criterion_verdict, and others are not', async () => {
+    for (const endsWithReport of [false, true]) {
+      const f = fakeSdk()
+      const spec = makeSpec({ setsVerdicts: true, endsWithReport })
+      await new SdkRuntime(CLAUDE_PATH, f.sdk).start(spec)
+      const tool = f.tools.find((t) => t.name === 'set_criterion_verdict')!
+      expect(f.tools).toHaveLength(6)
+      expect(Object.keys(tool.shape)).toEqual(['index', 'verdict', 'reason'])
+      expect(f.calls[0].options.allowedTools).toContain('mcp__mainbus__set_criterion_verdict')
+      await tool.handler({ index: 1, verdict: 'partly', reason: 'no test' }, {})
+      expect(spec.roleTools.setCriterionVerdict).toHaveBeenCalledWith({ index: 1, verdict: 'partly', reason: 'no test' })
+    }
+    const f = fakeSdk()
+    await new SdkRuntime(CLAUDE_PATH, f.sdk).start(makeSpec({ setsVerdicts: false }))
+    expect(f.tools.map((t) => t.name)).not.toContain('set_criterion_verdict')
+    expect(f.calls[0].options.allowedTools).not.toContain('mcp__mainbus__set_criterion_verdict')
   })
 
   test('the last role of an Investigate lineup is offered submit_report instead of handoff', async () => {

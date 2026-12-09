@@ -70,7 +70,7 @@ describe('intake create', () => {
       spec: 'Look at the retry logic.',
       labels: ['ci'],
       manualColumn: 'backlog',
-      criteria: [{ position: 0, text: 'Passes 50 runs in a row', checked: false }],
+      criteria: [{ position: 0, text: 'Passes 50 runs in a row', checked: false, verdict: null }],
       state: { column: 'backlog', phase: 'not_started' }
     })
     expect(ticket!.intent).toEqual([
