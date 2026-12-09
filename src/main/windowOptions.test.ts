@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { mainWindowOptions } from './windowOptions'
+import { mainWindowOptions, minimumWindowSize } from './windowOptions'
 
 test('the window gets the app icon', () => {
   expect(mainWindowOptions({ preload: 'p.cjs', icon: 'C:\\icons\\mainbus-256.png', background: null }).icon).toBe('C:\\icons\\mainbus-256.png')
@@ -25,4 +25,13 @@ test('a test size is the content size, and may be larger than the screen', () =>
   const normal = mainWindowOptions({ preload: 'p.cjs', icon: 'i.png', background: null })
   expect(normal).toMatchObject({ width: 1280, height: 800 })
   expect(normal).not.toHaveProperty('useContentSize')
+})
+
+test.each([
+  ['a large screen', { width: 2560, height: 1400 }, { width: 1280, height: 800 }],
+  ['1920x1080 at 150%', { width: 1280, height: 690 }, { width: 1280, height: 690 }],
+  ['1366x768', { width: 1366, height: 728 }, { width: 1280, height: 728 }],
+  ['the macOS runner', { width: 1024, height: 677 }, { width: 1024, height: 677 }]
+])('the minimum window size on %s never exceeds its usable area', (_name, workArea, expected) => {
+  expect(minimumWindowSize(workArea)).toEqual(expected)
 })

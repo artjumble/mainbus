@@ -28,3 +28,11 @@ export function mainWindowOptions(o: {
     }
   }
 }
+
+/** The smallest the main window can be made (docs/design/REDESIGN-SPEC.md section 3). */
+export const MIN_WINDOW = { width: 1280, height: 800 }
+
+/** The minimum window size on a screen: MIN_WINDOW, but never more than the screen's usable area, so a smaller screen can still show the whole window. */
+export function minimumWindowSize(workArea: { width: number; height: number }): { width: number; height: number } {
+  return { width: Math.min(MIN_WINDOW.width, workArea.width), height: Math.min(MIN_WINDOW.height, workArea.height) }
+}

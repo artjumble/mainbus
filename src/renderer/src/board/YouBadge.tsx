@@ -23,7 +23,7 @@ export function YouBadge(): ReactElement {
       tt={WRAPPING_CHIP.tt}
       leftSection={<PersonIcon />}
       styles={{
-        root: { ...WRAPPING_CHIP.styles.root, color: 'var(--mainbus-color-yours)', borderColor: 'var(--mainbus-color-yours)' },
+        root: { ...WRAPPING_CHIP.styles.root, color: 'var(--mainbus-human)', borderColor: 'var(--mainbus-human)' },
         label: WRAPPING_CHIP.styles.label
       }}
     >
