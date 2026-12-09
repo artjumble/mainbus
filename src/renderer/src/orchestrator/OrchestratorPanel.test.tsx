@@ -110,7 +110,7 @@ test('the header says which workspace is focused, and the Fleet line counts agen
   useMainbus.setState({
     workspace,
     workspaces: [
-      { ...workspace, active: true, needsYou: 1, working: 2, waiting: 1, idle: 0 },
+      { ...workspace, active: true, needsYou: 1, working: 2, waiting: 2, idle: 0 },
       { ...workspace, id: 'w2', name: 'other', active: true, needsYou: 0, working: 1, waiting: 0, idle: 3 }
     ]
   })

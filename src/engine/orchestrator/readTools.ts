@@ -29,6 +29,8 @@ export interface ReadToolDeps {
   list(): Promise<Workspace[]>
   /** The workspace's tickets as the board shows them: state and lineup strip. Archived ones are left out unless asked for. */
   board(ws: Workspace, opts?: { includeArchived?: boolean }): Promise<BoardTicket[]>
+  /** How many items are in the workspace's Needs you inbox. */
+  needsYouCount(ws: Workspace): Promise<number>
   /** One ticket of the workspace by number, archived or not, as the board shows it; null when there is none. Builds only that ticket. */
   ticket(ws: Workspace, number: number): Promise<BoardTicket | null>
   /** Where the app stands on the usage limit; without it nothing is said about it. */
@@ -416,7 +418,7 @@ export function createReadTools(deps: ReadToolDeps): OrchestratorReadToolHandler
       const focused = await deps.focused()
       const lines = await Promise.all(
         all.map(async (ws) => {
-          const needsYou = (await deps.board(ws)).filter((t) => t.state.column === 'needs_you' && agentsMayAct(t)).length
+          const needsYou = await deps.needsYouCount(ws)
           const mark = ws.id === focused?.id ? ' · focused (the one the user is looking at)' : ''
           const presets = (await deps.repos.presets.list(ws.id)).map((p) => oneLine(p.name))
           const tests = await baseTestsSuffix(ws)

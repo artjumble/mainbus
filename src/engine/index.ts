@@ -12,6 +12,7 @@ import {
   type OpenWorkspaceOptions
 } from '../shared/api'
 import type { DraftColumn } from '../shared/proposals'
+import type { NeedsYouItem } from '../shared/needsYou'
 import {
   checkUnattendedAtOnce,
   LINEUPS,
@@ -83,6 +84,7 @@ import { createProposalService, type ProposalService } from './proposals/service
 import { ProcessSweeper } from './processes/sweep'
 import { createSetupCommandRunner, type SetupCommandRunner } from './setup/setupCommand'
 import { railCounts } from './state/railCounts'
+import { needsYouItems } from './state/needsYou'
 import { ArchiveSweeper, archiveCutoff, type ArchiveSweeperDeps } from './archive/sweeper'
 import { StuckDetector, realTimer, type StuckDetectorDeps } from './stuck/detector'
 import { headCommit, newestChange } from './stuck/files'
@@ -1058,6 +1060,17 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
     const boardView = async (ws: Workspace, opts?: { includeArchived?: boolean }): Promise<BoardTicket[]> =>
       boardTicketsOf(ws, await repos.tickets.list(ws.id, { includeArchived: opts?.includeArchived ?? false }))
 
+    /** The workspace's Needs you inbox, from its board view: the one list every needs-you count comes from. */
+    const needsYouOf = async (board: BoardTicket[]): Promise<NeedsYouItem[]> => {
+      const roles = new Map<string, string | null>()
+      for (const t of board) {
+        for (const d of t.pendingDecisions) {
+          if (!roles.has(d.agentRunId)) roles.set(d.agentRunId, (await repos.runs.get(d.agentRunId).catch(() => null))?.role ?? null)
+        }
+      }
+      return needsYouItems({ tickets: board, redirects: await repos.proposals.pending('redirect'), roleOfRun: (id) => roles.get(id) ?? null })
+    }
+
     /** The board's view of these tickets of the workspace, archived or not. */
     const boardTicketsOf = async (ws: Workspace, tickets: Ticket[]): Promise<BoardTicket[]> => {
       const promotions = await repos.tickets.promotions(ws.id)
@@ -1386,6 +1399,7 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
         focused: () => repos.workspaces.focused(),
         list: () => repos.workspaces.list(),
         board: boardView,
+        needsYouCount: async (ws) => (await needsYouOf(await boardView(ws))).length,
         ticket: async (ws, number) => {
           const found = await repos.tickets.byNumber(ws.id, number)
           return found ? (await boardTicketsOf(ws, [found]))[0]! : null
@@ -1535,10 +1549,10 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       'workspace.list': () => repos.workspaces.list(),
       'workspace.summaries': async () => {
         return Promise.all(
-          (await repos.workspaces.list()).map(async (ws) => ({
-            ...ws,
-            ...railCounts(await boardView(ws), runner.isRecovering())
-          }))
+          (await repos.workspaces.list()).map(async (ws) => {
+            const board = await boardView(ws)
+            return { ...ws, ...railCounts(board, runner.isRecovering()), needsYou: (await needsYouOf(board)).length }
+          })
         )
       },
       'workspace.open': openWorkspace,
@@ -1662,8 +1676,10 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
 
       'board.get': async (workspaceId) => {
         const ws = workspaceId === undefined ? await repos.workspaces.focused() : await requireWorkspace(workspaceId)
+        const tickets = ws ? await boardView(ws) : []
         return {
-          tickets: ws ? await boardView(ws) : [],
+          tickets,
+          needsYou: await needsYouOf(tickets),
           archived: ws ? await repos.tickets.countArchived(ws.id) : 0,
           archiveNotice: ws ? await repos.archive.openNotice(ws.id) : null
         }

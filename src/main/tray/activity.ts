@@ -2,9 +2,10 @@ import type { BoardTicket } from '../../shared/api'
 import type { Column } from '../../shared/domain'
 import { agentsMayAct } from '../../shared/owner'
 
-/** What the tray shows: how many agents work, how many tickets need the user, and how many agents are open at all. */
+/** What the tray shows: how many agents work, how many items wait for the user, and how many agents are open at all. */
 export interface Activity {
   working: number
+  /** Items in the Needs you inboxes, summed over the workspaces. */
   needsYou: number
   /** Agents that are working, queued or waiting on the user: closing the window must not stop these. */
   openAgents: number
