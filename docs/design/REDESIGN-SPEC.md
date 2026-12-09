@@ -1,6 +1,16 @@
 # Mainbus UI redesign: implementation spec
 
 Status: proposal, agreed in review with the owner on 2026-12-09. Not yet built.
+
+## Decisions (2026-12-09)
+
+The owner decided these after the first review. They win over the text below where they differ, and each is also marked where it applies.
+
+1. **Minimum window 1280 x 800** (section 3, rule 16). The app enforces it, but never more than the screen's usable area: on a smaller screen the minimum is the usable area.
+2. **A human-owned ticket that would be in Needs you shows in In progress**, meta `Yours to do` (section 2 glossary, section 4, rule 1). The inbox holds agent requests only.
+3. **A setting's description** shows under its label when short (about one line at the settings width). A longer one goes in a tooltip on a labeled info button (section 8, rule 27).
+4. **The orchestrator panel stays collapsible** (section 3, rule 11): shown by default on every main screen, never hidden automatically.
+5. **The workspace rail keeps expanding on hover** to show full names (section 3), with the spec's 40 px tiles, selection ring, count badges and tooltips.
 Companion files: `DESIGN-RULES.md` (rules every future UI change follows) and `mockups/` (a PNG and a static HTML export of each screen).
 
 The mockups use sample data and the dark Night Owl theme. They show layout, hierarchy and wording, not exact pixels. Where this spec and a mockup disagree, this spec wins.
@@ -14,7 +24,7 @@ The mockups use sample data and the dark Night Owl theme. They show layout, hier
 
 | Term | Meaning |
 |---|---|
-| Needs you | An agent is blocked waiting on the user's feedback: a permission prompt, a question, or a stuck-agent suggestion from the orchestrator. **Ready for review is not Needs you.** |
+| Needs you | An agent is blocked waiting on the user's feedback: a permission prompt, a question, or a stuck-agent suggestion from the orchestrator. **Ready for review is not Needs you.** A human-owned ticket is not an agent request, so it never shows here: it shows in In progress (decision, 2026-12-09). |
 | Unattended | A workspace mode that (a) starts Ready tickets automatically, up to "Unattended: tickets at once", and (b) auto-approves lower-risk permission prompts. |
 | Orchestrator focus | The selected workspace. The orchestrator always sees all workspaces; focus only sets the default for new tickets and bare `#numbers`. |
 | Lineup | The ordered roles that work a ticket (Planner, Implementer, Reviewer; Investigator for investigations). |
@@ -27,11 +37,11 @@ The mockups use sample data and the dark Night Owl theme. They show layout, hier
 
 Three columns, left to right:
 
-1. **Workspace rail**, 64 px: a 40 px tile per workspace (short label, colour), a ring on the selected one, an orange count badge when it has Needs you items. Bottom: Add workspace, Insights, Settings (text labels under icons). Tooltip on hover shows the full name and state.
+1. **Workspace rail**, 64 px: a 40 px tile per workspace (short label, colour), a ring on the selected one, an orange count badge when it has Needs you items. Bottom: Add workspace, Insights, Settings (text labels under icons). Tooltip on hover shows the full name and state. The rail keeps expanding on hover to show full names (decision, 2026-12-09).
 2. **Main area**, fluid.
-3. **Orchestrator panel**, about 340 px, **always visible** (owner requirement). Resizable (keep the existing 44 px resize handle, #213), never hidden by default.
+3. **Orchestrator panel**, about 340 px, **shown by default** (owner requirement). Resizable (keep the existing 44 px resize handle, #213). It stays collapsible by the user, and is never hidden automatically (decision, 2026-12-09).
 
-Minimum window is 1280 x 800 (there were small-screen overlap bugs, #209). At that size the main area is about 870 px wide: every layout below must work at 870 px without horizontal scroll, except the board lanes, which may scroll sideways.
+Minimum window is 1280 x 800, enforced by the app and limited to the screen's usable area on a smaller screen (decision, 2026-12-09; there were small-screen overlap bugs, #209). At that size the main area is about 870 px wide: every layout below must work at 870 px without horizontal scroll, except the board lanes, which may scroll sideways.
 
 ## 4. Board (`mockups/01-board.png`, `02-needs-you-empty.png`)
 
@@ -56,7 +66,7 @@ Minimum window is 1280 x 800 (there were small-screen overlap bugs, #209). At th
 **Ticket cards:** title first (14 px, up to 2 lines), then one meta line (12 px): `#id · Kind` plus at most one state phrase.
 - No "Not started" chip: the lane already says it.
 - Blocked: dashed border, darker fill, lock icon, `#145 · Waits on #225`. Title stays readable (not dimmed below 4.5:1).
-- Human-owned: `#225 · Yours to do` in the purple accent.
+- Human-owned: `#225 · Yours to do` in the purple accent. A human-owned ticket that would be in Needs you stays in In progress with this meta (decision, 2026-12-09).
 - Waiting on the user: orange border and orange meta (`#241 · Waiting for your permission`, `#139 · Planner asking you`, `#150 · Stuck, asking you`).
 - Review: `#237 · Investigate · PR #217` with the PR as a link.
 
@@ -117,6 +127,7 @@ One Settings window (replaces the separate header-gear Workspace settings and bo
 - **Mainbus:** Appearance, Orchestrator, Voice input, Ticket folders, Window and tray (move "When I close the window" here; it is an app setting).
 - **This workspace · <name>:** General (base branch, name tag, colour, agents at once, Unattended: tickets at once, archive after), Lineup, Setup and tests, Permissions.
 - Every field **saves on change** (text fields on blur) with a small "Saved" note by the page title. Remove the per-field Save buttons (Save base branch, Save label, Save setup, Save test commands).
+- Each setting's description shows under its label when short (about one line at the settings width). A longer one goes in a tooltip on a labeled info button: it has an accessible name, and keyboard focus shows the tooltip. This is the one allowed exception to "no hover-only help" (decision, 2026-12-09).
 - Permissions ("Always allowed in this workspace") becomes a searchable table grouped by tool with remove per row, and a filter for one-off exact commands.
 - Usage, cost, Where time goes, Longest commands and base-branch test health move to a new **Insights** view (rail button), per workspace with an all-workspaces total. Export CSV goes with them.
 
@@ -143,13 +154,15 @@ Night Owl dark is drawn; the same layout must work in the light theme. Use seman
 | border | #1d4466 | card and input borders |
 | text | #d6deeb | body |
 | text-strong | #ffffff | titles |
-| text-muted | #8aa1b8 | meta, help (5.6:1 on surface, 6.9:1 on bg) |
+| text-muted | #8ca6bc | meta, help. The mockups draw #8aa1b8, which is only 4.37:1 on a hovered row (#1d3b53), below rule 29; #8ca6bc is Night Owl's adjusted dimmed text already in the app (decision, 2026-12-09) |
 | primary | #2563eb | the one primary button per area. The mockups draw #3b82f6, but white text on it is only 3.7:1; #2563eb gives 5.2:1 |
 | link | #82aaff | links and text buttons |
 | attention | #f6c69a text, #8a5a32 border, #3a2416 fill | Needs you only |
 | success | #addb67 | Met, Done, positive status |
 | human | #c792ea | human-owned tickets |
 | danger | #ff8f8f | destructive menu items |
+
+The tokens live in `src/renderer/src/theme.ts` as `tokens` for every theme (dark and light), and as `--mainbus-<token>` CSS variables (`--mainbus-text-muted`, `--mainbus-attention-text`, `--mainbus-attention-border`, `--mainbus-attention-fill`, and so on). `theme.test.ts` checks their contrast (rule 29).
 
 ## 11. Build order (each phase shippable on its own)
 

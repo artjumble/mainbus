@@ -4,9 +4,19 @@ Read this before adding or changing any screen, control, label or setting. Each 
 
 When a change cannot follow a rule, say so in the ticket's hand-off and in the PR, with the reason.
 
+## Decisions (2026-12-09)
+
+These owner decisions amend the rules below:
+
+- **Rule 1:** a human-owned ticket that would be in Needs you shows in In progress; the inbox holds agent requests only.
+- **Rule 11:** the orchestrator panel is shown by default and never hidden automatically, and the user can collapse it.
+- **Rule 12:** the workspace rail keeps expanding on hover, with the spec's tiles, badges and tooltips.
+- **Rule 16:** the minimum window is 1280 x 800, limited to the screen's usable area on a smaller screen.
+- **Rule 27:** a short description shows under the label; a longer one goes in a tooltip on a labeled info button. This is the one allowed hover-help exception; rule 20 is about choices and is unchanged.
+
 ## A. Attention
 
-1. **Needs you means an agent is blocked on the user.** Only permission prompts, questions and stuck-agent suggestions go there. Review, failures and notices do not. *Waiting on the user is the largest share of ticket time.*
+1. **Needs you means an agent is blocked on the user.** Only permission prompts, questions and stuck-agent suggestions go there. Review, failures and notices do not, and neither does a human-owned ticket (it shows in In progress; decision, 2026-12-09). *Waiting on the user is the largest share of ticket time.*
 2. **Orange is reserved for Needs you.** Do not use the attention colour for warnings, errors, highlights or decoration. *If orange can mean anything else, the user stops trusting it.*
 3. **Answer where you see it.** Anything that asks the user for a decision shows its full content (the full command, the full question, the suggested message) and its answer buttons on the card itself. Never truncate the thing being decided behind an "Answer" click.
 4. **One request, at most two places:** the board's Needs you inbox and the ticket's conversation. Other surfaces (orchestrator panel, rail, OS notifications) point to it with a count or a link; they do not repeat the card.
@@ -22,12 +32,12 @@ When a change cannot follow a rule, say so in the ticket's hand-off and in the P
 
 ## C. Layout
 
-11. **The orchestrator panel is always visible** on every main screen. Make room elsewhere; never hide it by default or move it into a drawer.
-12. **Frame:** workspace rail (64 px), main area, orchestrator panel. New screens use this frame.
+11. **The orchestrator panel is shown by default** on every main screen, and is never hidden automatically. The user can collapse it (decision, 2026-12-09). Make room elsewhere; never move it into a drawer.
+12. **Frame:** workspace rail (64 px), main area, orchestrator panel. New screens use this frame. The rail keeps expanding on hover to show full names (decision, 2026-12-09).
 13. **Filter row:** every list or board has a filter row directly under the page title, in this order: search, All / Mine / Agents', then other filters as dropdown chips, then the date filter last. A label that describes a range (dates, counts) must have a matching filter.
 14. **Views are tabs, filters are chips.** Switching between different sets of things (On the board / Archived / All; Outcome / Conversation) uses tabs under the title. Narrowing a set uses the filter row.
 15. **Space follows content.** Empty lanes and empty sections shrink to a one-line state with a hint; they do not keep full size.
-16. **Works at 1280 x 800** with the panel open: no clipped text, no overlapping controls, no horizontal page scroll (board lanes excepted). Check at that size and at a large size.
+16. **Works at 1280 x 800** (the app's minimum window, or the screen's usable area if smaller) with the panel open: no clipped text, no overlapping controls, no horizontal page scroll (board lanes excepted). Check at that size and at a large size.
 
 ## D. Information
 
@@ -44,7 +54,7 @@ When a change cannot follow a rule, say so in the ticket's hand-off and in the P
 
 25. **Save on change.** No per-field Save buttons. Text fields save on blur; show a small "Saved" note.
 26. **Put a setting where its scope is:** app-wide under Mainbus, per-workspace under This workspace. A setting that affects all workspaces never lives on a workspace page.
-27. **Each setting has a one-line description of its effect** under the label, not only behind a "?".
+27. **Each setting has a one-line description of its effect** under the label, not only behind a "?". A description longer than about one line at the settings width goes in a tooltip on a labeled info button (accessible name; keyboard focus shows it) (decision, 2026-12-09).
 
 ## F. Visual
 

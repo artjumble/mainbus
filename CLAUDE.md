@@ -36,3 +36,4 @@ User-visible text uses US English spelling.
 
 - Design document: `docs/superpowers/specs/2026-10-30-mainbus-design.md`
 - Roadmap: `docs/superpowers/plans/2026-10-30-mainbus-roadmap.md`
+- Before any UI change, read `docs/design/DESIGN-RULES.md`; for the redesign, follow `docs/design/REDESIGN-SPEC.md` and its mockups.
