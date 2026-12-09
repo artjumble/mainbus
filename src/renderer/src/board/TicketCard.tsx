@@ -204,7 +204,7 @@ export const TicketCard = memo(function TicketCard({ ticket, cleaningUp = false,
       <Group gap={14} wrap="nowrap" justify="space-between" align="flex-start">
         <UnstyledButton
           data-card-title={ticket.id}
-          style={{ display: 'block', textAlign: 'left', minWidth: 0, flex: 1 }}
+          style={{ display: 'block', textAlign: 'left', minWidth: 0, flex: 1, scrollMarginTop: 'var(--card-scroll-margin, 0px)' }}
           onClick={(e) => {
             e.stopPropagation()
             onOpen(ticket.id)

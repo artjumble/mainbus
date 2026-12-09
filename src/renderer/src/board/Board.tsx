@@ -1241,6 +1241,8 @@ const DraggableTicket = memo(function DraggableTicket({
           zIndex: isDragging ? 3 : undefined,
           // Scrolled into view (focus, a search result), the card stops below the sticky header and titles.
           scrollMarginTop: `calc(${HEADER_H} + ${TITLE_H} + var(--mantine-spacing-xs))`,
+          // The card's title is what gets focus now, so it needs the same margin.
+          ['--card-scroll-margin' as string]: `calc(${HEADER_H} + ${TITLE_H} + var(--mantine-spacing-xs))`,
           touchAction: locked ? undefined : 'none'
         }}
       >

@@ -46,6 +46,9 @@ const done = (page: Page) => page.getByRole('region', { name: 'Done', exact: tru
 const review = (page: Page) => page.getByRole('region', { name: 'Review', exact: true })
 
 async function moveToDone(page: Page, title: string): Promise<void> {
+  // The expanded Done lane opens over Review while the pointer or focus is in it: leave it first.
+  await page.mouse.move(5, 5)
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await review(page).getByRole('button', { name: new RegExp(title) }).click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Move to Done' }).click()
   await expect(review(page).getByText(title)).toHaveCount(0)
