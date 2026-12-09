@@ -2,6 +2,10 @@
 
 Status: proposal, agreed in review with the owner on 2026-12-09. Not yet built.
 
+Companion files: `DESIGN-RULES.md` (rules every future UI change follows) and `mockups/` (a PNG and a static HTML export of each screen).
+
+The mockups use sample data and the dark Night Owl theme. They show layout, hierarchy and wording, not exact pixels. Where this spec and a mockup disagree, this spec wins.
+
 ## Decisions (2026-12-09)
 
 The owner decided these after the first review. They win over the text below where they differ, and each is also marked where it applies.
@@ -11,9 +15,6 @@ The owner decided these after the first review. They win over the text below whe
 3. **A setting's description** shows under its label when short (about one line at the settings width). A longer one goes in a tooltip on a labeled info button (section 8, rule 27).
 4. **The orchestrator panel stays collapsible** (section 3, rule 11): shown by default on every main screen, never hidden automatically.
 5. **The workspace rail keeps expanding on hover** to show full names (section 3), with the spec's 40 px tiles, selection ring, count badges and tooltips.
-Companion files: `DESIGN-RULES.md` (rules every future UI change follows) and `mockups/` (a PNG and a static HTML export of each screen).
-
-The mockups use sample data and the dark Night Owl theme. They show layout, hierarchy and wording, not exact pixels. Where this spec and a mockup disagree, this spec wins.
 
 ## 1. Why
 
@@ -154,7 +155,7 @@ Night Owl dark is drawn; the same layout must work in the light theme. Use seman
 | border | #1d4466 | card and input borders |
 | text | #d6deeb | body |
 | text-strong | #ffffff | titles |
-| text-muted | #8ca6bc | meta, help. The mockups draw #8aa1b8, which is only 4.37:1 on a hovered row (#1d3b53), below rule 29; #8ca6bc is Night Owl's adjusted dimmed text already in the app (decision, 2026-12-09) |
+| text-muted | #8ca6bc | meta, help. The mockups draw #8aa1b8, which is only 4.37:1 on a hovered row (#1d3b53), below rule 29; #8ca6bc is Night Owl's adjusted dimmed text already in the app (deviation for rule 29, #238) |
 | primary | #2563eb | the one primary button per area. The mockups draw #3b82f6, but white text on it is only 3.7:1; #2563eb gives 5.2:1 |
 | link | #82aaff | links and text buttons |
 | attention | #f6c69a text, #8a5a32 border, #3a2416 fill | Needs you only |
