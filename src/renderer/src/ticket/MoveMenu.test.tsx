@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { invoke, onEngineEvent } from '../api'
 import { useMainbus } from '../store'
 import type { TicketState } from '../../../shared/domain'
-import { makeTicket, renderWithMantine, workspace } from '../test-utils'
+import { makeTicket, openMore, renderWithMantine, workspace } from '../test-utils'
 import { notifications } from '@mantine/notifications'
 import { moveWithNotices } from './MoveMenu'
 import { TicketView } from './TicketView'
@@ -31,8 +31,13 @@ beforeEach(() => {
   vi.mocked(onEngineEvent).mockImplementation(() => () => {})
 })
 
+async function openMoveSub(): Promise<void> {
+  await openMore()
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Move to…' }))
+}
+
 async function chooseReady(): Promise<void> {
-  await userEvent.click(await screen.findByRole('button', { name: 'Move to…' }))
+  await openMoveSub()
   await userEvent.click(await screen.findByRole('menuitem', { name: 'Ready' }))
 }
 
@@ -55,7 +60,7 @@ describe('the ticket view move', () => {
     await chooseReady()
     await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
     expect(moves()).toEqual([])
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Move to…' })).toHaveFocus())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'More' })).toHaveFocus())
   })
 
   test('Move and stop moves it', async () => {
@@ -89,7 +94,7 @@ describe('the Owner items of the move menu', () => {
   test('Mine marks an agents ticket as yours; Hand to agents is not offered', async () => {
     const ticket = show({ column: 'backlog', phase: 'not_started', agentStatus: null })
     renderWithMantine(<TicketView />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Move to…' }))
+    await openMoveSub()
     expect(screen.queryByRole('menuitem', { name: 'Hand to agents' })).not.toBeInTheDocument()
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Mine' }))
     await waitFor(() => expect(setOwners()).toEqual([['ticket.setOwner', ticket.id, 'human']]))
@@ -99,7 +104,7 @@ describe('the Owner items of the move menu', () => {
     const ticket = makeTicket({ title: 'Check on a Mac', number: 7, owner: 'human' }, { column: 'backlog', phase: 'not_started', agentStatus: null })
     useMainbus.setState({ workspace, tickets: [ticket], currentTicketId: ticket.id })
     renderWithMantine(<TicketView />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Move to…' }))
+    await openMoveSub()
     expect(screen.queryByRole('menuitem', { name: 'Mine' })).not.toBeInTheDocument()
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Hand to agents' }))
     const dialog = await screen.findByRole('dialog', { name: 'Hand #7 to agents?' })
@@ -117,7 +122,7 @@ describe('the Owner items of the move menu', () => {
       return undefined
     })
     renderWithMantine(<TicketView />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Move to…' }))
+    await openMoveSub()
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Mine' }))
     expect(await screen.findByText(/has a run open; stop it before changing who owns it/)).toBeInTheDocument()
   })
@@ -125,13 +130,13 @@ describe('the Owner items of the move menu', () => {
 
 describe('Move to… for a ticket of the user', () => {
   const lanes = ['Backlog', 'Ready', 'In progress', 'Needs you', 'Review', 'Done']
-  const items = (): string[] => screen.getAllByRole('menuitem').map((i) => i.textContent ?? '')
+  const items = (): string[] => within(screen.getAllByRole('menu').at(-1)!).getAllByRole('menuitem').map((i) => i.textContent ?? '')
 
   test('offers all six lanes, and choosing one moves the ticket without asking', async () => {
     const ticket = makeTicket({ title: 'Mine', number: 8, owner: 'human' }, { column: 'in_progress', phase: 'not_started', agentStatus: null })
     useMainbus.setState({ workspace, tickets: [ticket], currentTicketId: ticket.id })
     renderWithMantine(<TicketView />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Move to…' }))
+    await openMoveSub()
     expect(items().slice(0, 6)).toEqual(lanes)
     await userEvent.click(screen.getByRole('menuitem', { name: 'Review' }))
     await waitFor(() => expect(moves()).toEqual([['ticket.move', ticket.id, 'review']]))
@@ -141,7 +146,7 @@ describe('Move to… for a ticket of the user', () => {
   test('an agents ticket still offers Backlog, Ready and Done only', async () => {
     show({ column: 'backlog', phase: 'not_started', agentStatus: null })
     renderWithMantine(<TicketView />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Move to…' }))
+    await openMoveSub()
     expect(items().slice(0, 3)).toEqual(['Backlog', 'Ready', 'Done'])
     expect(screen.queryByRole('menuitem', { name: 'Needs you' })).not.toBeInTheDocument()
     expect(screen.queryByRole('menuitem', { name: 'Review' })).not.toBeInTheDocument()
@@ -163,7 +168,7 @@ describe('handing back says where the ticket goes', () => {
     const ticket = makeTicket({ title: 'Mine', number: 7, owner: 'human' }, { column, phase: 'not_started', agentStatus: null })
     useMainbus.setState({ workspace, tickets: [ticket], currentTicketId: ticket.id, announce })
     renderWithMantine(<TicketView />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Move to…' }))
+    await openMoveSub()
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Hand to agents' }))
     const dialog = await screen.findByRole('dialog', { name: 'Hand #7 to agents?' })
     if (moves) expect(dialog).toHaveTextContent('It moves to Ready.')

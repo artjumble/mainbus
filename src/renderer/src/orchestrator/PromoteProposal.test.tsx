@@ -45,7 +45,7 @@ function proposal(over: Partial<Proposal> = {}): Proposal {
 
 test('shows the investigation, the new title and spec and where the spec came from, with Confirm, Override and Reject', () => {
   renderWithMantine(<ProposalCard proposal={proposal()} />)
-  const card = screen.getByRole('group', { name: 'Proposal: Promote #1 Why is login slow to a Change ticket' })
+  const card = screen.getByRole('group', { name: 'Proposal: Make a ticket from the report of #1 Why is login slow' })
   expect(within(card).getByText('From #1 Why is login slow')).toBeInTheDocument()
   expect(within(card).getByText('New Change ticket in Ready: Speed up login')).toBeInTheDocument()
   expect(within(card).getByText(/Cache the lookup\./)).toBeInTheDocument()
@@ -92,7 +92,7 @@ test('once confirmed it is a receipt that links to both tickets', async () => {
       proposal={proposal({ status: 'confirmed', result: { ticketId: 't7', number: 7, title: 'Speed up login', fromTicketId: 't1', fromNumber: 1 } })}
     />
   )
-  expect(screen.getByText(/^Promoted/)).toBeInTheDocument()
+  expect(screen.getByText(/^Made/)).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: '#7' }))
   expect(useMainbus.getState().currentTicketId).toBe('t7')
   await userEvent.click(screen.getByRole('button', { name: '#1' }))

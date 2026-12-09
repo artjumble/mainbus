@@ -2,7 +2,8 @@ import { CodeHighlightAdapterProvider } from '@mantine/code-highlight'
 import { MantineProvider } from '@mantine/core'
 import { Notifications, notifications } from '@mantine/notifications'
 import axe from 'axe-core'
-import { render, within, type RenderResult } from '@testing-library/react'
+import { render, screen, within, type RenderResult } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { ReactElement, ReactNode } from 'react'
 import type { Decision, LineupRole, TicketState, Workspace } from '../../shared/domain'
 import type { StoredEvent, ThreadEvent } from '../../shared/events'
@@ -220,4 +221,16 @@ export async function expectNoAxeViolations(
     return [[`${v.id}: ${v.help}`, ...where].join('\n')]
   })
   expect(lines, 'axe violations').toEqual([])
+}
+
+/** Opens the ticket page's More menu. */
+export async function openMore(): Promise<void> {
+  await userEvent.click(await screen.findByRole('button', { name: 'More' }))
+}
+
+/** Chooses an item of the ticket page's More menu, and a sub-item of the submenu it opens (Move to…, Hold (don't start)…) when one is given. */
+export async function chooseFromMore(item: string | RegExp, sub?: string | RegExp): Promise<void> {
+  await openMore()
+  await userEvent.click(await screen.findByRole('menuitem', { name: item }))
+  if (sub !== undefined) await userEvent.click(await screen.findByRole('menuitem', { name: sub }))
 }

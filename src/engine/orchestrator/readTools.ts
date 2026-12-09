@@ -155,6 +155,7 @@ function runSettingsText(t: BoardTicket, lineup: LineupRole[]): string {
   const { options } = applyRunSettings(t.runSettings, lineup)
   const run = lineup.filter((r) => options.roleIds?.includes(r.id))
   const lines = [
+    ...(t.runSettings.preset !== undefined ? [`From the ${oneLine(t.runSettings.preset)} preset.`] : []),
     `Roles that run, in order: ${run.map((r) => oneLine(r.name)).join(', ')}. Keep exactly these roles when proposing a start.`,
     ...run
       .filter((r) => options.roles?.[r.id] !== undefined)
@@ -471,8 +472,8 @@ export function createReadTools(deps: ReadToolDeps): OrchestratorReadToolHandler
       const criteria = t.criteria.map((c) => `- [${c.checked ? 'x' : ' '}] ${c.position}: ${c.text}`).join('\n')
       const ref = (x: { number: number; title: string }): string => `#${x.number} ${data('title', oneLine(x.title), true)}`
       const promoted = [
-        ...(t.promotion.from ? [`Promoted from ${ref(t.promotion.from)}`] : []),
-        ...(t.promotion.to ? [`Promoted to ${ref(t.promotion.to)}`] : [])
+        ...(t.promotion.from ? [`Made from the report of ${ref(t.promotion.from)}`] : []),
+        ...(t.promotion.to ? [`Ticket made from this report: ${ref(t.promotion.to)}`] : [])
       ]
       const run = await latestRun(t)
       const roles = run

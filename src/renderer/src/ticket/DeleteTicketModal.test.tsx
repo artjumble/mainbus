@@ -5,7 +5,7 @@ import { Board } from '../board/Board'
 import { TicketCard } from '../board/TicketCard'
 import { useMainbus } from '../store'
 import type { TicketState } from '../../../shared/domain'
-import { expectNoAxeViolations, makeTicket, renderWithMantine, workspace } from '../test-utils'
+import { chooseFromMore, expectNoAxeViolations, makeTicket, openMore, renderWithMantine, workspace } from '../test-utils'
 import { TicketView } from './TicketView'
 
 vi.mock('../api', () => ({ invoke: vi.fn(), onEngineEvent: vi.fn(), openFolder: vi.fn(), isSetupRequired: () => false }))
@@ -37,7 +37,7 @@ function show(state: Partial<TicketState>, extra: Parameters<typeof makeTicket>[
 }
 
 async function openDialog(): Promise<HTMLElement> {
-  await userEvent.click(await screen.findByRole('button', { name: 'Delete…' }))
+  await chooseFromMore('Delete…')
   return screen.findByRole('dialog', { name: 'Delete #131?' })
 }
 
@@ -51,7 +51,8 @@ describe('Delete… in the ticket view', () => {
       useMainbus.setState(initial, true)
       show(state as Partial<TicketState>, extra as never)
       const { unmount } = renderWithMantine(<TicketView />)
-      expect(await screen.findByRole('button', { name: 'Delete…' })).toBeInTheDocument()
+      await openMore()
+      expect(await screen.findByRole('menuitem', { name: 'Delete…' })).toBeInTheDocument()
       unmount()
     }
   })
@@ -66,13 +67,13 @@ describe('Delete… in the ticket view', () => {
     expect(wontDoCalls()).toEqual([])
   })
 
-  test('Cancel changes nothing and focus returns to Delete…', async () => {
+  test('Cancel changes nothing and focus returns to the More button', async () => {
     show({ column: 'backlog' })
     renderWithMantine(<TicketView />)
     await openDialog()
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(wontDoCalls()).toEqual([])
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Delete…' })).toHaveFocus())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'More' })).toHaveFocus())
   })
 
   test('sends the reason, announces it, and closes', async () => {
@@ -94,13 +95,12 @@ describe('Delete… in the ticket view', () => {
     expect(within(dialog).getByRole('link', { name: 'PR #9' })).toHaveAttribute('href', 'https://example.com/pr/9')
   })
 
-  test('a running ticket says what stopping does, and sends stopRun', async () => {
+  test('a running ticket has no Delete… under More: stop it first', async () => {
     show({ phase: 'implementing', agentStatus: 'working', column: 'in_progress' })
     renderWithMantine(<TicketView />)
-    const dialog = await openDialog()
-    expect(dialog).toHaveTextContent(/#131 is running \(.+\)\. Closing it stops its agent; the work so far stays on its branch\./)
-    await userEvent.click(within(dialog).getByRole('button', { name: "Stop and move to Done as Won't do" }))
-    await waitFor(() => expect(wontDoCalls()).toEqual([['ticket.wontDo', expect.any(String), { stopRun: true }]]))
+    await openMore()
+    expect(await screen.findByRole('menuitem', { name: 'Move to…' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Delete…' })).not.toBeInTheDocument()
   })
 
   test('uncommitted work keeps the dialog open with an alert', async () => {
@@ -113,15 +113,6 @@ describe('Delete… in the ticket view', () => {
     expect(alert).toHaveTextContent(/uncommitted changes/)
     // No agent is running on a Backlog ticket, so nothing is said about stopping one.
     expect(alert).not.toHaveTextContent(/agent/)
-  })
-
-  test('uncommitted work on a running ticket says its agent was not stopped', async () => {
-    wontDoAnswer = { outcome: 'dirty', stopped: false }
-    show({ phase: 'implementing', agentStatus: 'working', column: 'in_progress' })
-    renderWithMantine(<TicketView />)
-    const dialog = await openDialog()
-    await userEvent.click(within(dialog).getByRole('button', { name: "Stop and move to Done as Won't do" }))
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/its agent was not stopped/)
   })
 
   test("a finished Done ticket's dependents are said to be blocked again, not still blocked", async () => {
@@ -148,13 +139,13 @@ describe('Delete… in the ticket view', () => {
     expect(useMainbus.getState().announcement?.text).toBe("#131 needs your answer about its folder first; it will close as Won't do when you answer")
   })
 
-  test('after closing, focus returns to Delete… in the ticket view', async () => {
+  test('after closing, focus returns to the More button', async () => {
     show({ column: 'backlog' })
     renderWithMantine(<TicketView />)
     const dialog = await openDialog()
     await userEvent.click(within(dialog).getByRole('button', { name: "Move to Done as Won't do" }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Delete…' })).toHaveFocus())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'More' })).toHaveFocus())
   })
 
   test('Update reason announces it, and a cleared reason sends none', async () => {
@@ -222,7 +213,7 @@ describe("the Won't do badge", () => {
       { column: 'done', phase: 'done' }
     )
     renderWithMantine(<TicketCard ticket={ticket} onOpen={() => {}} />)
-    expect(document.querySelector('[data-wont-do-badge]')).toHaveTextContent("Won't do")
+    expect(document.querySelector('[data-card-phrase]')).toHaveTextContent("Won't do")
     expect(document.querySelector('[data-phase-chip]')).toBeNull()
     expect(screen.getByRole('button', { name: new RegExp(`#${ticket.number}, won't do:\\s*Old idea`) })).toBeInTheDocument()
     expect(screen.getByText('Not needed any more')).toBeInTheDocument()
@@ -231,8 +222,9 @@ describe("the Won't do badge", () => {
   test('a finished Done ticket still shows Done', () => {
     const ticket = makeTicket({ title: 'Shipped' }, { column: 'done', phase: 'done' })
     renderWithMantine(<TicketCard ticket={ticket} onOpen={() => {}} />)
-    expect(document.querySelector('[data-phase-chip]')).toHaveTextContent('Done')
-    expect(document.querySelector('[data-wont-do-badge]')).toBeNull()
+    // Done says nothing more than #id · Kind: the column is the state.
+    expect(document.querySelector('[data-card-meta]')).toHaveTextContent(/^#\d+ · Change$/)
+    expect(document.querySelector('[data-card-phrase]')).toBeNull()
   })
 })
 

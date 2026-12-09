@@ -50,14 +50,14 @@ export function PromoteModal({ opened, ticketId, onClose }: Props): ReactElement
       await asOwnChange(ticketId, () => invoke('ticket.promote', ticketId, { title: draft.title, spec: draft.spec }))
       onClose()
     } catch (err) {
-      showError(err, 'Could not promote')
+      showError(err, 'Could not make the ticket')
     } finally {
       setPromoting(false)
     }
   }
 
   return (
-    <Modal opened={opened} onClose={onClose} title="Promote to a Change ticket" size="lg">
+    <Modal opened={opened} onClose={onClose} title="Make a ticket from this report" size="lg">
       {draft === null ? (
         <Group gap="sm">
           <Loader size="sm" />
@@ -87,7 +87,7 @@ export function PromoteModal({ opened, ticketId, onClose }: Props): ReactElement
               Cancel
             </Button>
             <Button onClick={() => void promote()} loading={promoting} disabled={draft.title.trim() === ''}>
-              Promote
+              Make ticket
             </Button>
           </Group>
         </Stack>

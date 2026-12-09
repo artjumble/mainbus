@@ -16,11 +16,11 @@ describe('whyNotPromotable', () => {
   })
 
   test.each([
-    [ticket({ kind: 'change' }), 'review', null, '#4 is a Change ticket; only an Investigate ticket\'s report can be promoted'],
+    [ticket({ kind: 'change' }), 'review', null, '#4 is a Change ticket; only an Investigate ticket\'s report can make a ticket'],
     [ticket({ report: null }), 'review', null, '#4 has no report yet'],
-    [ticket(), 'backlog', null, '#4 is in Backlog; only an Investigate ticket in Review or Done can be promoted'],
-    [ticket(), 'in_progress', null, '#4 is in In progress; only an Investigate ticket in Review or Done can be promoted'],
-    [ticket(), 'done', { number: 9 } as Ticket, '#4 was already promoted to #9']
+    [ticket(), 'backlog', null, '#4 is in Backlog; only an Investigate ticket in Review or Done can make a ticket from its report'],
+    [ticket(), 'in_progress', null, '#4 is in In progress; only an Investigate ticket in Review or Done can make a ticket from its report'],
+    [ticket(), 'done', { number: 9 } as Ticket, "A ticket was already made from #4's report: #9"]
   ])('refuses with a clear reason', (t, column, promotedTo, why) => {
     expect(whyNotPromotable(t, column, promotedTo)).toBe(why)
   })

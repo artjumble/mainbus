@@ -155,7 +155,9 @@ export function checkRunSettings(input: RunSettingsInput, lineup: Role[]): RunSe
     throw new Error(`Extra instructions must be at most ${EXTRA_INSTRUCTIONS_MAX} characters`)
   }
   const named = new Set([...excluded, ...Object.keys(kept)])
+  const preset = typeof input.preset === 'string' && input.preset.trim() !== '' ? { preset: input.preset.trim() } : {}
   return {
+    ...preset,
     excludedRoleIds: excluded,
     roles: kept,
     extraInstructions: extraInstructions.trim() === '' ? null : extraInstructions.trim(),
@@ -188,6 +190,7 @@ export function presetRunSettings(
   const kept = new Set([...effective.excludedRoleIds, ...Object.keys(effective.roles)])
   const settings: RunSettings = {
     ...effective,
+    preset: preset.name,
     roleNames: Object.fromEntries(Object.entries(effective.roleNames).filter(([id]) => kept.has(id)))
   }
   const isDefault = settings.excludedRoleIds.length === 0 && Object.keys(settings.roles).length === 0 && settings.extraInstructions === null
@@ -197,4 +200,20 @@ export function presetRunSettings(
       n.replace(' is no longer in the lineup, so its saved setting was dropped.', ` isn't in this lineup, so the ${preset.name} preset's setting for it was dropped.`)
     )
   }
+}
+
+/** Whether two run settings choose the same: roles left out, models and efforts, and extra instructions. The preset's name and the role names don't count. */
+export function sameRunSettings(a: RunSettings, b: RunSettings): boolean {
+  const roles = (s: RunSettings): string => JSON.stringify(Object.keys(s.roles).sort().map((id) => [id, s.roles[id]!.model ?? null, s.roles[id]!.effort ?? null]))
+  return (
+    JSON.stringify([...a.excludedRoleIds].sort()) === JSON.stringify([...b.excludedRoleIds].sort()) &&
+    roles(a) === roles(b) &&
+    (a.extraInstructions ?? null) === (b.extraInstructions ?? null)
+  )
+}
+
+/** What the ticket shows for its saved run settings: the preset's name, or "Own run settings"; null when none are saved. */
+export function runSettingsName(ticket: { runSettings: RunSettings | null }): string | null {
+  if (ticket.runSettings === null) return null
+  return ticket.runSettings.preset ?? 'Own run settings'
 }

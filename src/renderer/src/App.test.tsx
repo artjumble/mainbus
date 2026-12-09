@@ -54,7 +54,7 @@ test('with a workspace, the app shows the board, and a card opens the ticket vie
   answer({ ok: true, path: 'claude', version: '2' }, workspace, [makeTicket({ title: 'First ticket' })])
   renderWithMantine(<App />)
   await userEvent.click(await screen.findByRole('button', { name: /First ticket/ }))
-  expect(await screen.findByText('Source: Local')).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'More' })).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: '← mainbus board' }))
   expect(screen.getByText('Backlog')).toBeInTheDocument()
 })
@@ -66,7 +66,7 @@ test('the orchestrator panel is beside the board and the ticket view, and not on
   await userEvent.type(within(panel).getByRole('textbox', { name: 'Message the orchestrator' }), 'draft')
 
   await userEvent.click(screen.getByRole('button', { name: /First ticket/ }))
-  expect(await screen.findByText('Source: Local')).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'More' })).toBeInTheDocument()
   // The same panel, not a new one: what was typed is still there.
   expect(screen.getByRole('complementary', { name: 'Orchestrator' })).toBe(panel)
   expect(within(panel).getByRole('textbox', { name: 'Message the orchestrator' })).toHaveValue('draft')
@@ -78,7 +78,7 @@ test('the workspace rail is beside the board and the ticket view, and not on the
   const rail = await screen.findByRole('navigation', { name: 'Workspaces' })
   expect(within(rail).getByRole('button', { name: /^mainbus/ })).toHaveAttribute('aria-current', 'true')
   await userEvent.click(screen.getByRole('button', { name: /First ticket/ }))
-  expect(await screen.findByText('Source: Local')).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'More' })).toBeInTheDocument()
   expect(screen.getByRole('navigation', { name: 'Workspaces' })).toBe(rail)
   unmount()
 
@@ -307,6 +307,6 @@ test('the whole app, on the board and in a ticket, has no axe violations, with l
   await screen.findByRole('button', { name: /First ticket/ })
   await expectNoAxeViolations(document.body, { region: true })
   await userEvent.click(screen.getByRole('button', { name: /First ticket/ }))
-  await screen.findByText('Source: Local')
+  await screen.findByRole('button', { name: 'More' })
   await expectNoAxeViolations(document.body, { region: true })
 })

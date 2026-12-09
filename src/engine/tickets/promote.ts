@@ -16,13 +16,13 @@ export const PROMOTE_REPORT_MAX = 60_000
  * column the ticket is in; `promotedTo` is the ticket already promoted from it, if any.
  */
 export function whyNotPromotable(ticket: Ticket, column: string, promotedTo: Ticket | null): string | null {
-  if (ticket.kind !== 'investigate') return `#${ticket.number} is a Change ticket; only an Investigate ticket's report can be promoted`
+  if (ticket.kind !== 'investigate') return `#${ticket.number} is a Change ticket; only an Investigate ticket's report can make a ticket`
   if (!ticket.report) return `#${ticket.number} has no report yet`
   if (column !== 'review' && column !== 'done') {
     const name = (COLUMNS as Record<string, string>)[column] ?? column
-    return `#${ticket.number} is in ${name}; only an Investigate ticket in Review or Done can be promoted`
+    return `#${ticket.number} is in ${name}; only an Investigate ticket in Review or Done can make a ticket from its report`
   }
-  if (promotedTo) return `#${ticket.number} was already promoted to #${promotedTo.number}`
+  if (promotedTo) return `A ticket was already made from #${ticket.number}'s report: #${promotedTo.number}`
   return null
 }
 

@@ -489,6 +489,8 @@ export interface RunSettings {
   extraInstructions: string | null
   /** The names of the roles above when saved, so one that has since left the lineup can still be named. */
   roleNames: Record<string, string>
+  /** The name of the preset these settings came from and still match; the ticket shows it. Absent for the user's own settings. */
+  preset?: string
 }
 
 /** Run settings as the ticket view saves them; the engine fills in the role names. */

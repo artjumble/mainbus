@@ -117,7 +117,7 @@ describe('links to archived tickets', () => {
     const t = makeTicket({ id: 'b1', number: 9, promotedFrom: 'a1', promotion: { from: { id: 'a1', number: 7, title: 'Why slow', archived: true }, to: null } })
     useMainbus.setState({ workspace, tickets: [t] })
     renderWithMantine(<ContextPane ticket={t} events={[]} decisions={[]} />)
-    expect(screen.getByText(/Promoted from/)).toHaveTextContent('Promoted from #7 Why slow (archived)')
+    expect(screen.getByText(/Made from the report of/)).toHaveTextContent('Made from the report of #7 Why slow (archived)')
     await userEvent.click(screen.getByRole('button', { name: '#7 Why slow' }))
     expect(useMainbus.getState().currentTicketId).toBe('a1')
   })

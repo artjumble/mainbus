@@ -105,6 +105,7 @@ describe('ticket.create with a preset', () => {
     const id = await roleIds(engine)
     const t = await newTicket(engine, { preset: 'Docs' })
     expect(t.runSettings).toEqual({
+      preset: 'Docs',
       excludedRoleIds: [id['Planner']!, id['Reviewer']!],
       roles: { [id['Implementer']!]: { model: 'sonnet', effort: 'medium' } },
       extraInstructions: null,

@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { Hold } from '../../../shared/domain'
 import { nextMonday, tomorrow } from '../../../shared/hold'
@@ -6,7 +6,7 @@ import { invoke, onEngineEvent } from '../api'
 import { HoldChip } from '../board/HoldChip'
 import { TicketCard } from '../board/TicketCard'
 import { useMainbus } from '../store'
-import { expectNoAxeViolations, makeTicket, renderWithMantine, workspace } from '../test-utils'
+import { expectNoAxeViolations, makeTicket, openMore, renderWithMantine, workspace } from '../test-utils'
 import { TicketView } from './TicketView'
 
 vi.mock('../api', () => ({ invoke: vi.fn(), onEngineEvent: vi.fn(), isSetupRequired: () => false }))
@@ -66,6 +66,11 @@ describe('the hold chip', () => {
   })
 })
 
+async function openHoldSub(): Promise<void> {
+  await openMore()
+  await userEvent.click(await screen.findByRole('menuitem', { name: "Hold (don't start)…" }))
+}
+
 describe('Hold… in the ticket view', () => {
   function show(over: Parameters<typeof makeTicket>[0] = {}) {
     const ticket = makeTicket({ title: 'Add dark mode', number: 12, manualColumn: 'ready', ...over }, { column: 'ready' })
@@ -75,14 +80,14 @@ describe('Hold… in the ticket view', () => {
   }
 
   async function pick(item: string) {
-    await userEvent.click(screen.getByRole('button', { name: 'Hold…' }))
+    await openHoldSub()
     await userEvent.click(await screen.findByRole('menuitem', { name: item }))
   }
 
   test('offers No date, Tomorrow, Monday and Pick a date', async () => {
     show()
-    await userEvent.click(screen.getByRole('button', { name: 'Hold…' }))
-    const items = (await screen.findAllByRole('menuitem')).map((i) => i.textContent)
+    await openHoldSub()
+    const items = within(screen.getAllByRole('menu').at(-1)!).getAllByRole('menuitem').map((i) => i.textContent)
     expect(items).toEqual(['No date', 'Tomorrow', 'Monday', 'Pick a date'])
   })
 
@@ -128,20 +133,23 @@ describe('Hold… in the ticket view', () => {
   test('a held ticket shows its chip in the header and Unhold, which releases it', async () => {
     const t = show({ hold: hold(null) })
     expect(screen.getByText('Held by you')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Unhold' }))
+    await openMore()
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Unhold' }))
     await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('ticket.unhold', t.id))
   })
 
-  test('a ticket that is not held has no Unhold', () => {
+  test('a ticket that is not held has no Unhold', async () => {
     show()
-    expect(screen.queryByRole('button', { name: 'Unhold' })).not.toBeInTheDocument()
+    await openMore()
+    expect(screen.queryByRole('menuitem', { name: 'Unhold' })).not.toBeInTheDocument()
   })
 
-  test('a Done ticket cannot be held', () => {
+  test('a Done ticket cannot be held', async () => {
     const ticket = makeTicket({ manualColumn: 'done' }, { column: 'done', phase: 'done' })
     useMainbus.setState({ workspace, tickets: [ticket], currentTicketId: ticket.id })
     renderWithMantine(<TicketView />)
-    expect(screen.queryByRole('button', { name: 'Hold…' })).not.toBeInTheDocument()
+    await openMore()
+    expect(screen.queryByRole('menuitem', { name: /^Hold/ })).not.toBeInTheDocument()
   })
 })
 
@@ -150,7 +158,7 @@ describe('accessibility', () => {
     const ticket = makeTicket({ title: 'Add dark mode', number: 12, manualColumn: 'ready' }, { column: 'ready' })
     useMainbus.setState({ workspace, tickets: [ticket], currentTicketId: ticket.id })
     renderWithMantine(<TicketView />)
-    await userEvent.click(screen.getByRole('button', { name: 'Hold…' }))
+    await openHoldSub()
     await screen.findByRole('menuitem', { name: 'Tomorrow' })
     await expectNoAxeViolations()
   })

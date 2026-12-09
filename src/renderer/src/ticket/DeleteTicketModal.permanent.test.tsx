@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { invoke, onEngineEvent } from '../api'
 import { useMainbus } from '../store'
 import type { TicketState } from '../../../shared/domain'
-import { expectNoAxeViolations, makeTicket, renderWithMantine, workspace } from '../test-utils'
+import { chooseFromMore, expectNoAxeViolations, makeTicket, renderWithMantine, workspace } from '../test-utils'
 import { TicketView } from './TicketView'
 
 vi.mock('../api', () => ({ invoke: vi.fn(), onEngineEvent: vi.fn(), openFolder: vi.fn(), isSetupRequired: () => false }))
@@ -51,7 +51,7 @@ function show(state: Partial<TicketState>, extra: Parameters<typeof makeTicket>[
 
 async function openStep2(): Promise<HTMLElement> {
   renderWithMantine(<TicketView />)
-  await userEvent.click(await screen.findByRole('button', { name: 'Delete…' }))
+  await chooseFromMore('Delete…')
   const first = await screen.findByRole('dialog', { name: 'Delete #131?' })
   await userEvent.click(within(first).getByRole('button', { name: 'Delete permanently instead' }))
   await screen.findByRole('dialog', { name: 'Delete #131 permanently?' })
@@ -74,7 +74,7 @@ describe('Delete permanently instead', () => {
   test('the first step still opens on Cancel, with the Won\'t do action as the main one', async () => {
     show({ column: 'backlog' })
     renderWithMantine(<TicketView />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete…' }))
+    await chooseFromMore('Delete…')
     const dialog = await screen.findByRole('dialog', { name: 'Delete #131?' })
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus())
     expect(within(dialog).getByRole('button', { name: "Move to Done as Won't do" })).toBeInTheDocument()
