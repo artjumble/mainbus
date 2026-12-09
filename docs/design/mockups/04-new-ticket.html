@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mainbus new ticket, short form</title>
+<!-- Static export of the design mockup. Sample data only. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#011627}
+a{color:#82aaff}a:hover{color:#b4ccff}
+button{font-family:inherit;cursor:pointer}
+</style>
+</head>
+<body>
+<div style="width: 720px; height: 860px; box-sizing: border-box; background: #011627; padding: 40px; font-family: Inter, system-ui, sans-serif; font-size: 14px; color: #d6deeb">
+<div role="dialog" aria-labelledby="nt" style="background: #0b2942; border: 1px solid #1d4466; border-radius: 14px; padding: 24px 28px; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; justify-content: space-between; align-items: center">
+<h1 id="nt" style="margin: 0; font-size: 18px; font-weight: 700; color: #ffffff">New ticket in mainbus</h1>
+<button aria-label="Close" style="background: transparent; border: 0; color: #b8c7d9; font-size: 20px; padding: 4px 8px">×</button>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+<fieldset style="border: 0; margin: 0; padding: 0">
+<legend style="font-size: 13px; font-weight: 600; margin-bottom: 6px">Who does it</legend>
+<div style="display: flex; background: #011627; border-radius: 8px; padding: 3px">
+<button style="flex: 1; background: #3b82f6; color: #ffffff; border: 0; border-radius: 6px; padding: 8px; font-size: 13px; font-weight: 600">Agents</button>
+<button style="flex: 1; background: transparent; color: #d6deeb; border: 0; border-radius: 6px; padding: 8px; font-size: 13px">Me</button>
+</div>
+<div style="font-size: 12px; color: #8aa1b8; margin-top: 6px; line-height: 1.4">Agents work it through the lineup</div>
+</fieldset>
+<fieldset style="border: 0; margin: 0; padding: 0">
+<legend style="font-size: 13px; font-weight: 600; margin-bottom: 6px">What kind</legend>
+<div style="display: flex; background: #011627; border-radius: 8px; padding: 3px">
+<button style="flex: 1; background: #3b82f6; color: #ffffff; border: 0; border-radius: 6px; padding: 8px; font-size: 13px; font-weight: 600">Change</button>
+<button style="flex: 1; background: transparent; color: #d6deeb; border: 0; border-radius: 6px; padding: 8px; font-size: 13px">Investigate</button>
+</div>
+<div style="font-size: 12px; color: #8aa1b8; margin-top: 6px; line-height: 1.4">Changes code and opens a PR</div>
+</fieldset>
+</div>
+
+<div>
+<label for="t" style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px">Title</label>
+<input id="t" placeholder="What needs doing" style="width: 100%; box-sizing: border-box; background: #011627; color: #d6deeb; border: 1px solid #1d4466; border-radius: 8px; padding: 11px 12px; font-family: inherit; font-size: 14px">
+</div>
+
+<div>
+<label for="w" style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 2px">In your words</label>
+<div style="font-size: 12px; color: #8aa1b8; margin-bottom: 6px">Kept exactly as you write it. Agents read this first.</div>
+<textarea id="w" rows="5" style="width: 100%; box-sizing: border-box; background: #011627; color: #d6deeb; border: 1px solid #1d4466; border-radius: 8px; padding: 11px 12px; font-family: inherit; font-size: 14px; resize: vertical"></textarea>
+</div>
+
+<div style="border-top: 1px solid #1d4466; padding-top: 14px">
+<button style="background: transparent; border: 0; color: #82aaff; font-size: 13px; font-weight: 600; padding: 0">▸ More options</button>
+<div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px">
+<span style="font-size: 12px; color: #b8c7d9; border: 1px solid #1d4466; border-radius: 12px; padding: 4px 10px">Spec</span>
+<span style="font-size: 12px; color: #b8c7d9; border: 1px solid #1d4466; border-radius: 12px; padding: 4px 10px">Acceptance criteria</span>
+<span style="font-size: 12px; color: #b8c7d9; border: 1px solid #1d4466; border-radius: 12px; padding: 4px 10px">Labels</span>
+<span style="font-size: 12px; color: #b8c7d9; border: 1px solid #1d4466; border-radius: 12px; padding: 4px 10px">Run preset: lineup defaults</span>
+<span style="font-size: 12px; color: #c5e88f; border: 1px solid #4a6b2a; border-radius: 12px; padding: 4px 10px">Blocked by #149</span>
+<span style="font-size: 12px; color: #b8c7d9; border: 1px solid #1d4466; border-radius: 12px; padding: 4px 10px">Images</span>
+<span style="font-size: 12px; color: #b8c7d9; border: 1px solid #1d4466; border-radius: 12px; padding: 4px 10px">Column: Backlog</span>
+</div>
+</div>
+
+<div style="display: flex; align-items: center; gap: 10px; padding-top: 4px">
+<span style="font-size: 12px; color: #8aa1b8; margin-right: auto">Tip: or just describe it to the orchestrator</span>
+<button style="background: #0b2942; color: #d6deeb; border: 1px solid #1d4466; border-radius: 8px; padding: 10px 16px; font-size: 14px">Create</button>
+<button style="background: #3b82f6; color: #ffffff; border: 0; border-radius: 8px; padding: 10px 16px; font-size: 14px; font-weight: 600">Create and start</button>
+</div>
+</div>
+</div>
+</body>
+</html>

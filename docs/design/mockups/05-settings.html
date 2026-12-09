@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mainbus settings, one window</title>
+<!-- Static export of the design mockup. Sample data only. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#011627}
+a{color:#82aaff}a:hover{color:#b4ccff}
+button{font-family:inherit;cursor:pointer}
+</style>
+</head>
+<body>
+<div style="width: 100%; min-height: 900px; background: #011627; color: #d6deeb; font-family: Inter, system-ui, sans-serif; font-size: 14px; display: flex; flex-wrap: wrap">
+
+<nav aria-label="Settings sections" style="flex: 1 1 220px; max-width: 260px; background: #01111d; border-right: 1px solid #12324d; padding: 24px 12px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px">
+<h1 style="margin: 0 10px 18px; font-size: 18px; font-weight: 700; color: #ffffff">Settings</h1>
+<div style="font-size: 12px; font-weight: 600; letter-spacing: .04em; color: #8aa1b8; padding: 6px 10px">MAINBUS</div>
+<a href="#" style="padding: 8px 10px; border-radius: 6px; color: #d6deeb; text-decoration: none">Appearance</a>
+<a href="#" style="padding: 8px 10px; border-radius: 6px; color: #d6deeb; text-decoration: none">Orchestrator</a>
+<a href="#" style="padding: 8px 10px; border-radius: 6px; color: #d6deeb; text-decoration: none">Voice input</a>
+<a href="#" style="padding: 8px 10px; border-radius: 6px; color: #d6deeb; text-decoration: none">Ticket folders</a>
+<a href="#" style="padding: 8px 10px; border-radius: 6px; color: #d6deeb; text-decoration: none">Window and tray</a>
+<div style="font-size: 12px; font-weight: 600; letter-spacing: .04em; color: #8aa1b8; padding: 18px 10px 6px">THIS WORKSPACE · MAINBUS</div>
+<a href="#" style="padding: 8px 10px; border-radius: 6px; color: #ffffff; background: #0b2942; text-decoration: none; font-weight: 600">General</a>
+<a href="#" style="padding: 8px 10px; border-radius: 6px; color: #d6deeb; text-decoration: none">Lineup</a>
+<a href="#" style="padding: 8px 10px; border-radius: 6px; color: #d6deeb; text-decoration: none">Setup and tests</a>
+<a href="#" style="padding: 8px 10px; border-radius: 6px; color: #d6deeb; text-decoration: none">Permissions</a>
+<div style="flex: 1"></div>
+<a href="#" style="padding: 8px 10px; font-size: 13px">Usage and time moved to Insights</a>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; padding: 28px 40px; box-sizing: border-box">
+<div style="display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px">
+<h2 style="margin: 0; font-size: 20px; font-weight: 700; color: #ffffff">General</h2>
+<span style="font-size: 12px; color: #addb67">Saved</span>
+</div>
+<p style="margin: 0 0 24px; color: #8aa1b8">Applies to the mainbus workspace only. Changes save as you make them.</p>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 32px; max-width: 820px">
+
+<div>
+<label for="bb" style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px">Base branch</label>
+<div style="font-size: 12px; color: #8aa1b8; margin-bottom: 8px">Ticket branches start from here and merge back to it</div>
+<select id="bb" style="width: 100%; background: #0b2942; color: #d6deeb; border: 1px solid #1d4466; border-radius: 8px; padding: 10px; font-family: inherit; font-size: 14px"><option>main · on origin</option></select>
+</div>
+
+<div>
+<span style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px">Name tag</span>
+<div style="font-size: 12px; color: #8aa1b8; margin-bottom: 8px">Shown in the workspace list</div>
+<div style="display: flex; gap: 8px; align-items: center">
+<span style="width: 36px; height: 36px; border-radius: 8px; background: #0f8f6f; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; color: #ffffff">MN</span>
+<input aria-label="Short label" value="MN" style="width: 80px; background: #0b2942; color: #d6deeb; border: 1px solid #1d4466; border-radius: 8px; padding: 10px; font-family: inherit; font-size: 14px">
+<select aria-label="Color" style="flex: 1; background: #0b2942; color: #d6deeb; border: 1px solid #1d4466; border-radius: 8px; padding: 10px; font-family: inherit; font-size: 14px"><option>Teal (automatic)</option></select>
+</div>
+</div>
+
+<div>
+<label for="ag" style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px">Agents running at once</label>
+<div style="font-size: 12px; color: #8aa1b8; margin-bottom: 8px">Across every ticket in this workspace</div>
+<input id="ag" type="number" value="3" style="width: 100px; background: #0b2942; color: #d6deeb; border: 1px solid #1d4466; border-radius: 8px; padding: 10px; font-family: inherit; font-size: 14px">
+</div>
+
+<div>
+<label for="au" style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px">Unattended: tickets at once</label>
+<div style="font-size: 12px; color: #8aa1b8; margin-bottom: 8px">How many Ready tickets Unattended starts at once</div>
+<input id="au" type="number" value="2" style="width: 100px; background: #0b2942; color: #d6deeb; border: 1px solid #1d4466; border-radius: 8px; padding: 10px; font-family: inherit; font-size: 14px">
+</div>
+
+<div>
+<label for="ar" style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px">Archive Done tickets after</label>
+<div style="font-size: 12px; color: #8aa1b8; margin-bottom: 8px">Archived tickets stay searchable</div>
+<select id="ar" style="width: 160px; background: #0b2942; color: #d6deeb; border: 1px solid #1d4466; border-radius: 8px; padding: 10px; font-family: inherit; font-size: 14px"><option>14 days</option></select>
+</div>
+
+</div>
+
+<div style="margin-top: 36px; max-width: 820px; border: 1px solid #1d4466; border-radius: 12px; padding: 16px 18px; background: #06203a">
+<div style="font-size: 13px; font-weight: 600; color: #ffffff; margin-bottom: 6px">Moved out of this page</div>
+<div style="line-height: 1.6; color: #b8c7d9; font-size: 13px">Lineup roles and their instructions → <a href="#">Lineup</a><br>Setup command and base branch tests → <a href="#">Setup and tests</a><br>Always-allowed commands → <a href="#">Permissions</a><br>When I close the window → <a href="#">Window and tray</a> (it is an app setting)<br>Usage, cost and where time goes → <a href="#">Insights</a></div>
+</div>
+</main>
+</div>
+</body>
+</html>
