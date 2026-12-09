@@ -89,7 +89,7 @@ describe('Update from main in the ticket view', () => {
   test('on a paused run, the dialog says the run ends and the ticket goes to Review', async () => {
     show({ column: 'in_progress', phase: 'implementing', agentStatus: 'paused', canContinue: true }, {})
     renderWithMantine(<TicketView />)
-    await chooseFromMore('Update from main')
+    await chooseFromMore(/^Update from main/)
     expect(screen.getByText(/run ends first \(it counts as stopped\)\. The ticket goes to Review afterwards, and Start again runs the lineup from a summary\./)).toBeInTheDocument()
   })
 
@@ -97,7 +97,7 @@ describe('Update from main in the ticket view', () => {
     show({ column: 'needs_you', phase: 'waiting_on_you', agentStatus: 'waiting_on_you' })
     renderWithMantine(<TicketView />)
     await openMore()
-    expect(await screen.findByRole('menuitem', { name: 'Update from main' })).toBeInTheDocument()
+    expect(await screen.findByRole('menuitem', { name: /^Update from main/ })).toBeInTheDocument()
   })
 
   test('while the branch conflicts, the button has the conflict chip look, and Merge… explains why to update first', async () => {
@@ -121,7 +121,7 @@ describe('Update from main in the ticket view', () => {
     // Only behind: Update from main waits under More, in the default look.
     expect(screen.queryByRole('button', { name: 'Update from main' })).not.toBeInTheDocument()
     await openMore()
-    expect(await screen.findByRole('menuitem', { name: 'Update from main' })).toHaveAttribute('data-update-from-main', 'behind')
+    expect(await screen.findByRole('menuitem', { name: /^Update from main/ })).toHaveAttribute('data-update-from-main', 'behind')
     await userEvent.keyboard('{Escape}')
     await userEvent.hover(screen.getByRole('button', { name: 'Merge into main' }))
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()

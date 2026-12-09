@@ -1,5 +1,5 @@
 import { Alert, Anchor, Badge, Box, Button, Center, Flex, Group, Loader, Menu, Stack, Text, Title, Tooltip } from '@mantine/core'
-import { Fragment, useCallback, useId, useEffect, useRef, useState, type ReactElement } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import { invoke } from '../api'
 import { attachToTicket, useImagePaste } from '../attachments/files'
 import { asOwnChange } from '../board/ownChanges'
@@ -403,7 +403,6 @@ function TicketBody({
         : 'Message the agent'
   const composerPlaceholder = canStart && !ended ? 'Optional instructions for the lineup' : 'Steer it, answer a question, add context'
 
-  const hintId = useId()
   const focusMore = useCallback(() => moreRef.current?.focus(), [])
   const moveMenu = useMoveMenu({
     ticket,
@@ -511,8 +510,6 @@ function TicketBody({
       <Fragment key={id}>
         {id === 'delete' && <Menu.Divider />}
         <Menu.Item
-          aria-label={spec.label}
-          aria-describedby={spec.hint ? `${hintId}-${id}` : undefined}
           disabled={spec.disabled}
           onClick={spec.run}
           color={id === 'delete' ? 'var(--mainbus-danger)' : undefined}
@@ -522,7 +519,7 @@ function TicketBody({
             {spec.label}
           </Text>
           {spec.hint && (
-            <Text size="xs" c="var(--mainbus-text-muted)" id={`${hintId}-${id}`}>
+            <Text size="xs" c="var(--mainbus-text-muted)">
               {spec.hint}
             </Text>
           )}

@@ -65,7 +65,7 @@ test('unattended mode skips a ticket blocked by another, and starts it once the 
     await page.getByRole('button', { name: 'Create' }).click()
     const second = column('Ready').getByText('Second job')
     await expect(second).toBeVisible()
-    await expect(column('Ready').getByText('Blocked by #1')).toBeVisible()
+    await expect(column('Ready').getByText('Waits on #1')).toBeVisible()
 
     // Unattended mode leaves it in Ready.
     await page.getByRole('switch', { name: 'Unattended' }).check()
@@ -85,7 +85,7 @@ test('unattended mode skips a ticket blocked by another, and starts it once the 
     await expect(announced).toContainText('ticket #1 First job was dropped on Done')
 
     await expect(column('Review').getByText('Second job')).toBeVisible({ timeout: 30_000 })
-    await expect(page.getByText('Blocked by #1')).toHaveCount(0)
+    await expect(page.getByText('Waits on #1')).toHaveCount(0)
   } finally {
     await app?.close()
     fs.rmSync(tmp, { recursive: true, force: true })

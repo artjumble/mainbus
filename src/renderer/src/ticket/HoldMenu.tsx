@@ -1,5 +1,5 @@
 import { Button, Group, Menu, Modal, Stack, Text, TextInput } from '@mantine/core'
-import { useId, useState, type ReactElement } from 'react'
+import { useState, type ReactElement } from 'react'
 import { dateInputValue, fromDateInput, nextMonday, tomorrow } from '../../../shared/hold'
 
 interface Props {
@@ -13,13 +13,12 @@ interface Props {
  */
 export function useHoldMenu({ onHold }: Props): { item: ReactElement; dialogs: ReactElement } {
   const [picking, setPicking] = useState(false)
-  const hintId = useId()
   const item = (
     <Menu.Sub position="left-start">
       <Menu.Sub.Target>
-        <Menu.Sub.Item aria-label="Hold (don't start)…" aria-describedby={hintId}>
+        <Menu.Sub.Item>
           <Text size="sm">Hold (don&apos;t start)…</Text>
-          <Text size="xs" c="var(--mainbus-text-muted)" id={hintId}>
+          <Text size="xs" c="var(--mainbus-text-muted)">
             Unattended and the orchestrator skip it
           </Text>
         </Menu.Sub.Item>

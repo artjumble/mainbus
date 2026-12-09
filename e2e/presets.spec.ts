@@ -65,8 +65,9 @@ test('a ticket created with the Docs preset starts with only the Implementer, on
     await page.getByLabel('Preset').selectOption('Docs')
     await page.getByRole('button', { name: 'Create' }).click()
     const backlog = page.getByRole('region', { name: 'Backlog' })
-    await expect(backlog.getByText('Custom run')).toBeVisible()
     await backlog.getByText('Document hello').click()
+    // The header names the preset the settings came from.
+    await expect(page.getByText('Change · Docs')).toBeVisible()
 
     // Start it: only the Implementer runs, on Sonnet at medium effort, and it goes through to Review.
     await page.getByRole('button', { name: 'Start', exact: true }).click()

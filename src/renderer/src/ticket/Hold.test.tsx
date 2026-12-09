@@ -68,7 +68,7 @@ describe('the hold chip', () => {
 
 async function openHoldSub(): Promise<void> {
   await openMore()
-  await userEvent.click(await screen.findByRole('menuitem', { name: "Hold (don't start)…" }))
+  await userEvent.click(await screen.findByRole('menuitem', { name: /^Hold \(don't start\)…/ }))
 }
 
 describe('Hold… in the ticket view', () => {

@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { chooseFromMore } from './ticketActions'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -55,11 +56,11 @@ test("Delete… closes a ticket as Won't do; its dependents stay blocked until r
     await page.getByRole('combobox', { name: /Blocked by/ }).click()
     await page.getByRole('option', { name: '#1 Old plan' }).click()
     await page.getByRole('button', { name: 'Create' }).click()
-    await expect(column('Ready').getByText('Blocked by #1')).toBeVisible()
+    await expect(column('Ready').getByText('Waits on #1')).toBeVisible()
 
     // Delete… on #1 opens the dialog: Cancel is focused, and #2 is listed with an unchecked box.
     await page.getByRole('button', { name: /Old plan/ }).click()
-    await page.getByRole('button', { name: 'Delete…' }).click()
+    await chooseFromMore(page, 'Delete…')
     const dialog = page.getByRole('dialog', { name: 'Delete #1?' })
     await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
     await expect(dialog.getByRole('list', { name: 'Tickets blocked by #1' })).toContainText('#2 Follow-up')
@@ -75,25 +76,24 @@ test("Delete… closes a ticket as Won't do; its dependents stay blocked until r
 
     // #2 stays blocked, and the chip names it.
     await page.getByRole('button', { name: /^← .* board$/ }).click()
-    await expect(column('Ready').getByText("Blocked by #1 (won't do)")).toBeVisible()
+    await expect(column('Ready').getByText("Waits on #1 (won't do)")).toBeVisible()
 
     // Moving #1 out of Done clears it: no badge, and #2 is blocked by an ordinary open ticket again.
     await column('Done').focus()
     await page.getByRole('button', { name: /won't do:\s*Old plan/ }).click()
-    await page.getByRole('button', { name: 'Move to…' }).click()
-    await page.getByRole('menuitem', { name: 'Backlog' }).click()
+    await chooseFromMore(page, 'Move to…', 'Backlog')
     await expect(page.locator('[data-wont-do-badge]')).toHaveCount(0)
     await expect(page.getByText("This ticket was closed as Won't do.")).toHaveCount(0)
 
     // Closing it again, this time removing it as #2's blocker, frees #2.
-    await page.getByRole('button', { name: 'Delete…' }).click()
+    await chooseFromMore(page, 'Delete…')
     const again = page.getByRole('dialog', { name: 'Delete #1?' })
     await again.getByRole('checkbox', { name: 'Remove #1 as its blocker' }).check()
     await again.getByRole('button', { name: "Move to Done as Won't do" }).click()
     await expect(again).toHaveCount(0)
     await page.getByRole('button', { name: /^← .* board$/ }).click()
     await expect(column('Ready').getByText('Follow-up')).toBeVisible()
-    await expect(page.getByText(/Blocked by #1/)).toHaveCount(0)
+    await expect(page.getByText(/Waits on #1/)).toHaveCount(0)
   } finally {
     await app?.close()
     fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })

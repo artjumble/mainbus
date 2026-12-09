@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { chooseFromMore } from './ticketActions'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -56,13 +57,14 @@ test('a Ready ticket held until tomorrow is released when the fake clock passes 
 
     // Hold… > Tomorrow, from the ticket view; the header says when it ends.
     await ready.getByText('Wait for the API').click()
-    await page.getByRole('button', { name: 'Hold…' }).click()
-    await page.getByRole('menuitem', { name: 'Tomorrow' }).click()
+    await chooseFromMore(page, "Hold (don't start)…", 'Tomorrow')
     const tomorrow = new Date()
     tomorrow.setDate(tomorrow.getDate() + 1)
     const chip = `Held until ${tomorrow.toLocaleDateString('en-US', { weekday: 'short' })}`
     await expect(page.getByText(chip)).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Unhold' })).toBeVisible()
+    await page.getByRole('button', { name: 'More', exact: true }).click()
+    await expect(page.getByRole('menuitem', { name: 'Unhold' })).toBeVisible()
+    await page.keyboard.press('Escape')
 
     // On the board the card carries the chip too.
     await page.getByRole('button', { name: /^← .* board$/ }).click()

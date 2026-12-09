@@ -874,7 +874,7 @@ describe('Run setup again', () => {
   test('is offered on a ticket with a folder while no role works, and runs the setup for the ticket', async () => {
     const ticket = showWithFolder({ phase: 'not_started', agentStatus: null, column: 'ready' })
     renderWithMantine(<TicketView />)
-    await chooseFromMore('Re-run setup (npm ci)')
+    await chooseFromMore(/^Re-run setup \(npm ci\)/)
     expect(mockInvoke).toHaveBeenCalledWith('ticket.runSetup', ticket.id)
   })
 

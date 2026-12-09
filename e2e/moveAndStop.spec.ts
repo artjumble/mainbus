@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { chooseFromMore } from './ticketActions'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -51,8 +52,7 @@ test('Move and stop ends a working agent and moves the ticket', async () => {
     await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
 
     // Cancel changes nothing.
-    await page.getByRole('button', { name: 'Move to…' }).click()
-    await page.getByRole('menuitem', { name: 'Backlog' }).click()
+    await chooseFromMore(page, 'Move to…', 'Backlog')
     const dialog = page.getByRole('dialog', { name: 'Move to Backlog' })
     await expect(dialog).toContainText('stops its agent')
     await dialog.getByRole('button', { name: 'Cancel' }).click()
@@ -60,8 +60,7 @@ test('Move and stop ends a working agent and moves the ticket', async () => {
     await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
 
     // Move and stop: the agent stops and the ticket is in Backlog.
-    await page.getByRole('button', { name: 'Move to…' }).click()
-    await page.getByRole('menuitem', { name: 'Backlog' }).click()
+    await chooseFromMore(page, 'Move to…', 'Backlog')
     await page.getByRole('dialog', { name: 'Move to Backlog' }).getByRole('button', { name: 'Move and stop' }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0)
