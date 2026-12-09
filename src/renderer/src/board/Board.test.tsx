@@ -1084,7 +1084,10 @@ describe('the header and the column titles stay in sight while the board scrolls
   test('a card scrolled into view stops below the header and the titles', () => {
     showBoard(makeTicket({ title: 'Scrolled to' }, { column: 'backlog' }))
     renderWithMantine(<Board />)
-    const card = screen.getByRole('button', { name: /Scrolled to/ }).closest<HTMLElement>('[style*="scroll-margin-top"]')!
+    const title = screen.getByRole('button', { name: /Scrolled to/ })
+    // The title is what gets focus, and takes the wrapper's margin through a variable.
+    expect(title.style.scrollMarginTop).toContain('--card-scroll-margin')
+    const card = title.closest<HTMLElement>('[data-ticket-id]')!
     expect(card.style.scrollMarginTop).toContain('--board-header-h')
   })
 })
