@@ -181,7 +181,7 @@ export function gridStyle(needsYouCollapsed: boolean): CSSProperties {
 }
 
 /** A lane is a fill a step away from the ground, with no outline and square corners, unlike the cards on it. */
-const LANE = 'var(--mainbus-color-lane)'
+const LANE = 'var(--mainbus-surface-sunken)'
 
 /** A lane's fill: the Needs you tint, the working tint under a card being dragged over a lane, else the lane colour. */
 const laneFill = (id: Column, isOver = false): string =>

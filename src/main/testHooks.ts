@@ -52,7 +52,7 @@ export function testWindowSizeFromEnv(env: NodeJS.ProcessEnv): { width: number; 
 /**
  * Whether the main window opens maximized. It always does, except in a scripted test run (MAINBUS_HOME set and a
  * fake runtime), which keeps the fixed 1280×800 content size its layouts are written for unless `MAINBUS_TEST_MAXIMIZED=1`
- * asks for the normal launch.
+ * asks for the normal launch, which also applies the minimum window size (1280×800, or the screen's usable area if smaller).
  */
 export function launchMaximizedFromEnv(env: NodeJS.ProcessEnv): boolean {
   return !trayTestHookFromEnv(env) || env['MAINBUS_TEST_MAXIMIZED'] === '1'

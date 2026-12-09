@@ -81,7 +81,7 @@ test('a card dropped in the empty space at the bottom of a full-height lane move
     await page.mouse.up()
     await expect(column(page, 'Ready').getByRole('button', { name: /Drop me low/ })).toBeVisible()
     await expect(column(page, 'Backlog').getByRole('button', { name: /Drop me low/ })).toHaveCount(0)
-    await expect(column(page, 'Ready')).toHaveCSS('background-color', await laneTint(page, '--mainbus-color-lane'))
+    await expect(column(page, 'Ready')).toHaveCSS('background-color', await laneTint(page, '--mainbus-surface-sunken'))
   })
 })
 

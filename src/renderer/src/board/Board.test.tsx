@@ -608,7 +608,7 @@ describe('lanes', () => {
       expect(lane.style.getPropertyValue('--paper-radius')).toMatch(/^0(px|rem)?$/)
     }
     const fill = (name: string): string => screen.getByRole('region', { name }).style.background
-    for (const name of ['Backlog', 'Ready', 'In progress', 'Review', 'Done']) expect(fill(name)).toContain('--mainbus-color-lane')
+    for (const name of ['Backlog', 'Ready', 'In progress', 'Review', 'Done']) expect(fill(name)).toContain('--mainbus-surface-sunken')
     // The Needs you tint.
     expect(fill('Needs you')).toContain('--mantine-color-needs-0')
 
@@ -1063,11 +1063,11 @@ describe('the header and the column titles stay in sight while the board scrolls
     for (const name of ['Backlog', 'Ready', 'In progress', 'Review']) {
       const title = sticky(name)
       expect(title.style.top).toContain('--board-header-h')
-      expect(title.style.background).toContain('--mainbus-color-lane')
+      expect(title.style.background).toContain('--mainbus-surface-sunken')
       expect(title).toContainElement(within(screen.getByRole('region', { name })).getByTestId('column-count'))
     }
     // The strips: the count and the vertical title stay together.
-    expect(sticky('Done').style.background).toContain('--mainbus-color-lane')
+    expect(sticky('Done').style.background).toContain('--mainbus-surface-sunken')
     expect(sticky('Needs you, no tickets').style.background).toContain('--mantine-color-needs-0')
     // A lane that clipped with overflow hidden would be the scroll container the title sticks in.
     for (const name of ['Done', 'Needs you, no tickets']) {

@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import * as sdk from '@anthropic-ai/claude-agent-sdk'
-import { app, BrowserWindow, dialog, Menu, nativeTheme, net, powerSaveBlocker, protocol, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, Menu, nativeTheme, net, powerSaveBlocker, protocol, screen, session, shell } from 'electron'
 import { createEngine, type Engine } from '../engine'
 import { runCommand, type CommandRunner } from '../engine/git/command'
 import { FakeGh } from '../engine/git/fakeGh'
@@ -32,7 +32,7 @@ import { recordingNotifier, recordTrayView, type TrayTestHook } from './tray/rec
 import { MODEL_SCHEME, modelFilePath } from './modelProtocol'
 import { allowPermission } from './permissions'
 import { launchMaximizedFromEnv, testClockStartFromEnv, testReposFromEnv, testWindowSizeFromEnv, trayTestHookFromEnv, voiceFakeFromEnv } from './testHooks'
-import { mainWindowOptions } from './windowOptions'
+import { mainWindowOptions, minimumWindowSize } from './windowOptions'
 import { WindowTheme } from './windowTheme'
 
 // Electron's fs treats a .asar file as a folder, so deleting a ticket's scratch folder that holds an agent's
@@ -161,8 +161,14 @@ function createWindow(): BrowserWindow {
     const given = ((globalThis as { __mainbusWindowIcons?: Record<number, string> }).__mainbusWindowIcons ??= {})
     given[win.id] = windowIcon
   }
-  // Opens maximized; 1280×800 is the size it restores to.
-  if (launchMaximizedFromEnv(process.env)) win.maximize()
+  // Opens maximized; 1280×800 is the size it restores to, and the smallest it can be made, or the screen's usable area if that is smaller.
+  // A scripted run keeps its fixed size and no minimum (its specs use smaller windows) unless it asks for the normal launch.
+  // setMinimumSize, not minWidth in the options: with useContentSize (test runs) those would limit the content size.
+  if (launchMaximizedFromEnv(process.env)) {
+    const { width, height } = minimumWindowSize(screen.getDisplayMatching(win.getBounds()).workAreaSize)
+    win.setMinimumSize(width, height)
+    win.maximize()
+  }
 
   // With agents open, closing the window hides it to the tray instead. Electron can't wait for an async answer,
   // so the close is always held back and the tray controller then hides the window or quits.

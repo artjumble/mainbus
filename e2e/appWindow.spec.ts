@@ -6,7 +6,7 @@ import { makeRepo } from './artboardHelpers'
 
 const root = path.resolve(import.meta.dirname, '..')
 
-// Other specs keep a window with a 1280×800 content size on every OS; MAINBUS_TEST_MAXIMIZED=1 asks for the normal, maximized launch.
+// Other specs keep a window with a 1280×800 content size on every OS; MAINBUS_TEST_MAXIMIZED=1 asks for the normal, maximized launch, which also has the minimum window size.
 test('the main window opens maximized, and the window and the tray use the app icon', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mainbus-icon-'))
   let app: ElectronApplication | undefined
@@ -27,6 +27,26 @@ test('the main window opens maximized, and the window and the tray use the app i
     })
     const page = await app.firstWindow()
     await expect(page.getByRole('button', { name: 'Add workspace' })).toBeVisible()
+    await expect.poll(() => app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isMaximized())).toBe(true)
+    // The window can't be made smaller than 1280×800, or than the screen's usable area where that is smaller (the macOS runner).
+    const minimum = await app.evaluate(({ BrowserWindow, screen }) => {
+      const win = BrowserWindow.getAllWindows()[0]!
+      const work = screen.getDisplayMatching(win.getBounds()).workAreaSize
+      const [width, height] = win.getMinimumSize()
+      return { width, height, expectedWidth: Math.min(1280, work.width), expectedHeight: Math.min(800, work.height) }
+    })
+    expect(minimum.width).toBe(minimum.expectedWidth)
+    expect(minimum.height).toBe(minimum.expectedHeight)
+    const shrunk = await app.evaluate(async ({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows()[0]!
+      win.unmaximize()
+      win.setSize(900, 700)
+      const [width, height] = win.getSize()
+      win.maximize()
+      return { width, height }
+    })
+    expect(shrunk.width).toBeGreaterThanOrEqual(minimum.width)
+    expect(shrunk.height).toBeGreaterThanOrEqual(minimum.height)
     await expect.poll(() => app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isMaximized())).toBe(true)
     // Each window was given the 256 px app icon from resources/icons, and Electron can load it.
     const icons = await app.evaluate(({ BrowserWindow, nativeImage }) => {

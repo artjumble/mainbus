@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mainbus finished tickets: Done and Archive in one view</title>
+<!-- Static export of the design mockup. Sample data only. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#011627}
+a{color:#82aaff}a:hover{color:#b4ccff}
+button{font-family:inherit;cursor:pointer}
+</style>
+</head>
+<body>
+<div style="width: 100%; min-height: 900px; background: #011627; color: #d6deeb; font-family: Inter, system-ui, sans-serif; font-size: 14px; display: flex; flex-wrap: wrap">
+<main style="flex: 999 1 640px; min-width: 0; padding: 18px 28px; box-sizing: border-box">
+<a href="Main.dc.html" style="font-size: 13px; text-decoration: none">← mainbus board</a>
+<h1 style="margin: 8px 0 0; font-size: 22px; font-weight: 700; color: #ffffff">Finished tickets</h1>
+<nav aria-label="Which finished tickets" style="display: flex; gap: 4px; margin-top: 10px; border-bottom: 1px solid #12324d">
+<a href="#" style="padding: 9px 14px; color: #b8c7d9; text-decoration: none">On the board <span style="color: #8aa1b8">14</span></a>
+<a href="#" style="padding: 9px 14px; color: #ffffff; text-decoration: none; border-bottom: 2px solid #3b82f6; font-weight: 600">Archived <span style="color: #8aa1b8">204</span></a>
+<a href="#" style="padding: 9px 14px; color: #b8c7d9; text-decoration: none">All</a>
+</nav>
+<div aria-label="Filter tickets" style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px">
+<input type="search" aria-label="Search finished tickets" placeholder="Search finished tickets" style="background: #0b2942; color: #d6deeb; border: 1px solid #1d4466; border-radius: 8px; padding: 9px 12px; width: 280px; font-family: inherit; font-size: 13px">
+<div role="group" aria-label="Show tickets owned by" style="display: flex; background: #06203a; border: 1px solid #1d4466; border-radius: 8px; padding: 2px">
+<button aria-pressed="true" style="background: #12324d; color: #ffffff; border: 0; border-radius: 6px; padding: 6px 10px; font-size: 13px; font-weight: 600">All</button>
+<button aria-pressed="false" style="background: transparent; color: #d6deeb; border: 0; border-radius: 6px; padding: 6px 10px; font-size: 13px">Mine</button>
+<button aria-pressed="false" style="background: transparent; color: #d6deeb; border: 0; border-radius: 6px; padding: 6px 10px; font-size: 13px">Agents'</button>
+</div>
+<button style="background: transparent; color: #b8c7d9; border: 1px solid #1d4466; border-radius: 14px; padding: 6px 12px; font-size: 12px">Outcome: any ▾</button>
+<button style="background: transparent; color: #b8c7d9; border: 1px solid #1d4466; border-radius: 14px; padding: 6px 12px; font-size: 12px">Kind: any ▾</button>
+<button style="background: transparent; color: #b8c7d9; border: 1px solid #1d4466; border-radius: 14px; padding: 6px 12px; font-size: 12px">Label: any ▾</button>
+<button style="background: transparent; color: #b8c7d9; border: 1px solid #1d4466; border-radius: 14px; padding: 6px 12px; font-size: 12px">Finished: any time ▾</button>
+
+</div>
+<div style="display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 10px 12px; background: #0a1f33; border: 1px solid #1d4466; border-radius: 8px">
+<span style="font-size: 13px; color: #d6deeb">2 selected</span>
+<button style="background: #0b2942; color: #d6deeb; border: 1px solid #1d4466; border-radius: 6px; padding: 6px 12px; font-size: 13px">Restore to board</button>
+<button style="background: transparent; color: #82aaff; border: 0; padding: 6px 4px; font-size: 13px">Clear</button>
+</div>
+<p style="margin: 10px 0 0; font-size: 12px; color: #8aa1b8">Archived tickets still count as done for blockers and usage</p>
+<h2 style="margin: 16px 0 6px; font-size: 13px; font-weight: 700; color: #8aa1b8">FINISHED IN NOVEMBER 2026</h2>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 8px; ">
+<input type="checkbox" aria-label="Select #218" style="width: 16px; height: 16px; accent-color: #3b82f6">
+<span style="flex: 0 0 auto; font-size: 12px; font-weight: 700; color: #011627; background: #addb67; border-radius: 4px; padding: 2px 7px">Done</span>
+<div style="flex: 1; min-width: 0"><a href="#" style="color: #ffffff; text-decoration: none; font-size: 14px">#218 Human-owned tickets 4: "Ask the orchestrator about this ticket" and a Mine / Agents / All filter</a><div style="font-size: 12px; color: #8aa1b8; margin-top: 2px">tickets · board · orchestrator · ui</div></div>
+<a href="#" style="font-size: 12px">PR #214</a>
+<span style="flex: 0 0 110px; font-size: 12px; color: #8aa1b8; text-align: right">Nov 23</span>
+<span style="flex: 0 0 72px; text-align: right"></span>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 8px; background: #0b2942;">
+<input type="checkbox" aria-label="Select #217" style="width: 16px; height: 16px; accent-color: #3b82f6">
+<span style="flex: 0 0 auto; font-size: 12px; font-weight: 700; color: #011627; background: #addb67; border-radius: 4px; padding: 2px 7px">Done</span>
+<div style="flex: 1; min-width: 0"><a href="#" style="color: #ffffff; text-decoration: none; font-size: 14px">#217 Human-owned tickets 3: create them and convert either way</a><div style="font-size: 12px; color: #8aa1b8; margin-top: 2px">tickets · ui · orchestrator</div></div>
+<a href="#" style="font-size: 12px">PR #213</a>
+<span style="flex: 0 0 110px; font-size: 12px; color: #8aa1b8; text-align: right">Nov 23</span>
+<span style="flex: 0 0 72px; text-align: right"><button style="background: #0b2942; color: #d6deeb; border: 1px solid #1d4466; border-radius: 6px; padding: 5px 10px; font-size: 12px">Restore</button></span>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 8px; ">
+<input type="checkbox" aria-label="Select #216" style="width: 16px; height: 16px; accent-color: #3b82f6">
+<span style="flex: 0 0 auto; font-size: 12px; font-weight: 700; color: #011627; background: #addb67; border-radius: 4px; padding: 2px 7px">Done</span>
+<div style="flex: 1; min-width: 0"><a href="#" style="color: #ffffff; text-decoration: none; font-size: 14px">#216 Human-owned tickets 2: "You" badge and accent on the board</a><div style="font-size: 12px; color: #8aa1b8; margin-top: 2px">tickets · board · accessibility</div></div>
+<a href="#" style="font-size: 12px">PR #212</a>
+<span style="flex: 0 0 110px; font-size: 12px; color: #8aa1b8; text-align: right">Nov 23</span>
+<span style="flex: 0 0 72px; text-align: right"></span>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 8px; ">
+<input type="checkbox" aria-label="Select #214" style="width: 16px; height: 16px; accent-color: #3b82f6">
+<span style="flex: 0 0 auto; font-size: 12px; font-weight: 700; color: #011627; background: #addb67; border-radius: 4px; padding: 2px 7px">Done</span>
+<div style="flex: 1; min-width: 0"><a href="#" style="color: #ffffff; text-decoration: none; font-size: 14px">#214 Workspace rail stays expanded after tabbing out</a><div style="font-size: 12px; color: #8aa1b8; margin-top: 2px">workspaces · accessibility · bug · e2e</div></div>
+<a href="#" style="font-size: 12px">PR #210</a>
+<span style="flex: 0 0 110px; font-size: 12px; color: #8aa1b8; text-align: right">Nov 23</span>
+<span style="flex: 0 0 72px; text-align: right"></span>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 8px; ">
+<input type="checkbox" aria-label="Select #213" style="width: 16px; height: 16px; accent-color: #3b82f6">
+<span style="flex: 0 0 auto; font-size: 12px; font-weight: 700; color: #011627; background: #addb67; border-radius: 4px; padding: 2px 7px">Done</span>
+<div style="flex: 1; min-width: 0"><a href="#" style="color: #ffffff; text-decoration: none; font-size: 14px">#213 Orchestrator panel resize handle: a 44 px target</a><div style="font-size: 12px; color: #8aa1b8; margin-top: 2px">ui · accessibility · orchestrator</div></div>
+<a href="#" style="font-size: 12px">PR #209</a>
+<span style="flex: 0 0 110px; font-size: 12px; color: #8aa1b8; text-align: right">Nov 23</span>
+<span style="flex: 0 0 72px; text-align: right"></span>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 8px; ">
+<input type="checkbox" aria-label="Select #212" style="width: 16px; height: 16px; accent-color: #3b82f6">
+<span style="flex: 0 0 auto; font-size: 12px; font-weight: 700; color: #011627; background: #addb67; border-radius: 4px; padding: 2px 7px">Done</span>
+<div style="flex: 1; min-width: 0"><a href="#" style="color: #ffffff; text-decoration: none; font-size: 14px">#212 Investigate: human-owned tickets with a distinct look on the board</a><div style="font-size: 12px; color: #8aa1b8; margin-top: 2px">tickets · board · investigate</div></div>
+<span style="font-size: 12px; color: #8aa1b8">no PR</span>
+<span style="flex: 0 0 110px; font-size: 12px; color: #8aa1b8; text-align: right">Nov 23</span>
+<span style="flex: 0 0 72px; text-align: right"></span>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 8px; ">
+<input type="checkbox" aria-label="Select #146" style="width: 16px; height: 16px; accent-color: #3b82f6">
+<span style="flex: 0 0 auto; font-size: 12px; font-weight: 700; color: #d6deeb; background: #2a3f55; border-radius: 4px; padding: 2px 7px">Won't do</span>
+<div style="flex: 1; min-width: 0"><a href="#" style="color: #ffffff; text-decoration: none; font-size: 14px">#146 Superseded: macOS release workflow</a><div style="font-size: 12px; color: #8aa1b8; margin-top: 2px">platform · macos</div></div>
+<span style="font-size: 12px; color: #8aa1b8">no PR</span>
+<span style="flex: 0 0 110px; font-size: 12px; color: #8aa1b8; text-align: right">Nov 22</span>
+<span style="flex: 0 0 72px; text-align: right"></span>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 8px; ">
+<input type="checkbox" aria-label="Select #209" style="width: 16px; height: 16px; accent-color: #3b82f6">
+<span style="flex: 0 0 auto; font-size: 12px; font-weight: 700; color: #011627; background: #addb67; border-radius: 4px; padding: 2px 7px">Done</span>
+<div style="flex: 1; min-width: 0"><a href="#" style="color: #ffffff; text-decoration: none; font-size: 14px">#209 Small-screen e2e failures: controls overlap below 1280x800</a><div style="font-size: 12px; color: #8aa1b8; margin-top: 2px">e2e · platform · layout · ui</div></div>
+<a href="#" style="font-size: 12px">PR #205</a>
+<span style="flex: 0 0 110px; font-size: 12px; color: #8aa1b8; text-align: right">Nov 22</span>
+<span style="flex: 0 0 72px; text-align: right"></span>
+</div>
+</div>
+<a href="#" style="display: inline-block; margin-top: 12px; font-size: 13px">Show 50 more</a>
+</main>
+<aside aria-label="Orchestrator" style="flex: 0 0 340px; background: #04182b; border-left: 1px solid #12324d; display: flex; flex-direction: column; min-height: 900px; box-sizing: border-box">
+<div style="padding: 14px 16px; border-bottom: 1px solid #12324d">
+<div style="display: flex; justify-content: space-between; align-items: center"><h2 style="margin: 0; font-size: 15px; font-weight: 700; color: #ffffff">Orchestrator</h2><span style="font-size: 12px; color: #8aa1b8">Opus 5.5 · Medium</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px"><span style="font-size: 12px; color: #d6deeb; background: #0b2942; border: 1px solid #1d4466; border-radius: 12px; padding: 3px 9px">Focus: mainbus</span></div>
+<a href="#" style="display: block; margin-top: 10px; font-size: 12px; color: #f6c69a; background: #3a2416; border: 1px solid #8a5a32; border-radius: 8px; padding: 6px 10px; text-decoration: none">3 waiting in Needs you · answer them there</a>
+</div>
+<div style="flex: 1; padding: 14px 16px; display: flex; flex-direction: column; gap: 14px; overflow: hidden">
+<a href="#" style="font-size: 12px; text-align: center; text-decoration: none; color: #8aa1b8">Earlier: 48 messages · summarized</a>
+<div style="align-self: flex-end; max-width: 85%; background: #0b2942; border: 1px solid #1d4466; border-radius: 10px; padding: 9px 12px; font-size: 13px; line-height: 1.45">these numbers seem high for a lot of use. Is it ok?</div>
+<button aria-expanded="false" style="align-self: flex-start; background: transparent; border: 1px solid #12324d; border-radius: 8px; color: #8aa1b8; font-size: 12px; padding: 5px 10px; text-align: left">▸ Worked 9s · read 2 files, searched code</button>
+<div style="font-size: 13px; line-height: 1.55; color: #d6deeb"><strong style="color: #ffffff">It's fine.</strong> About 5,500 tokens, cached after the first turn. The real cost is long tool output, which <a href="#">#197</a> and <a href="#">#208</a> already cut. The real risk is focus, not cost.<div style="margin-top: 6px"><a href="#" style="font-size: 12px">Show full answer</a></div></div>
+<div style="align-self: flex-end; max-width: 85%; background: #0b2942; border: 1px solid #1d4466; border-radius: 10px; padding: 9px 12px; font-size: 13px; line-height: 1.45">make tickets for the measurement idea</div>
+<button aria-expanded="false" style="align-self: flex-start; background: transparent; border: 1px solid #12324d; border-radius: 8px; color: #8aa1b8; font-size: 12px; padding: 5px 10px; text-align: left">▸ Worked 4s · created 2 tickets</button>
+<div style="font-size: 13px; line-height: 1.55; color: #d6deeb">Created two tickets in Backlog:<div style="display: flex; flex-direction: column; gap: 6px; margin-top: 8px"><a href="#" style="display: block; background: #0b2942; border: 1px solid #1d4466; border-radius: 8px; padding: 8px 10px; text-decoration: none; color: #d6deeb">#242 · Measure prompt length against task success</a><a href="#" style="display: block; background: #0b2942; border: 1px solid #1d4466; border-radius: 8px; padding: 8px 10px; text-decoration: none; color: #d6deeb">#243 · Per-turn context meter</a></div></div>
+</div>
+<div style="padding: 12px 16px 16px; border-top: 1px solid #12324d">
+<div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px"><button style="background: transparent; color: #b8c7d9; border: 1px solid #1d4466; border-radius: 14px; padding: 5px 10px; font-size: 12px">What needs me?</button><button style="background: transparent; color: #b8c7d9; border: 1px solid #1d4466; border-radius: 14px; padding: 5px 10px; font-size: 12px">Plan the npm work</button><button style="background: transparent; color: #b8c7d9; border: 1px solid #1d4466; border-radius: 14px; padding: 5px 10px; font-size: 12px">Status everywhere</button></div>
+
+<div style="display: flex; gap: 8px"><input id="orch-msg" aria-label="Message the orchestrator" placeholder="Ask for status, create tickets, start or stop agents" style="flex: 1; min-width: 0; background: #0b2942; color: #d6deeb; border: 1px solid #1d4466; border-radius: 8px; padding: 10px; font-family: inherit; font-size: 13px"><button style="background: #3b82f6; color: #ffffff; border: 0; border-radius: 8px; padding: 9px 12px; font-size: 13px; font-weight: 600">Send</button></div>
+</div>
+</aside>
+</div>
+</body>
+</html>

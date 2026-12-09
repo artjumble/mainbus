@@ -197,7 +197,7 @@ export const TicketCard = memo(function TicketCard({ ticket, cleaningUp = false,
       style={{
         cursor: 'pointer',
         // A thick accent on the left edge besides the badge, so it shows without color too; after `bd`, so it wins.
-        ...(mine ? { borderLeftWidth: 4, borderLeftColor: 'var(--mainbus-color-yours)' } : {}),
+        ...(mine ? { borderLeftWidth: 4, borderLeftColor: 'var(--mainbus-human)' } : {}),
         ...(recent && !reducedMotion ? { animationDelay: `-${Date.now() - changedAt!}ms` } : {})
       }}
       onClick={() => onOpen(ticket.id)}
