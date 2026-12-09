@@ -51,7 +51,7 @@ test.each(['light', 'dark'] as const)('%s looks exactly as it did before the the
   // in it, nor the board's lane and card border, added since.
   const now = resolvedVariables(id)
   const before = Object.keys(now)
-    .filter((k) => !/^--mantine-color-[a-z]+(Light|Dark)-|^--mainbus-color-(lane|card-border|yours)$|^--mainbus-(tooltip|menu-item-hover)|^--mainbus-code-|^--mainbus-rail-/.test(k))
+    .filter((k) => !/^--mantine-color-[a-z]+(Light|Dark)-|^--mainbus-color-card-border$|^--mainbus-(bg|surface|surface-sunken|border|text|text-strong|text-muted|primary|link|success|human|danger|attention-(text|border|fill))$|^--mainbus-(tooltip|menu-item-hover)|^--mainbus-code-|^--mainbus-rail-/.test(k))
     .sort()
   expect(Object.fromEntries(before.map((k) => [k, now[k]]))).toMatchSnapshot()
 })
@@ -90,6 +90,12 @@ describe.each(THEME_IDS)('%s', (id) => {
   const dimmed = color('dimmed')
 
   test('has every token: the palette, ten shades of each named colour, and a neutral ramp in a dark theme', () => {
+    const { attention, ...flat } = def.tokens
+    for (const v of [...Object.values(flat), ...Object.values(attention)]) expect(v).toMatch(HEX)
+    expect(Object.keys(def.tokens).sort()).toEqual(
+      ['attention', 'bg', 'border', 'danger', 'human', 'link', 'primary', 'success', 'surface', 'surfaceSunken', 'text', 'textMuted', 'textStrong'].sort()
+    )
+    expect(Object.keys(attention).sort()).toEqual(['border', 'fill', 'text'])
     for (const v of Object.values(def.palette)) expect(v).toMatch(HEX)
     expect(Object.keys(def.palette).sort()).toEqual(
       ['anchor', 'border', 'cardBorder', 'dimmed', 'error', 'ground', 'lane', 'raised', 'strongBorder', 'surface', 'text', 'yours'].sort()
@@ -124,9 +130,20 @@ describe.each(THEME_IDS)('%s', (id) => {
     expect(color('anchor')).toBe(def.palette.anchor)
     expect(color('error')).toBe(def.palette.error)
     expect(vars['--mainbus-color-strong-border']).toBe(def.palette.strongBorder)
-    expect(vars['--mainbus-color-lane']).toBe(def.palette.lane)
+    expect(vars['--mainbus-surface-sunken']).toBe(def.palette.lane)
+    // The palette fields with the same job as a token are that token.
+    const t = def.tokens
+    expect(def.palette).toMatchObject({
+      ground: t.bg, surface: t.surface, lane: t.surfaceSunken, border: t.border, text: t.text, dimmed: t.textMuted, anchor: t.link, yours: t.human, error: t.danger
+    })
+    const emitted = {
+      bg: t.bg, surface: t.surface, 'surface-sunken': t.surfaceSunken, border: t.border, text: t.text, 'text-strong': t.textStrong,
+      'text-muted': t.textMuted, primary: t.primary, link: t.link, 'attention-text': t.attention.text, 'attention-border': t.attention.border,
+      'attention-fill': t.attention.fill, success: t.success, human: t.human, danger: t.danger
+    }
+    for (const [name, value] of Object.entries(emitted)) expect(vars[`--mainbus-${name}`], name).toBe(value)
     expect(vars['--mainbus-color-card-border']).toBe(def.palette.cardBorder)
-    expect(vars['--mainbus-color-yours']).toBe(def.palette.yours)
+    expect(vars['--mainbus-human']).toBe(def.palette.yours)
   })
 
   test('a lane is a step away from the ground, and from the cards on it', () => {
@@ -160,12 +177,12 @@ describe.each(THEME_IDS)('%s', (id) => {
       ['dimmed on the working tint (a drop target)', dimmed, color('working-0')],
       ['dimmed on the needs tint (the Needs you column, a permission card)', dimmed, color('needs-0')],
       ['text on the needs tint', text, color('needs-0')],
-      ['a lane heading on the lane', text, vars['--mainbus-color-lane']],
-      ['a lane count and its placeholder on the lane', dimmed, vars['--mainbus-color-lane']],
+      ['a lane heading on the lane', text, vars['--mainbus-surface-sunken']],
+      ['a lane count and its placeholder on the lane', dimmed, vars['--mainbus-surface-sunken']],
       ['placeholder on a surface', color('placeholder'), surface],
-      ['the You badge on the ground', vars['--mainbus-color-yours'], ground],
-      ['the You badge on a surface', vars['--mainbus-color-yours'], surface],
-      ['the You badge on the lane', vars['--mainbus-color-yours'], vars['--mainbus-color-lane']],
+      ['the You badge on the ground', vars['--mainbus-human'], ground],
+      ['the You badge on a surface', vars['--mainbus-human'], surface],
+      ['the You badge on the lane', vars['--mainbus-human'], vars['--mainbus-surface-sunken']],
       // Floating surfaces, as Mantine paints them: a popover, menu, hover card, combobox list and notification are on
       // the surface (white in light, dark-6 in dark; the combobox list is dark-7 in dark).
       ['tooltip text on its background', vars['--mainbus-tooltip-fg'], vars['--mainbus-tooltip-bg']],
@@ -220,6 +237,30 @@ describe.each(THEME_IDS)('%s', (id) => {
     })
   })
 
+  describe('semantic tokens meet rule 29 (4.5:1)', () => {
+    const t = def.tokens
+    const grounds: [string, string][] = [['bg', t.bg], ['a surface', t.surface], ['a sunken surface (a lane)', t.surfaceSunken]]
+    const onGrounds: [string, string, string][] = grounds.flatMap(([g, bg]): [string, string, string][] => [
+      [`text on ${g}`, t.text, bg],
+      [`text-strong on ${g}`, t.textStrong, bg],
+      [`text-muted (meta and 12 px help) on ${g}`, t.textMuted, bg],
+      [`link on ${g}`, t.link, bg],
+      [`success on ${g}`, t.success, bg],
+      [`human on ${g}`, t.human, bg],
+      [`danger on ${g}`, t.danger, bg],
+      [`attention text on ${g}`, t.attention.text, bg]
+    ])
+    test.each([
+      ...onGrounds,
+      ['text on the attention fill', t.text, t.attention.fill],
+      ['text-muted (12 px meta) on the attention fill', t.textMuted, t.attention.fill],
+      ['attention text on the attention fill', t.attention.text, t.attention.fill],
+      ['white on the primary fill', white, t.primary]
+    ])('%s', (_name, fg, bg) => {
+      expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(4.5)
+    })
+  })
+
   describe('large text and meaningful marks meet 3:1', () => {
     test.each([
       ['the focus ring (the primary fill) on the ground', vars['--mantine-primary-color-filled'], ground],
@@ -227,13 +268,13 @@ describe.each(THEME_IDS)('%s', (id) => {
       ['the recently-changed outline on the ground', color('working-5'), ground],
       ['the working dot on the ground', color('working-filled'), ground],
       ['the border of a card that needs you', color('needs-6'), ground],
-      ['the accent of your card on the lane', vars['--mainbus-color-yours'], vars['--mainbus-color-lane']],
-      ['the accent of your card on a lane a card is dragged over', vars['--mainbus-color-yours'], color('working-0')],
-      ['the accent of your card on the ground', vars['--mainbus-color-yours'], ground],
-      ['a card border on the lane', vars['--mainbus-color-card-border'], vars['--mainbus-color-lane']],
+      ['the accent of your card on the lane', vars['--mainbus-human'], vars['--mainbus-surface-sunken']],
+      ['the accent of your card on a lane a card is dragged over', vars['--mainbus-human'], color('working-0')],
+      ['the accent of your card on the ground', vars['--mainbus-human'], ground],
+      ['a card border on the lane', vars['--mainbus-color-card-border'], vars['--mainbus-surface-sunken']],
       ['a card border on a lane a card is dragged over', vars['--mainbus-color-card-border'], color('working-0')],
       ['the border of a card that needs you on the Needs you tint', color('needs-6'), color('needs-0')],
-      ['the dashed border of a failed card on the lane', vars['--mainbus-color-strong-border'], vars['--mainbus-color-lane']],
+      ['the dashed border of a failed card on the lane', vars['--mainbus-color-strong-border'], vars['--mainbus-surface-sunken']],
       ['the dashed border of a failed card', vars['--mainbus-color-strong-border'], ground],
       ['the border of the active role in the lineup strip', color('working-6'), color('working-light')]
     ])('%s', (_name, fg, bg) => {

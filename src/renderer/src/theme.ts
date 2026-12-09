@@ -68,6 +68,39 @@ export interface Palette {
   error: string
 }
 
+/**
+ * The redesign's semantic tokens (docs/design/REDESIGN-SPEC.md section 10): what components name instead of a raw colour.
+ * Every text token is 4.5:1 on bg, surface and surfaceSunken (theme.test.ts); `palette` takes its fields of the same job from them.
+ */
+export interface Tokens {
+  /** The app background. */
+  bg: string
+  /** Cards and inputs. */
+  surface: string
+  /** Lanes and filter groups. */
+  surfaceSunken: string
+  /** Card and input borders. */
+  border: string
+  /** Body text. */
+  text: string
+  /** Titles. */
+  textStrong: string
+  /** Meta text and help. */
+  textMuted: string
+  /** The fill of the one primary button per area, under white text. */
+  primary: string
+  /** Links and text buttons. */
+  link: string
+  /** Needs you only: its text, border and fill. */
+  attention: { text: string; border: string; fill: string }
+  /** Met, Done, positive status. */
+  success: string
+  /** Human-owned tickets. */
+  human: string
+  /** Destructive items and errors. */
+  danger: string
+}
+
 /** A colour of the theme's source that was made lighter or darker so its text and marks meet their contrast. */
 export interface Adjusted {
   use: string
@@ -99,6 +132,7 @@ export interface ThemeDef {
   /** Shown under the theme picker while the theme is selected. Optional. */
   credit?: ThemeCredit
   palette: Palette
+  tokens: Tokens
   code: CodeTokens
   colors: Record<NamedColor, MantineColorsTuple>
   /** Mantine's own neutral ramp (`dark-0` to `dark-9`), which its components use in the dark scheme. Dark themes only. */
@@ -178,20 +212,37 @@ const yellowLight: MantineColorsTuple = [
   '#5c3d00'
 ]
 
+const lightTokens: Tokens = {
+  bg: GROUND.light,
+  surface: '#fff',
+  surfaceSunken: '#EAEAE5',
+  border: '#CFCFCA',
+  text: '#1F1F1F',
+  textStrong: '#000000',
+  textMuted: grayLight[6],
+  primary: workingLight[6],
+  link: workingLight[6],
+  attention: { text: needsLight[7], border: needsLight[6], fill: needsLight[0] },
+  success: '#276E33',
+  human: '#8A3FC4',
+  danger: redLight[6]
+}
+
 const light: ThemeDef = {
+  tokens: lightTokens,
   palette: {
-    ground: GROUND.light,
-    surface: '#fff',
+    ground: lightTokens.bg,
+    surface: lightTokens.surface,
     raised: grayLight[0],
-    text: '#1F1F1F',
-    dimmed: grayLight[6],
-    lane: '#EAEAE5',
-    border: '#CFCFCA',
+    text: lightTokens.text,
+    dimmed: lightTokens.textMuted,
+    lane: lightTokens.surfaceSunken,
+    border: lightTokens.border,
     cardBorder: '#82827C',
-    yours: '#8A3FC4',
+    yours: lightTokens.human,
     strongBorder: DEFAULT_THEME.colors.dark[6],
-    anchor: workingLight[6],
-    error: redLight[6]
+    anchor: lightTokens.link,
+    error: lightTokens.danger
   },
   // Nothing in the app draws green; Light and Dark keep Mantine's.
   code: { keyword: '#CF222E', string: '#0A3069', number: '#0550AE', function: '#8250DF', comment: '#57606A', type: '#953800', variable: '#116329', addition: '#116329', deletion: '#82071E' },
@@ -284,20 +335,37 @@ const neutralDark: MantineColorsTuple = [
   '#121211'
 ]
 
+const darkTokens: Tokens = {
+  bg: neutralDark[7],
+  surface: neutralDark[6],
+  surfaceSunken: '#252523',
+  border: neutralDark[4],
+  text: neutralDark[0],
+  textStrong: '#FFFFFF',
+  textMuted: neutralDark[2],
+  primary: workingDark[6],
+  link: workingDark[7],
+  attention: { text: needsDark[7], border: needsDark[6], fill: needsDark[0] },
+  success: '#8CE99A',
+  human: '#C99BF0',
+  danger: redDark[7]
+}
+
 const dark: ThemeDef = {
+  tokens: darkTokens,
   palette: {
-    ground: neutralDark[7],
-    surface: neutralDark[6],
+    ground: darkTokens.bg,
+    surface: darkTokens.surface,
     raised: neutralDark[5],
-    text: neutralDark[0],
-    dimmed: neutralDark[2],
-    lane: '#252523',
-    border: neutralDark[4],
+    text: darkTokens.text,
+    dimmed: darkTokens.textMuted,
+    lane: darkTokens.surfaceSunken,
+    border: darkTokens.border,
     cardBorder: '#74746D',
-    yours: '#C99BF0',
+    yours: darkTokens.human,
     strongBorder: neutralDark[2],
-    anchor: workingDark[7],
-    error: redDark[7]
+    anchor: darkTokens.link,
+    error: darkTokens.danger
   },
   code: { keyword: '#FF7B72', string: '#A5D6FF', number: '#79C0FF', function: '#D2A8FF', comment: '#8B949E', type: '#FFA657', variable: '#7EE787', addition: '#7EE787', deletion: '#FFA198' },
   colors: { needs: needsDark, working: workingDark, gray: grayDark, red: redDark, yellow: yellowDark, green: DEFAULT_THEME.colors.green },
@@ -312,27 +380,45 @@ const dark: ThemeDef = {
 /*
  * Night Owl's colours that were changed (`adjusted` below):
  *   dimmed text   #5f7e97 → #8ca6bc (4.3:1 on the ground and 3.5:1 on a card; via Night Owl's own #89a4bb)
- *   error text    #EF5350 → #F26B68 (4.3:1 on a card)
+ *   error text    #EF5350 → #FF8F8F (4.3:1 on a card at #F26B68; the redesign's danger token)
  *   Working fill  #82AAFF → #246AFF (white on it is only 2.3:1)
  *   Needs fill    #F78C6C → #DA3B0C (white on it is only 2.4:1)
  *   red fill      #EF5350 → #D51713 (white on it is only 3.5:1)
  *   gray fill     #5f7e97 → #5B7890 (white on it is 4.3:1)
  */
+// The redesign's values (docs/design/REDESIGN-SPEC.md section 10), except text-muted: the drawn #8aa1b8 is 4.37:1 on a hovered row.
+const nightOwlTokens: Tokens = {
+  bg: GROUND['night-owl'], // editor.background
+  surface: '#0B2942', // tab.activeBackground
+  surfaceSunken: '#06203A',
+  border: '#1D4466',
+  text: '#D6DEEB', // editor.foreground
+  textStrong: '#FFFFFF',
+  textMuted: '#8CA6BC',
+  primary: '#2563EB',
+  link: '#82AAFF',
+  attention: { text: '#F6C69A', border: '#8A5A32', fill: '#3A2416' },
+  success: '#ADDB67',
+  human: '#C792EA',
+  danger: '#FF8F8F'
+}
+
 const nightOwl: ThemeDef = {
   credit: { author: 'Sarah Drasner', license: 'MIT', url: 'https://github.com/sdras/night-owl-vscode-theme' },
+  tokens: nightOwlTokens,
   palette: {
-    ground: GROUND['night-owl'], // editor.background
-    surface: '#0B2942', // tab.activeBackground
+    ground: nightOwlTokens.bg,
+    surface: nightOwlTokens.surface,
     raised: '#1D3B53', // editor.selectionBackground
-    text: '#D6DEEB', // editor.foreground
-    dimmed: '#8CA6BC',
-    lane: '#04203A',
-    border: '#122D42', // focusBorder
+    text: nightOwlTokens.text,
+    dimmed: nightOwlTokens.textMuted,
+    lane: nightOwlTokens.surfaceSunken,
+    border: nightOwlTokens.border,
     cardBorder: '#58789A',
-    yours: '#C792EA',
+    yours: nightOwlTokens.human,
     strongBorder: '#8CA6BC',
-    anchor: '#82AAFF',
-    error: '#F26B68'
+    anchor: nightOwlTokens.link,
+    error: nightOwlTokens.danger
   },
   code: { keyword: '#C792EA', string: '#ECC48D', number: '#F78C6C', function: '#82AAFF', comment: '#7F9999', type: '#FFCB8B', variable: '#7FDBCA', addition: '#ADDB67', deletion: '#EF5350' },
   colors: {
@@ -346,7 +432,7 @@ const nightOwl: ThemeDef = {
   neutral: ['#D6DEEB', '#B6C4D4', '#8CA6BC', '#5F7E97', '#2A4D6B', '#1D3B53', '#0B2942', GROUND['night-owl'], '#01111F', '#000B14'],
   adjusted: [
     { use: 'dimmed text', original: '#5f7e97', adjusted: '#8CA6BC' },
-    { use: 'error text', original: '#EF5350', adjusted: '#F26B68' },
+    { use: 'error text', original: '#EF5350', adjusted: '#FF8F8F' },
     { use: 'Working fill under white text', original: '#82AAFF', adjusted: '#246AFF' },
     { use: 'Needs you fill under white text', original: '#F78C6C', adjusted: '#DA3B0C' },
     { use: 'red fill under white text', original: '#EF5350', adjusted: '#D51713' },
@@ -365,21 +451,38 @@ const nightOwl: ThemeDef = {
  *   yellow text   #E0AF02 → #866901 (1.8:1 on its tint)
  *   gray fill     #90A7B2 → #495F6A (2.5:1 under white text)
  */
+const lightOwlTokens: Tokens = {
+  bg: GROUND['light-owl'], // sideBar.background
+  surface: '#FBFBFB', // editor.background
+  surfaceSunken: '#E6E6E6',
+  border: '#D9D9D9', // input.border
+  text: '#403F53', // editor.foreground
+  textStrong: '#1F1E2E',
+  textMuted: '#495F6A',
+  primary: '#2D5EC7',
+  link: '#2D5EC7',
+  attention: { text: '#9C2A08', border: '#B9320A', fill: '#FEF3EE' },
+  success: '#06704F',
+  human: '#7A3DAF',
+  danger: '#C12321'
+}
+
 const lightOwl: ThemeDef = {
   credit: { author: 'Sarah Drasner', license: 'MIT', url: 'https://github.com/sdras/night-owl-vscode-theme' },
+  tokens: lightOwlTokens,
   palette: {
-    ground: GROUND['light-owl'], // sideBar.background
-    surface: '#FBFBFB', // editor.background
+    ground: lightOwlTokens.bg,
+    surface: lightOwlTokens.surface,
     raised: '#D3E8F8', // list.hoverBackground
-    text: '#403F53', // editor.foreground
-    dimmed: '#495F6A',
-    lane: '#E6E6E6',
-    border: '#D9D9D9', // input.border
+    text: lightOwlTokens.text,
+    dimmed: lightOwlTokens.textMuted,
+    lane: lightOwlTokens.surfaceSunken,
+    border: lightOwlTokens.border,
     cardBorder: '#7E7E7E',
-    yours: '#7A3DAF',
+    yours: lightOwlTokens.human,
     strongBorder: '#435761',
-    anchor: '#2D5EC7',
-    error: '#C12321'
+    anchor: lightOwlTokens.link,
+    error: lightOwlTokens.danger
   },
   code: { keyword: '#994CC3', string: '#B04A48', number: '#AA0982', function: '#2D5EC7', comment: '#5F6676', type: '#111111', variable: '#087478', addition: '#06704F', deletion: '#C12321' },
   colors: {
@@ -476,6 +579,7 @@ function darkVariants(name: NamedColor, tuple: MantineColorsTuple): Record<strin
 // Mantine has no theme field for the page background, default border and the rest of the palette, so set them here.
 function cssVariablesResolverOf(def: ThemeDef, scheme: ThemeScheme): CSSVariablesResolver {
   const p = def.palette
+  const t = def.tokens
   return (theme) => {
     const variables: Record<string, string> = {
       '--mantine-color-body': p.ground,
@@ -494,9 +598,22 @@ function cssVariablesResolverOf(def: ThemeDef, scheme: ThemeScheme): CSSVariable
       '--mainbus-menu-item-hover': scheme === 'light' ? 'var(--mantine-color-gray-1)' : p.raised,
       '--mainbus-tooltip-bg': p.text,
       '--mainbus-tooltip-fg': p.surface,
-      '--mainbus-color-lane': p.lane,
       '--mainbus-color-card-border': p.cardBorder,
-      '--mainbus-color-yours': p.yours,
+      '--mainbus-bg': t.bg,
+      '--mainbus-surface': t.surface,
+      '--mainbus-surface-sunken': t.surfaceSunken,
+      '--mainbus-border': t.border,
+      '--mainbus-text': t.text,
+      '--mainbus-text-strong': t.textStrong,
+      '--mainbus-text-muted': t.textMuted,
+      '--mainbus-primary': t.primary,
+      '--mainbus-link': t.link,
+      '--mainbus-attention-text': t.attention.text,
+      '--mainbus-attention-border': t.attention.border,
+      '--mainbus-attention-fill': t.attention.fill,
+      '--mainbus-success': t.success,
+      '--mainbus-human': t.human,
+      '--mainbus-danger': t.danger,
       ...Object.fromEntries(Object.entries(def.code).map(([token, color]) => [`--mainbus-code-${token}`, color])),
       ...Object.fromEntries(
         Object.entries(RAIL_TILES).flatMap(([k, { tint, deep }]) => [

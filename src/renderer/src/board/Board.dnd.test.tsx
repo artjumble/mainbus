@@ -281,13 +281,13 @@ describe('moving a card by keyboard', () => {
     layOutColumns()
     renderWithMantine(<Board />)
     const ready = screen.getByRole('region', { name: 'Ready' })
-    expect(ready.style.background).toContain('--mainbus-color-lane')
+    expect(ready.style.background).toContain('--mainbus-surface-sunken')
     handle(ticket.number).focus()
     await userEvent.keyboard(' ')
     await userEvent.keyboard('{ArrowRight}')
     await vi.waitFor(() => expect(ready.style.background).toContain('--mantine-color-working-0'))
     await userEvent.keyboard('{Escape}')
-    await vi.waitFor(() => expect(ready.style.background).toContain('--mainbus-color-lane'))
+    await vi.waitFor(() => expect(ready.style.background).toContain('--mainbus-surface-sunken'))
   })
 
   test('the board clips sideways, before, during and after a carry, so a card carried past its edge grows no scrollbar', async () => {
