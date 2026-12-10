@@ -4,7 +4,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
-import { WINDOW_SIZES, closeDetailsIfNarrow, openDetailsIfNarrow, sizeEnv, sizeSuffix } from './windowSize'
+import { WINDOW_SIZES, sizeEnv, sizeSuffix } from './windowSize'
+import { openTab } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -64,16 +65,26 @@ for (const size of WINDOW_SIZES) {
       await page.getByRole('button', { name: 'Start', exact: true }).click()
 
       // The Planner hands off at once; the Implementer then loops on a failing command.
+      // The failing calls are inside their turn's tool group: open it.
+      const openGroups = async (): Promise<void> => {
+        for (const group of await page.locator('[data-event="tool_group"]').all()) {
+          const toggle = group.getByRole('button').first()
+          if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+        }
+      }
+      await expect(page.locator('[data-event="tool_group"]').first()).toBeVisible()
+      await openGroups()
       await expect(page.getByText('Error: test timed out after 5000ms').first()).toBeVisible()
-      // A narrow ticket view keeps the Activity section in the side pane, behind Details.
+      // The Activity is on the Usage and time tab.
       const activity = page.getByRole('region', { name: 'Activity' })
 
       // 1. The detector fires.
       await advance(app, 3)
       await expect(page.locator('[data-stuck-chip]').first()).toBeVisible()
       await expect(page.locator('[data-stuck-evidence]')).toContainText('Bash failed 5 times in a row: npm test')
-      await openDetailsIfNarrow(page)
+      await openTab(page, 'Usage and time')
       await expect(activity.getByText('Implementer looks stuck: same failing command 5 times (detected by Mainbus)')).toBeVisible()
+      await openTab(page, 'Conversation')
 
       // 2. Mainbus gives the orchestrator a turn of its own (no message of the user), and it proposes a redirect; the user confirms it.
       await advance(app, 0.2)
@@ -85,12 +96,15 @@ for (const size of WINDOW_SIZES) {
       await expect(page.locator('[data-event="redirected"]')).toContainText('Timeouts are ruled out; check the shared fixtures instead.')
 
       // 3. The agent keeps looping, and the detector fires again (hits are at least five minutes apart).
+      await openGroups()
       await expect(page.getByRole('main').getByText('Error: test timed out after 5000ms', { exact: true })).toHaveCount(10)
       await advance(app, 6)
+      await openTab(page, 'Usage and time')
       await expect(activity.getByText('Implementer still looks stuck after the redirect: same failing command 10 times (detected by Mainbus)')).toBeVisible()
 
       // 4. The agent fired again: the orchestrator is woken again, proposes a replacement, and the user confirms it.
       await advance(app, 1)
+      await openTab(page, 'Conversation')
       await expect(panel.locator('[data-event="wake"]')).toHaveCount(2)
       const replace = panel.getByRole('group', { name: /^Proposal: Replace the Implementer on / })
       await replace.getByRole('button', { name: 'Replace Implementer' }).click()
@@ -101,7 +115,6 @@ for (const size of WINDOW_SIZES) {
       await expect(page.getByText('Reviewer: the fix looks right.')).toBeVisible()
       await expect(page.locator('[data-event="error"]')).toHaveCount(0)
 
-      await closeDetailsIfNarrow(page)
       // The thread: the divider, and the handoff block, open to begin with; it can be closed.
       await expect(page.locator('[data-event="replaced"]')).toContainText('Implementer replaced')
       const block = page.getByRole('button', { name: /Handoff from the previous run/ })
@@ -125,7 +138,7 @@ for (const size of WINDOW_SIZES) {
       await expect(previous).toHaveCount(0)
 
       // Activity has every step, with who suggested and who confirmed.
-      await openDetailsIfNarrow(page)
+      await openTab(page, 'Usage and time')
       await expect(activity.getByText('Implementer looks stuck: same failing command 5 times (detected by Mainbus)')).toBeVisible()
       await expect(
         activity.getByText('Redirected Implementer: Timeouts are ruled out; check the shared fixtures instead. (suggested by the orchestrator, confirmed by you)')
