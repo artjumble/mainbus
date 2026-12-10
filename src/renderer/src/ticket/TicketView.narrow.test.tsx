@@ -37,7 +37,7 @@ test('wide: the side pane is inline and there is no Details button', async () =>
   const restore = layoutWidth(1000)
   try {
     renderWithMantine(<TicketView />)
-    expect(await screen.findByRole('region', { name: 'Activity' })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Your words' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Details' })).not.toBeInTheDocument()
   } finally {
     restore()
@@ -50,11 +50,11 @@ test('wide: the handle resizes the side pane and the width is remembered', async
   try {
     const user = userEvent.setup()
     renderWithMantine(<TicketView />)
-    const handle = await screen.findByRole('separator', { name: 'Resize ticket details' })
+    const handle = await screen.findByRole('separator', { name: 'Resize ticket summary' })
     expect(handle).toHaveAttribute('aria-valuenow', '380')
     expect(handle).toHaveAttribute('aria-valuemax', '596')
     handle.focus()
-    await user.keyboard('{ArrowRight}')
+    await user.keyboard('{ArrowLeft}')
     expect(handle).toHaveAttribute('aria-valuenow', '396')
     expect(localStorage.getItem('mainbus.ticketContextWidth')).toBe('396')
     await user.keyboard('{End}')
@@ -65,12 +65,25 @@ test('wide: the handle resizes the side pane and the width is remembered', async
   }
 })
 
+test('narrow: Details is only offered where the summary shows, not on Brief', async () => {
+  const restore = layoutWidth(700)
+  try {
+    const user = userEvent.setup()
+    renderWithMantine(<TicketView />)
+    await screen.findByRole('button', { name: 'Details' })
+    await user.click(screen.getByRole('tab', { name: 'Brief' }))
+    expect(screen.queryByRole('button', { name: 'Details' })).not.toBeInTheDocument()
+  } finally {
+    restore()
+  }
+})
+
 test('narrow: there is no handle', async () => {
   const restore = layoutWidth(700)
   try {
     renderWithMantine(<TicketView />)
     await screen.findByRole('button', { name: 'Details' })
-    expect(screen.queryByRole('separator', { name: 'Resize ticket details' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('separator', { name: 'Resize ticket summary' })).not.toBeInTheDocument()
   } finally {
     restore()
   }
@@ -83,12 +96,12 @@ test('narrow: the side pane is behind Details, and Escape closes it', async () =
     renderWithMantine(<TicketView />)
     const details = await screen.findByRole('button', { name: 'Details' })
     expect(details).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByRole('region', { name: 'Activity' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Your words' })).not.toBeInTheDocument()
     await user.click(details)
-    expect(await screen.findByRole('region', { name: 'Activity' })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Your words' })).toBeInTheDocument()
     expect(details).toHaveAttribute('aria-expanded', 'true')
     await user.keyboard('{Escape}')
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Activity' })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Your words' })).not.toBeInTheDocument())
     expect(details).toHaveFocus()
   } finally {
     restore()

@@ -50,13 +50,17 @@ describe('where the mic button is', () => {
 
   test('a ticket\'s context: "Add to your words" and the Spec; a Done ticket has neither (it is read-only)', async () => {
     const open = makeTicket({ spec: 'Add a toggle' })
-    const { unmount } = renderWithVoice(<ContextPane ticket={open} events={[]} decisions={[]} />, { respond })
+    const { unmount } = renderWithVoice(<ContextPane ticket={open} />, { respond })
+    await settled()
+    expect(mics()).toEqual(['Into: Add to your words'])
+    // The spec's box (and its mic) opens with Edit.
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }))
     await settled()
     expect(mics()).toEqual(['Into: Add to your words', 'Into: Spec'])
     unmount()
     const done = makeTicket({ spec: 'Add a toggle' }, { column: 'done', phase: 'done' })
-    renderWithVoice(<ContextPane ticket={done} events={[]} decisions={[]} />, { respond })
-    await screen.findByRole('textbox', { name: 'Spec' })
+    renderWithVoice(<ContextPane ticket={done} />, { respond })
+    await screen.findByText('Add a toggle')
     expect(mics()).toEqual([])
   })
 

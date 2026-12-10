@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { replyBox } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 const axeSource = fs.readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8')
@@ -56,7 +57,7 @@ test('a permission for a heredoc command shows as a code block, and an orchestra
     await page.getByLabel('In your words').fill('Add a limiter')
     await page.getByRole('button', { name: 'Create' }).click()
     await page.getByRole('button', { name: /Alpha/ }).click()
-    await page.getByLabel('First message (starts the lineup)').fill('Please add the limiter')
+    await replyBox(page).fill('Please add the limiter')
     await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
     await expect(page.locator('[data-event="permission"]')).toContainText('Planner wants to run')
     await page.getByRole('button', { name: /^← .* board$/ }).click()
@@ -134,7 +135,7 @@ test('answering permissions in the inbox one after another, each card arrives wi
     await page.getByLabel('In your words').fill('Add a limiter')
     await page.getByRole('button', { name: 'Create' }).click()
     await page.getByRole('button', { name: /Alpha/ }).click()
-    await page.getByLabel('First message (starts the lineup)').fill('Please add the limiter')
+    await replyBox(page).fill('Please add the limiter')
     await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
     await expect(page.locator('[data-event="permission"]')).toContainText('Planner wants to run')
     await page.getByRole('button', { name: /^← .* board$/ }).click()

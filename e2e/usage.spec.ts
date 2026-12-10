@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { openTab } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -60,9 +61,10 @@ test("a ticket's view shows its usage and where its time went, per role, after i
     await expect(review.getByText(/\bmins?\b|\btime\b/i)).toHaveCount(0)
     await review.getByText('Add hello').click()
 
+    // Usage and time is a tab, with both sections open.
+    await openTab(page, 'Usage and time')
     const usage = page.getByRole('region', { name: 'Usage' })
-    await expect(usage.getByRole('button', { name: 'Show' })).toHaveAttribute('aria-expanded', 'false')
-    await usage.getByRole('button', { name: 'Show' }).click()
+    await expect(usage.getByRole('button', { name: 'Hide' })).toHaveAttribute('aria-expanded', 'true')
     // 100 + 200 + 300 input over the three roles, three turns of a minute each, $0.10 each.
     await expect(usage.getByText('600 input · 30 output · 3k cache read · 0 cache write · 3 turns · 3m')).toBeVisible()
     await expect(usage.getByText('$0.30')).toBeVisible()
@@ -71,8 +73,7 @@ test("a ticket's view shows its usage and where its time went, per role, after i
 
     // Where the time went, from the same run.
     const time = page.getByRole('region', { name: 'Time' })
-    await expect(time.getByRole('button', { name: 'Show' })).toHaveAttribute('aria-expanded', 'false')
-    await time.getByRole('button', { name: 'Show' }).click()
+    await expect(time.getByRole('button', { name: 'Hide' })).toHaveAttribute('aria-expanded', 'true')
     await expect(time.getByText(/from the first start to Review/)).toBeVisible()
     await expect(time.getByText(/pnpm test × 1/)).toBeVisible()
     for (const role of ['Planner', 'Implementer', 'Reviewer']) await expect(time.getByText(role, { exact: true })).toBeVisible()

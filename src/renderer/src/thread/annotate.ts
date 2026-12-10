@@ -1,3 +1,4 @@
+import { isAutoAllowedNotice } from '../../../shared/autoAllowed'
 import type { StoredEvent, ThreadEvent, ThreadRun } from '../../../shared/events'
 
 /** What the thread shows around one event, beyond the event itself. */
@@ -39,8 +40,12 @@ const HIDDEN = new Set<ThreadEvent['kind']>([
  * Annotates a ticket's thread (every run, oldest first) with each event's role, where a new ticket run begins,
  * where a group of tool rows begins, and the handoff labels. An event whose run is not in `runs` counts as a
  * ticket run of its own, of an unknown role.
+ *
+ * With `fold`, a group also takes in the thinking and the "Allowed by unattended mode" notices that come while it is
+ * open (of the same agent run), and a turn's end closes it.
  */
-export function annotate(events: StoredEvent[], runs: Record<string, ThreadRun>): Annotation[] {
+export function annotate(events: StoredEvent[], runs: Record<string, ThreadRun>, options: { fold?: boolean } = {}): Annotation[] {
+  const fold = options.fold === true
   const called = new Set<string>()
   for (const { event } of events) if (event.kind === 'tool_call') called.add(event.id)
   const ticketRunOf = (e: StoredEvent): string => runs[e.runId]?.ticketRunId ?? e.runId
@@ -62,7 +67,11 @@ export function annotate(events: StoredEvent[], runs: Record<string, ThreadRun>)
     let toolGroupStart = false
     let toolGroup: number | undefined
     const hidden = HIDDEN.has(event.kind) || (event.kind === 'tool_result' && called.has(event.id))
-    if (!hidden) {
+    if (fold && event.kind === 'turn_end') {
+      toolRun = null
+    } else if (fold && toolRun === stored.runId && (event.kind === 'thinking' || isAutoAllowedNotice(event))) {
+      toolGroup = groupStart
+    } else if (!hidden) {
       const toolRow = event.kind === 'tool_call' || event.kind === 'tool_result'
       toolGroupStart = toolRow && (newRun || toolRun !== stored.runId)
       if (toolGroupStart) groupStart = i

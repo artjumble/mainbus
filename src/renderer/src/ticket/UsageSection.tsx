@@ -72,8 +72,8 @@ function Row({ label, usage }: { label: string; usage: UsageTotals | null }): Re
  * What the ticket's agents used: collapsed to start with, in the ticket view only (never on cards, the rail or
  * chips). Hidden before the first run.
  */
-export function UsageSection({ events, runs }: { events: StoredEvent[]; runs: Record<string, ThreadRun> }): ReactElement | null {
-  const [open, setOpen] = useState(false)
+export function UsageSection({ events, runs, defaultOpen = false }: { events: StoredEvent[]; runs: Record<string, ThreadRun>; defaultOpen?: boolean }): ReactElement | null {
+  const [open, setOpen] = useState(defaultOpen)
   if (Object.keys(runs).length === 0) return null
   const usage = ticketUsage(events, runs)
   return (

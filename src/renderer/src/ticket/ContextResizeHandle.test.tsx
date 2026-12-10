@@ -67,3 +67,35 @@ test('has no axe violations', async () => {
   const { handle } = setup()
   await expectNoAxeViolations(handle.parentElement as HTMLElement)
 })
+
+describe('on the right side (the column to its right)', () => {
+  function setupRight() {
+    const onChange = vi.fn()
+    renderWithMantine(<ContextResizeHandle side="right" width={500} max={700} onChange={onChange} />)
+    return { onChange, handle: screen.getByRole('separator', { name: 'Resize ticket summary' }) }
+  }
+
+  test('dragging left widens and dragging right narrows', () => {
+    const { handle, onChange } = setupRight()
+    fireEvent.pointerDown(handle, { pointerId: 1, clientX: 500, button: 0 })
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 450 })
+    expect(onChange).toHaveBeenLastCalledWith(550, false)
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 600 })
+    expect(onChange).toHaveBeenLastCalledWith(400, false)
+    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 600 })
+    expect(onChange).toHaveBeenLastCalledWith(400, true)
+  })
+
+  test('ArrowLeft widens, ArrowRight narrows; Home, End and Enter work as before', async () => {
+    const { handle, onChange } = setupRight()
+    handle.focus()
+    await userEvent.keyboard('{ArrowLeft}')
+    expect(onChange).toHaveBeenLastCalledWith(516, true)
+    await userEvent.keyboard('{ArrowRight}')
+    expect(onChange).toHaveBeenLastCalledWith(484, true)
+    await userEvent.keyboard('{End}')
+    expect(onChange).toHaveBeenLastCalledWith(700, true)
+    await userEvent.keyboard('{Home}')
+    expect(onChange).toHaveBeenLastCalledWith(380, true)
+  })
+})

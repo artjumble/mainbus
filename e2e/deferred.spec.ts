@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { replyBox } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -51,7 +52,7 @@ test('a decision put off with Later… > Tomorrow leaves Needs you, and is back 
     await page.getByLabel('In your words').fill('Add hello.txt')
     await page.getByRole('button', { name: 'Create' }).click()
     await page.getByRole('button', { name: /Add hello file/ }).click()
-    await page.getByLabel('First message (starts the lineup)').fill('Please add hello.txt')
+    await replyBox(page).fill('Please add hello.txt')
     await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
     await expect(page.locator('[data-event="decision"]')).toContainText('Where should hello.txt go?')
     await page.getByRole('button', { name: /^← .* board$/ }).click()

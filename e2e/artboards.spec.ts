@@ -2,6 +2,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { ALL_THEMES, backToBoard, createTicket, expectFullHeightLanes, makeRepo, openTicket, shot, withArtboard } from './artboardHelpers'
 import { chooseFromMore } from './ticketActions'
+import { openTab, replyBox } from './ticketPage'
 
 /**
  * One test per wireframe artboard (docs/wireframes/): each builds the artboard's situation with FakeRuntime in a temporary
@@ -51,7 +52,7 @@ test('Board: workspaces with counts, a card in every column, the Fleet line, a s
     for (const title of ['Fix flaky checkout test', 'Webhook retry policy', 'Remove unused flags', 'Health check endpoint']) {
       await openTicket(page, title)
       await page.getByRole('button', { name: 'Start', exact: true }).click()
-      await expect(page.getByLabel(/^Message the |^Message to start/)).toBeVisible()
+      await expect(replyBox(page)).toBeVisible()
       await backToBoard(page)
     }
     await openTicket(page, 'Migrate dates to Temporal')
@@ -137,10 +138,10 @@ test('Ticket detail: lineup strip, controls, thread with thinking and tool rows,
       column: 'ready'
     })
     await openTicket(page, 'Add CSV export')
-    await page.getByLabel('First message (starts the lineup)').fill('Please add the CSV export.')
+    await replyBox(page).fill('Please add the CSV export.')
     await page.getByRole('button', { name: 'Send and start' }).click()
     await expect(page.getByText('Implementer: reading how reports render.')).toBeVisible()
-    await page.getByLabel('Message the Implementer').fill('Use the existing CSV helper if there is one.')
+    await replyBox(page).fill('Use the existing CSV helper if there is one.')
     await page.getByRole('main').getByRole('button', { name: 'Send', exact: true }).click()
     await expect(page.getByText('Implementer is editing src/export.ts')).toBeVisible()
 
@@ -157,22 +158,35 @@ test('Ticket detail: lineup strip, controls, thread with thinking and tool rows,
     expect(at).toEqual([...at].sort((a, b) => a - b))
     // The thread: a handoff divider, a thinking block, tool rows, the user's message and the live line.
     await expect(page.locator('[data-event="handoff"]').first()).toBeVisible()
+    // Tool calls are grouped per turn: one summary row each, with the calls and the thinking inside once it is opened.
+    const groups = page.locator('[data-event="tool_group"]')
+    await expect(groups.first()).toBeVisible()
+    for (const group of await groups.all()) await group.getByRole('button').first().click()
     await expect(page.locator('[data-event="thinking"]').first()).toBeVisible()
     await expect(page.locator('[data-event="tool"]').first()).toBeVisible()
     await expect(page.locator('[data-event="user_message"]').filter({ hasText: 'Use the existing CSV helper' })).toBeVisible()
     await expect(page.getByRole('status').filter({ hasText: 'Implementer is editing src/export.ts' })).toBeVisible()
     // The composer and the context pane.
-    await expect(page.getByLabel('Message the Implementer')).toHaveAttribute('placeholder', 'Steer it, answer a question, add context')
-    await expect(page.getByRole('region', { name: 'Acceptance criteria' })).toContainText('Quotes and commas are escaped')
-    const activity = page.getByRole('region', { name: 'Activity' })
-    await expect(activity.getByText('Created by you')).toBeVisible()
-    await expect(activity.getByText(/Started with the web-app lineup/)).toBeVisible()
-    await expect(activity.getByText('Planner handed off to the Implementer')).toBeVisible()
+    await expect(replyBox(page)).toHaveAttribute('placeholder', 'Steer it, answer a question, add context')
+    // The summary beside the conversation: the brief in brief.
+    await expect(page.getByRole('region', { name: 'Your words' })).toContainText('Reports need a CSV export.')
     // The rail is collapsed to initials, as in the artboard.
     const rail = page.getByRole('navigation', { name: 'Workspaces' })
     expect((await rail.boundingBox())!.width).toBeLessThanOrEqual(72)
     await expect(rail.getByRole('button', { name: /^web-app/ }).locator('[data-initials]')).toHaveAttribute('data-initials', 'WA')
     await shot(page, 'ticket-detail')
+
+    // The Brief tab holds the criteria; Usage and time holds the Activity.
+    await openTab(page, 'Brief')
+    await expect(page.getByRole('region', { name: 'Acceptance criteria' })).toContainText('Quotes and commas are escaped')
+    await openTab(page, 'Usage and time')
+    const activity = page.getByRole('region', { name: 'Activity' })
+    await expect(activity.getByText('Created by you')).toBeVisible()
+    await expect(activity.getByText(/Started with the web-app lineup/)).toBeVisible()
+    await expect(activity.getByText('Planner handed off to the Implementer')).toBeVisible()
+    await openTab(page, 'Conversation')
+    // The groups are closed again after a visit to another tab.
+    for (const group of await groups.all()) await group.getByRole('button').first().click()
 
     // In a narrow window, each tool tag keeps its full width and one-line height beside a long target, with no scrollbar.
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(900, 800))
@@ -234,7 +248,7 @@ themedOnly('A decision in two places: the thread card and the Needs you inbox ca
   await withArtboard({ fixture: 'e2e/fixtures/board-answer-by-role.json', size: SCREEN }, async ({ page }) => {
     await createTicket(page, { title: 'Webhook retry policy', intent: 'Add hello.txt' })
     await openTicket(page, 'Webhook retry policy')
-    await page.getByLabel('First message (starts the lineup)').fill('Please add hello.txt')
+    await replyBox(page).fill('Please add hello.txt')
     await page.getByRole('button', { name: 'Send and start' }).click()
     const thread = page.locator('[data-event="decision"]')
     await expect(thread).toContainText('Where should hello.txt go?')
@@ -266,7 +280,7 @@ themedOnly('Replacing a stuck agent: the replace card, the divider with its hand
   await withArtboard({ fixture: 'e2e/fixtures/replace-by-role.json', size: SCREEN }, async ({ page }) => {
     await createTicket(page, { title: 'Fix flaky test', intent: 'Fix the flaky test' })
     await openTicket(page, 'Fix flaky test')
-    await page.getByLabel('First message (starts the lineup)').fill('Please fix the flaky test')
+    await replyBox(page).fill('Please fix the flaky test')
     await page.getByRole('button', { name: 'Send and start' }).click()
     await expect(page.getByText('Planner at work on the flaky test.')).toBeVisible()
     await chooseFromMore(page, 'Replace…')
@@ -370,10 +384,10 @@ test('Empty states: an empty workspace, and a ticket nobody is working on', asyn
     await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Run settings…' })).toBeVisible()
     await expect(page.getByText('Past runs on this ticket appear in the activity timeline.')).toBeVisible()
-    await expect(page.getByLabel('First message (starts the lineup)')).toHaveAttribute('placeholder', 'Optional instructions for the lineup')
+    await expect(replyBox(page)).toHaveAttribute('placeholder', 'Optional instructions for the lineup')
     // The composer stays on screen, and the window itself does not scroll.
     await expect(page.getByRole('button', { name: 'Send and start' })).toBeInViewport()
-    await expect(page.getByLabel('First message (starts the lineup)')).toBeInViewport()
+    await expect(replyBox(page)).toBeInViewport()
     expect(await page.evaluate(() => document.documentElement.scrollHeight <= document.documentElement.clientHeight)).toBe(true)
     await shot(page, 'empty-ticket')
   })

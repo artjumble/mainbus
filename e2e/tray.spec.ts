@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { replyBox } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -128,7 +129,7 @@ test('closing the window with an agent working keeps it running in the tray; the
     await expect.poll(() => isVisible(app)).toBe(true)
     await expect(page.getByRole('region', { name: 'In progress' }).getByText('Alpha ticket')).toBeVisible()
     await page.getByRole('button', { name: /Alpha ticket/ }).click()
-    await page.getByLabel('Message the Planner').fill('Are you there?')
+    await replyBox(page).fill('Are you there?')
     await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
     await expect(page.getByText('Planner: still here.')).toBeVisible()
 
@@ -184,7 +185,7 @@ test('a ticket reaching Needs you while the window is hidden gets one toast, and
     await addWorkspace(page)
     await createTicket(page, 'Add hello file')
     await page.getByRole('button', { name: /Add hello file/ }).click()
-    await page.getByLabel('First message (starts the lineup)').fill('Please add hello.txt')
+    await replyBox(page).fill('Please add hello.txt')
     await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
     await expect(page.locator('[data-event="decision"]')).toContainText('Where should hello.txt go?')
     await page.getByRole('button', { name: /^← .* board$/ }).click()

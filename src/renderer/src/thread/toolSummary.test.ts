@@ -39,8 +39,22 @@ test('create_tickets reads as creating tickets', () => {
 })
 
 test('other tools are counted', () => {
-  expect(summariseTools(calls('Bash'))).toBe('Used 1 tool')
-  expect(summariseTools(calls('Read', 'TodoWrite', 'Bash'))).toBe('Read 1 file, used 2 tools')
+  expect(summariseTools(calls('TodoWrite'))).toBe('Used 1 tool')
+  expect(summariseTools(calls('Read', 'TodoWrite', 'Agent'))).toBe('Read 1 file, used 2 tools')
+})
+
+test('shell commands are counted, and edits count the distinct files', () => {
+  expect(summariseTools(calls('Bash', 'PowerShell', 'Bash'))).toBe('Ran 3 commands')
+  expect(summariseTools(calls('Bash'))).toBe('Ran 1 command')
+  const edits = [
+    { name: 'Edit', input: { file_path: 'a.ts' } },
+    { name: 'Edit', input: { file_path: 'a.ts' } },
+    { name: 'Write', input: { file_path: 'b.ts' } },
+    { name: 'MultiEdit', input: { file_path: 'c.ts' } }
+  ]
+  expect(summariseTools(edits)).toBe('Edited 3 files')
+  expect(summariseTools([{ name: 'Edit', input: { file_path: 'a.ts' } }])).toBe('Edited 1 file')
+  expect(summariseTools([...calls('Read', 'Read'), ...calls('Bash'), ...edits.slice(0, 1)])).toBe('Read 2 files, ran 1 command, edited 1 file')
 })
 
 test('web pages are named by host, and a search reads as searching the web', () => {
