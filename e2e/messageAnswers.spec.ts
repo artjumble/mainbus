@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
-import { replyBox } from './ticketPage'
+import { openTab, replyBox } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -63,6 +63,8 @@ test('a message that answers the agent\'s question settles the card everywhere a
 
     await expect(page.locator('[data-event="decision"]')).toContainText('✓ Answered in a message')
     await expect(page.getByText('Got your answer, planning it.')).toHaveCount(1)
+    // The Activity is on the Usage and time tab.
+    await openTab(page, 'Usage and time')
     await expect(page.getByText('answered in a message (you)')).toHaveCount(1)
     await page.getByRole('button', { name: /^← .* board$/ }).click()
     await expect(boardCard).toHaveCount(0)

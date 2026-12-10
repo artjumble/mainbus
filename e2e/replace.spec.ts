@@ -5,7 +5,7 @@ import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
 import { chooseFromMore } from './ticketActions'
-import { replyBox } from './ticketPage'
+import { openTab, replyBox } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -67,7 +67,9 @@ test('the user replaces the working agent from the ticket view: the card opens, 
     await expect(page.getByText('A summary the fake runtime wrote.')).toHaveCount(1)
     await expect(page.getByRole('button', { name: /Handoff from the previous run/ })).toHaveAttribute('aria-expanded', 'true')
     await expect(page.getByText('Planner at work on the flaky test.')).toHaveCount(2)
-    await expect(page.getByText('Planner replaced')).toHaveCount(2) // the divider, and the Activity
+    await expect(page.getByText('Planner replaced')).toHaveCount(1) // the divider; the Activity is on the next tab
+    await openTab(page, 'Usage and time')
+    await expect(page.getByText('Planner replaced')).toHaveCount(1)
     await expect(page.getByText('Suggested by you with Replace…, confirmed by you')).toHaveCount(1)
     await expect(page.getByText('New Planner started from the plan')).toHaveCount(1)
   } finally {
