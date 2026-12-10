@@ -49,6 +49,13 @@ function workerCount(): number | string {
 export default defineConfig({
   testDir: './e2e',
   timeout: 60_000,
+  // Most assertions here wait on engine work that runs real git: a ticket start or handoff is about 80 git processes one
+  // after another, and adding a workspace is a few dozen. Starting git gets 2-5x slower when the machine is busy (p90 of a
+  // `git rev-parse` from Node: about 200 ms, against 40 ms alone). Measured: "Start -> Ready for review" takes about 2 s
+  // with 1-4 workers, a median of 3.7 s and a max of 5.3 s at 6 workers, and 5-11.5 s in a full run while other agents
+  // work. At Playwright's default 5 s, whichever spec hit a busy moment failed, a different one each run (merge.spec
+  // failed 4 of 6 copies at 6 workers; with 15 s all passed). Nothing is stuck: the scripted lineup is still advancing.
+  expect: { timeout: 15_000 },
   workers: workerCount(),
   reporter: 'list',
   projects: [

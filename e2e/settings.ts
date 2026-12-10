@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
+import { animationsSettled } from './waits'
 
 /** The pages of the Settings window, by the name in its side menu. */
 export type SettingsSection =
@@ -43,6 +44,8 @@ export async function showSettingsPage(page: Page, section: SettingsSection): Pr
   await dialog.waitFor()
   // A click while the window is still fading in can land on a moving or covered button.
   await expect(dialog).toHaveCSS('opacity', '1')
+  // Opacity reaches 1 before the Modal's transform transition ends; wait until nothing in the window still moves.
+  await animationsSettled(dialog)
   await dialog.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: section, exact: true }).click()
   await dialog.getByRole('heading', { level: 2, name: section, exact: true }).waitFor()
   return dialog

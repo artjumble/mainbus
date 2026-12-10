@@ -28,6 +28,7 @@ const HEAVY_TESTS = [
   'src/engine/baseBranch.engine.test.ts',
   'src/engine/blockedBy.engine.test.ts',
   'src/engine/freshness/updateFromMain.engine.test.ts',
+  'src/engine/git/baseBranch.test.ts',
   'src/engine/git/changedFiles.test.ts',
   'src/engine/git/folderSetup.test.ts',
   'src/engine/git/freshness.test.ts',
@@ -71,6 +72,7 @@ const HEAVY_TESTS = [
   'src/engine/runtime/sdkRuntime.test.ts',
   'src/engine/setup/setupCommand.test.ts',
   'src/engine/stuck/stuck.engine.test.ts',
+  'src/engine/ticketFolders.engine.test.ts', // starts tickets with real git through the engine
   'src/engine/tickets/doneReadOnly.engine.test.ts',
   'src/engine/tickets/presets.engine.test.ts',
   'src/engine/tickets/promote.engine.test.ts',
