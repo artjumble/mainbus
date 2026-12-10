@@ -149,7 +149,9 @@ function RailAction({
       justify={expanded ? 'flex-start' : 'center'}
       styles={{
         root: { height: 'auto', minHeight: 44, paddingInline: 4, paddingBlock: 4 },
-        inner: { flexDirection: expanded ? 'row' : 'column', gap: expanded ? 8 : 2 }
+        inner: { flexDirection: expanded ? 'row' : 'column', gap: expanded ? 8 : 2 },
+        // Mantine wraps the children in a label span, itself a row: the column goes there too.
+        label: { flexDirection: expanded ? 'row' : 'column', gap: expanded ? 8 : 2, height: 'auto', overflow: 'visible' }
       }}
     >
       {icon}

@@ -161,6 +161,14 @@ for (const size of SIZES) {
         expect(Math.round(t.height)).toBe(40)
         await expect(tile).not.toHaveCSS('box-shadow', 'none')
         for (const name of ['Add workspace', 'Insights', 'Settings']) expect((await rectOf(rail.getByRole('button', { name }))).height).toBeGreaterThanOrEqual(44)
+        // Collapsed, each label sits under its icon.
+        for (const name of ['Add workspace', 'Insights', 'Settings']) {
+          const button = rail.getByRole('button', { name })
+          const icon = await rectOf(button.locator('svg'))
+          const label = await rectOf(button.locator('span[aria-hidden]'))
+          expect(label.y).toBeGreaterThanOrEqual(icon.y + icon.height - 1)
+          expect(label.x + label.width).toBeLessThanOrEqual((await rectOf(rail)).x + (await rectOf(rail)).width)
+        }
         await expect(rail.getByRole('button', { name: 'Add workspace' })).toContainText('Add')
         await expect(rail.getByRole('button', { name: 'Settings' })).toContainText('Settings')
 

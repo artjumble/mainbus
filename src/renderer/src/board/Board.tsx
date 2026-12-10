@@ -840,7 +840,7 @@ function DoneLink({ count, archived, cleaningUp, onOpen }: { count: number; arch
   if (count === 0 && archived === 0) return null
   return (
     <Group gap="xs" mt="xs" wrap="nowrap">
-      <Anchor component="button" type="button" size="sm" data-done-link onClick={onOpen}>
+      <Anchor component="button" type="button" size="sm" data-done-link onClick={onOpen} style={{ whiteSpace: 'nowrap' }}>
         {`Done ${count} · Archive ${archived}`}
       </Anchor>
       {cleaningUp && (
