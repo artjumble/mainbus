@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
-import { replyBox } from './ticketPage'
+import { sendFirstMessage } from './ticketPage'
 import { useTheme } from './artboardHelpers'
 import { expectNoAxeViolations } from './axe'
 
@@ -71,8 +71,7 @@ for (const theme of ['light', 'night-owl'] as const) {
         await page.getByLabel('In your words').fill('Add hello.txt')
         await page.getByRole('button', { name: 'Create', exact: true }).click()
         await page.getByRole('button', { name: new RegExp(title) }).click()
-        await replyBox(page).fill('Please start')
-        await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
+        await sendFirstMessage(page, 'Please start')
         if (title === 'Alpha') await expect(page.locator('[data-event="permission"]')).toContainText('git status --short')
         if (title === 'Beta') await expect(page.locator('[data-event="decision"]')).toContainText('Where should hello.txt go?')
         if (title === 'Gamma') await expect(page.getByRole('button', { name: /Ran 5 commands/ })).toBeVisible()

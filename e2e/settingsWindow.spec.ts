@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
-import { replyBox } from './ticketPage'
+import { replyBox, sendFirstMessage } from './ticketPage'
 import { expectNoAxeViolations } from './axe'
 import { useTheme } from './artboardHelpers'
 import { openSettings, type SettingsSection } from './settings'
@@ -103,9 +103,9 @@ test('Settings: opens from Ctrl+, and the rail, saves on change with no Save but
     await page.getByLabel('In your words').fill('Add hello.txt')
     await page.getByRole('button', { name: 'Create', exact: true }).click()
     await page.getByRole('button', { name: /Add hello file/ }).click()
-    await replyBox(page).fill('Please add hello.txt')
-    await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
-    await expect(replyBox(page)).toHaveValue('')
+    await sendFirstMessage(page, 'Please add hello.txt')
+    // The Planner hands off and the Implementer is the one waiting for a message; sending earlier would reach the Planner.
+    await expect(replyBox(page)).toHaveAccessibleName(/ the Implementer/)
     await replyBox(page).fill('Go ahead')
     await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
     const question = page.locator('[data-event="decision"]')
