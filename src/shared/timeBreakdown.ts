@@ -5,6 +5,7 @@ import { inputText, normalizeCommand } from './commands'
 import type { Decision } from './domain'
 import type { StoredEvent, ThreadEvent } from './events'
 import { isUsagePauseNotice } from './usage'
+import { addTotals, usageOfEvents, type RoleUsage, type UsageTotals } from './usageTotals'
 
 export type TimeCategory =
   | 'permission'
@@ -98,6 +99,10 @@ export interface RunTime {
   byCategory: CategoryMs
   commands: CommandTime[]
   turnCheck: TurnCheck | null
+  /** The agent's own turns; null when the run recorded no usage. */
+  usage: UsageTotals | null
+  /** Mainbus's own calls made for the run; null when there were none. */
+  mainbusUsage: UsageTotals | null
 }
 
 interface Interval {
@@ -307,7 +312,9 @@ export function runBreakdown(input: { run: TimeRunInput; events: StoredEvent[]; 
     totalMs: end - start,
     byCategory,
     commands: [...commands.values()].sort((a, b) => b.ms - a.ms),
-    turnCheck
+    turnCheck,
+    usage: usageOfEvents(events.map((e) => e.event), (u) => u.call === undefined),
+    mainbusUsage: usageOfEvents(events.map((e) => e.event), (u) => u.call !== undefined)
   }
 }
 
@@ -344,6 +351,8 @@ export interface TicketTime {
   commands: CommandTime[]
   /** Runs whose recorded turn durations and the log's turns differ a lot. */
   turnChecks: { role: string; check: TurnCheck }[]
+  /** Agent turns and Mainbus's calls together; null when nothing was recorded. */
+  usage: UsageTotals | null
 }
 
 export interface TicketRunInput {
@@ -419,7 +428,8 @@ export function ticketTime(input: {
     runs: groups,
     agentRuns,
     commands: mergeCommands(agentRuns.map((r) => r.commands), 5),
-    turnChecks: agentRuns.flatMap((r) => (r.turnCheck?.disagrees ? [{ role: r.role, check: r.turnCheck }] : []))
+    turnChecks: agentRuns.flatMap((r) => (r.turnCheck?.disagrees ? [{ role: r.role, check: r.turnCheck }] : [])),
+    usage: addTotals(agentRuns.flatMap((r) => [r.usage, r.mainbusUsage]))
   }
 }
 
@@ -430,6 +440,9 @@ export interface TimedTicket {
   number: number
   title: string
   time: TicketTime
+  /** Set by the engine; the CSV and the all-workspaces view need them. */
+  workspaceId?: string
+  workspaceName?: string
 }
 
 export interface RoleReport {
@@ -451,6 +464,12 @@ export interface WorkspaceTimeReport {
   roles: RoleReport[]
   medianToReviewMs: number | null
   commands: CommandTime[]
+  /** Agent turns and Mainbus's calls together. */
+  usage: UsageTotals | null
+  /** Per role, the agent's own turns; a role whose runs recorded none has null. */
+  usageByRole: RoleUsage[]
+  /** Mainbus's own calls. */
+  mainbusUsage: UsageTotals | null
 }
 
 export function median(values: number[]): number | null {
@@ -480,6 +499,8 @@ export function workspaceTimeReport(tickets: TimedTicket[]): WorkspaceTimeReport
         addInto(role.byCategory, r.byCategory)
       }
   }
+  const runs = tickets.flatMap((t) => t.time.agentRuns)
+  const roleNames = [...new Set(runs.map((r) => r.role))]
   const averages = emptyCategoryMs()
   for (const c of TIME_CATEGORIES) averages[c.id] = n === 0 ? 0 : byCategory[c.id] / n
   const totalMs = tickets.reduce((sum, t) => sum + t.time.totalMs, 0)
@@ -492,7 +513,10 @@ export function workspaceTimeReport(tickets: TimedTicket[]): WorkspaceTimeReport
     averageMs: n === 0 ? 0 : totalMs / n,
     roles: [...roles.values()],
     medianToReviewMs: median(tickets.flatMap((t) => (t.time.toReviewMs !== null ? [t.time.toReviewMs] : []))),
-    commands: mergeCommands(tickets.map((t) => t.time.commands), 10)
+    commands: mergeCommands(tickets.map((t) => t.time.commands), 10),
+    usage: addTotals(tickets.map((t) => t.time.usage)),
+    usageByRole: roleNames.map((role) => ({ role, usage: addTotals(runs.filter((r) => r.role === role).map((r) => r.usage)) })),
+    mainbusUsage: addTotals(runs.map((r) => r.mainbusUsage))
   }
 }
 
@@ -531,17 +555,25 @@ function csvField(value: string): string {
   return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
 }
 
-/** One row per agent run and category that has time. */
+/** One row per agent run: its cost and tokens, then the minutes in each time category. */
 export function timeReportCsv(report: Pick<WorkspaceTimeReport, 'tickets'>): string {
-  const rows: string[][] = [['ticket', 'title', 'run', 'role', 'agent_run_id', 'started_at', 'ended_at', 'category', 'minutes']]
+  const head = [
+    'workspace', 'ticket', 'title', 'run', 'role', 'agent_run_id', 'started_at', 'ended_at',
+    'cost_usd', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens',
+    ...TIME_CATEGORIES.map((c) => `minutes_${c.id}`)
+  ]
+  const rows: string[][] = [head]
   for (const t of report.tickets) {
     const runNumber = new Map(t.time.runs.map((g) => [g.ticketRunId, g.n]))
-    for (const r of t.time.agentRuns)
-      for (const c of TIME_CATEGORIES) {
-        const v = r.byCategory[c.id]
-        if (v <= 0) continue
-        rows.push([`#${t.number}`, t.title, String(runNumber.get(r.ticketRunId) ?? ''), r.role, r.runId, r.startedAt, r.endedAt ?? '', c.label, (v / 60_000).toFixed(2)])
-      }
+    for (const r of t.time.agentRuns) {
+      const u = addTotals([r.usage, r.mainbusUsage])
+      rows.push([
+        t.workspaceName ?? '', `#${t.number}`, t.title, String(runNumber.get(r.ticketRunId) ?? ''), r.role, r.runId, r.startedAt, r.endedAt ?? '',
+        u?.costUsd != null ? u.costUsd.toFixed(4) : '', u ? String(u.inputTokens) : '', u ? String(u.outputTokens) : '',
+        u ? String(u.cacheReadTokens) : '', u ? String(u.cacheWriteTokens) : '',
+        ...TIME_CATEGORIES.map((c) => (r.byCategory[c.id] / 60_000).toFixed(2))
+      ])
+    }
   }
   return rows.map((row) => row.map(csvField).join(',')).join('\r\n') + '\r\n'
 }

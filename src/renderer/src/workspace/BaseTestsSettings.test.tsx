@@ -71,7 +71,7 @@ test('removes a command', async () => {
   expect(mockInvoke).toHaveBeenCalledWith('workspace.setTestCommands', [], 'w1')
 })
 
-test('shows the last run, its known failures with the intermittent ones marked, and runs on demand', async () => {
+test('runs on demand, and sends the results to Insights', async () => {
   useMainbus.setState({ workspace: { ...workspace, testCommands: [UNIT] } })
   view = {
     summary: {
@@ -92,11 +92,10 @@ test('shows the last run, its known failures with the intermittent ones marked, 
   }
   renderWithMantine(<BaseTestsSettings opened />)
 
-  expect(await screen.findByText(/Last run .* on origin\/main at abcdef1/)).toBeInTheDocument()
-  expect(screen.getByText('Unit: 2 failing (2.3 s)')).toBeInTheDocument()
-  expect(screen.getByText('Unit: math > divides')).toBeInTheDocument()
-  expect(screen.getByText('intermittent, 3 of 10 runs')).toBeInTheDocument()
-  expect(screen.getAllByText(/intermittent/)).toHaveLength(1)
+  expect(await screen.findByRole('button', { name: 'Run base tests now' })).toBeInTheDocument()
+  expect(screen.queryByText(/Known failures/)).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'See the results in Insights' }))
+  expect(useMainbus.getState().insightsOpen).toBe(true)
 
   await userEvent.click(screen.getByRole('button', { name: 'Run base tests now' }))
   expect(mockInvoke).toHaveBeenCalledWith('workspace.runBaseTests', 'w1')

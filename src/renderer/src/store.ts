@@ -51,6 +51,8 @@ interface MainbusState {
   archiveNotice: ArchiveBatch | null
   /** The Archive view is showing (instead of the board). */
   archiveOpen: boolean
+  /** The Insights screen is showing. */
+  insightsOpen: boolean
   /** What the Archive's search box starts with: the board's search when "N more in the Archive" opened it. */
   archiveQuery: string
   /** A sentence for screen readers (archived, restored); `n` counts them so the same one is read again. */
@@ -83,6 +85,8 @@ interface MainbusState {
   setSearch(query: string): void
   openArchive(query?: string): void
   closeArchive(): void
+  openInsights(): void
+  closeInsights(): void
   announce(text: string): void
   /** Keeps the offered models, here (for the selects) and in shared/models (for every label and check). */
   setModelOptions(options: ModelOption[]): void
@@ -256,6 +260,7 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
   archivedCount: 0,
   archiveNotice: null,
   archiveOpen: false,
+  insightsOpen: false,
   archiveQuery: '',
   announcement: null,
   unattended: UNATTENDED_OFF,
@@ -269,7 +274,9 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
   modelOptions: modelOptions(),
 
   setSearch: (search) => set({ search }),
-  openArchive: (query = '') => set({ archiveOpen: true, archiveQuery: query }),
+  openArchive: (query = '') => set({ archiveOpen: true, archiveQuery: query, insightsOpen: false }),
+  openInsights: () => set({ insightsOpen: true, archiveOpen: false, archiveQuery: '' }),
+  closeInsights: () => set({ insightsOpen: false }),
   closeArchive: () => set({ archiveOpen: false, archiveQuery: '' }),
   announce: (text) => set((s) => ({ announcement: { text, n: (s.announcement?.n ?? 0) + 1 } })),
   setModelOptions: (options) => {
@@ -338,7 +345,7 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
   async reloadFocused() {
     const workspace = await invoke('workspace.get')
     const changed = workspace?.id !== get().workspace?.id
-    set({ workspace, workspaceLoaded: true, ...(changed ? { currentTicketId: null, offBoardTicket: null, archivedCount: 0, archiveNotice: null, archiveOpen: false, archiveQuery: '', tickets: [], needsYou: [], boardLoaded: false, search: '', recentlyChanged: {} } : {})
+    set({ workspace, workspaceLoaded: true, ...(changed ? { currentTicketId: null, offBoardTicket: null, archivedCount: 0, archiveNotice: null, archiveOpen: false, archiveQuery: '', insightsOpen: false, tickets: [], needsYou: [], boardLoaded: false, search: '', recentlyChanged: {} } : {})
     })
     if (!workspace) return
     await get().refreshBoard()
@@ -376,7 +383,7 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
       get().announce(`#${deleted} was deleted`)
       return
     }
-    set((s) => ({ currentTicketId: id, offBoardTicket: s.offBoardTicket?.id === id ? s.offBoardTicket : null }))
+    set((s) => ({ currentTicketId: id, insightsOpen: false, offBoardTicket: s.offBoardTicket?.id === id ? s.offBoardTicket : null }))
     // A ticket that isn't on the board (archived) is read by id.
     if (!get().tickets.some((t) => t.id === id)) void followOffBoardTicket(get().tickets)
   },

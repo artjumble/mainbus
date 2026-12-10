@@ -1,52 +1,21 @@
 import { Box, Divider, Modal, NavLink, Stack, Text, Title } from '@mantine/core'
-import { useCallback, useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react'
-import type { UsageTotals } from '../../../shared/usageTotals'
-import { invoke } from '../api'
+import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react'
 import { useMainbus } from '../store'
-import { UsageTotalsView } from '../ticket/UsageSection'
 import { BaseTestsSettings } from '../workspace/BaseTestsSettings'
 import { GeneralSettings } from '../workspace/GeneralSettings'
 import { LineupSettings } from '../workspace/LineupSettings'
 import { PullRequestSettings } from '../workspace/PullRequestSettings'
 import { ReportSettings } from '../workspace/ReportSettings'
 import { SetupSettings } from '../workspace/SetupSettings'
-import { TimeReportSettings } from '../workspace/TimeReportSettings'
 import { AgentsSettings } from './AgentsSettings'
 import { OrchestratorSettings } from './OrchestratorSettings'
-import { MAINBUS_PAGES, USAGE_PAGE, WORKSPACE_PAGES, isWorkspacePage, type SettingsPage } from './pages'
+import { MAINBUS_PAGES, WORKSPACE_PAGES, isWorkspacePage, type SettingsPage } from './pages'
 import { PermissionsSettings } from './PermissionsSettings'
 import { SettingsSavedContext } from './SettingsSaved'
 import { ThemeSettings } from './ThemeSettings'
 import { TicketFoldersSettings } from './TicketFoldersSettings'
 import { VoiceSettings } from './VoiceSettings'
 import { WindowSettings } from './WindowSettings'
-
-/** What the orchestrator panel's own turns used. Moves to Insights (#8b). */
-function OrchestratorUsage(): ReactElement {
-  const [usage, setUsage] = useState<UsageTotals | null>(null)
-  useEffect(() => {
-    let current = true
-    void invoke('orchestrator.usage')
-      .then((u) => current && setUsage(u))
-      .catch(() => {})
-    return () => {
-      current = false
-    }
-  }, [])
-  return <UsageTotalsView usage={usage} />
-}
-
-/** A titled part of a page; the label names its region. */
-function Section({ title, label = title, children }: { title: string; label?: string; children: ReactNode }): ReactElement {
-  return (
-    <Stack gap="sm" component="section" aria-label={label}>
-      <Title order={3} size="h4">
-        {title}
-      </Title>
-      {children}
-    </Stack>
-  )
-}
 
 function PageBody({ page }: { page: SettingsPage }): ReactElement | null {
   switch (page) {
@@ -101,16 +70,6 @@ function PageBody({ page }: { page: SettingsPage }): ReactElement | null {
       )
     case 'permissions':
       return <PermissionsSettings opened />
-    case 'usage':
-      // Moves to Insights (#8b).
-      return (
-        <Stack gap="xl">
-          <Section title="Usage" label="Orchestrator usage">
-            <OrchestratorUsage />
-          </Section>
-          <TimeReportSettings opened />
-        </Stack>
-      )
     default:
       return null
   }
@@ -122,6 +81,7 @@ export function SettingsWindow(): ReactElement {
   const workspace = useMainbus((s) => s.workspace)
   const openSettings = useMainbus((s) => s.openSettings)
   const closeSettings = useMainbus((s) => s.closeSettings)
+  const openInsights = useMainbus((s) => s.openInsights)
   const [saved, setSaved] = useState(false)
   const markSaved = useCallback(() => setSaved(true), [])
 
@@ -129,7 +89,7 @@ export function SettingsWindow(): ReactElement {
   const shown: SettingsPage | null = page === null ? null : isWorkspacePage(page) && workspace === null ? 'appearance' : page
   useEffect(() => setSaved(false), [shown])
 
-  const all = useMemo(() => [...MAINBUS_PAGES, ...WORKSPACE_PAGES, USAGE_PAGE], [])
+  const all = useMemo(() => [...MAINBUS_PAGES, ...WORKSPACE_PAGES], [])
   const current = all.find((p) => p.id === shown)
   const forWorkspace = shown !== null && isWorkspacePage(shown)
 
@@ -169,8 +129,21 @@ export function SettingsWindow(): ReactElement {
                 This workspace · {workspace.name}
               </Text>
               {WORKSPACE_PAGES.map(link)}
+            </>
+          )}
+          {workspace !== null && (
+            <>
               <Divider my="sm" />
-              {link(USAGE_PAGE)}
+              <NavLink
+                component="button"
+                type="button"
+                label="Usage and time moved to Insights"
+                onClick={() => {
+                  closeSettings()
+                  openInsights()
+                }}
+                styles={{ label: { fontSize: 'var(--mantine-font-size-xs)' } }}
+              />
             </>
           )}
         </Box>

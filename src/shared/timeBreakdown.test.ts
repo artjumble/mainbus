@@ -274,11 +274,34 @@ describe('ticketTime and the workspace report', () => {
     expect(report.commands[0]).toEqual({ command: 'pnpm test N', count: 6, ms: 120 * S, waitedMs: 0 })
     const csv = timeReportCsv(report)
     const lines = csv.trim().split('\r\n')
-    expect(lines[0]).toBe('ticket,title,run,role,agent_run_id,started_at,ended_at,category,minutes')
+    expect(lines[0]).toMatch(/^workspace,ticket,title,run,role,agent_run_id,started_at,ended_at,cost_usd,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,minutes_permission,/)
+    expect(lines[0]).toMatch(/,minutes_between$/)
+    expect(lines.length).toBe(1 + 3 * time.agentRuns.length)
     expect(lines[1]).toContain("'=SUM(A1)")
     expect(csv).toContain('"Say ""hi"", ok"')
-    expect(csv).toContain('Tests,0.67')
     expect(workspaceTimeReport([]).medianToReviewMs).toBeNull()
+  })
+
+  it('adds usage per run, role and workspace, with Mainbus calls apart', () => {
+    const u = (over: object): ThreadEvent => ({ ...usage(10 * S), inputTokens: 100, outputTokens: 10, costUsd: 0.5, models: { m1: { inputTokens: 100, outputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0.5 } }, ...over }) as ThreadEvent
+    const t = ticketTime({
+      runs: [run(), run({ id: 'r2', role: 'Reviewer' })],
+      events: [ev('r1', 10, u({})), ev('r1', 20, u({ call: 'summary', costUsd: 0.25 })), ev('r2', 30, u({ costUsd: 1 })), ev('r2', 40, { kind: 'message', text: 'x' })],
+      decisions: [],
+      ticketRuns: [],
+      now: T0 + 1_000_000
+    })
+    expect(t.agentRuns[0]!.usage?.costUsd).toBe(0.5)
+    expect(t.agentRuns[0]!.mainbusUsage?.costUsd).toBe(0.25)
+    expect(t.usage?.costUsd).toBe(1.75)
+    const report = workspaceTimeReport([{ ticketId: 't1', number: 1, title: 'a', time: t }, { ticketId: 't2', number: 2, title: 'b', time: t }])
+    expect(report.usage?.costUsd).toBe(3.5)
+    expect(report.usageByRole.map((r) => [r.role, r.usage?.costUsd])).toEqual([['Implementer', 1], ['Reviewer', 2]])
+    expect(report.mainbusUsage?.costUsd).toBe(0.5)
+    expect(report.usage?.models).toEqual(['m1'])
+    const csv = timeReportCsv(report).trim().split('\r\n')
+    expect(csv[1]!.split(',').slice(8, 13)).toEqual(['0.7500', '200', '20', '0', '0'])
+    expect(workspaceTimeReport([]).usage).toBeNull()
   })
 
   it('formats minutes', () => {

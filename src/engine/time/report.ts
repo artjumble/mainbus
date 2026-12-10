@@ -1,7 +1,7 @@
 import { ticketTime, workspaceTimeReport, type TicketTime, type WorkspaceTimeReport } from '../../shared/timeBreakdown'
 import type { Repos } from '../store'
 
-export type TimeRepos = Pick<Repos, 'runs' | 'decisions' | 'tickets'>
+export type TimeRepos = Pick<Repos, 'runs' | 'decisions' | 'tickets'> & Partial<Pick<Repos, 'workspaces'>>
 
 export interface TimeReportRange {
   last?: number
@@ -31,11 +31,12 @@ export async function workspaceTimeFor(repos: TimeRepos, workspaceId: string, ra
   )
   // A ticket closed as Won't do stays in here when it reached Review: that time was spent, and dropping a ticket must not rewrite
   // past medians or usage. One that never reached Review isn't in `reached`, so Won't do leaves it out anyway.
+  const workspaceName = (await repos.workspaces?.get(workspaceId))?.name
   const timed = []
   for (const { ticketId } of dated ? reached.slice(0, TIME_REPORT_MAX) : reached) {
     const ticket = await repos.tickets.get(ticketId)
     if (!ticket) continue
-    timed.push({ ticketId, number: ticket.number, title: ticket.title, time: await ticketTimeFor(repos, ticketId, now) })
+    timed.push({ ticketId, number: ticket.number, title: ticket.title, workspaceId, ...(workspaceName !== undefined ? { workspaceName } : {}), time: await ticketTimeFor(repos, ticketId, now) })
   }
   return workspaceTimeReport(timed)
 }

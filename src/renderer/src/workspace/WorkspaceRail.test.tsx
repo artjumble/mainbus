@@ -583,3 +583,18 @@ test('in the expanded rail, the needs-you count sits on the tile, not beside the
   // The visible text must stay inside the accessible name: the name first, then the count.
   expect(screen.getByRole('button', { name: /^alpha-repo/ })).toHaveTextContent(/^alpha-repo\s*1$/)
 })
+
+test('the Insights button opens Insights and shows as current, and is hidden with no workspace', async () => {
+  renderWithMantine(<WorkspaceRail />)
+  const button = screen.getByRole('button', { name: 'Insights' })
+  expect(button).not.toHaveAttribute('aria-current')
+  await userEvent.click(button)
+  expect(useMainbus.getState().insightsOpen).toBe(true)
+  expect(screen.getByRole('button', { name: 'Insights' })).toHaveAttribute('aria-current', 'page')
+})
+
+test('there is no Insights button with no workspace', () => {
+  useMainbus.setState({ workspaces: [] })
+  renderWithMantine(<WorkspaceRail />)
+  expect(screen.queryByRole('button', { name: 'Insights' })).not.toBeInTheDocument()
+})

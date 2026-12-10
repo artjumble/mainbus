@@ -1,9 +1,8 @@
-import { ActionIcon, Badge, Button, Group, NativeSelect, Stack, Text, TextInput, Title } from '@mantine/core'
+import { ActionIcon, Anchor, Button, Group, NativeSelect, Stack, Text, TextInput, Title } from '@mantine/core'
 import { useEffect, useState, type ReactElement } from 'react'
 import {
   checkTestCommands,
   RESULTS_PLACEHOLDER,
-  type BaseTestCommandResult,
   type BaseTestsView,
   type TestCommand,
   type TestResultFormat
@@ -24,16 +23,6 @@ const FORMATS: { value: TestResultFormat; label: string }[] = [
 const sameCommands = (a: TestCommand[], b: TestCommand[]): boolean =>
   a.length === b.length && a.every((c, i) => c.name === b[i]!.name && c.command === b[i]!.command && c.format === b[i]!.format)
 
-function seconds(ms: number): string {
-  return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`
-}
-
-function outcome(r: BaseTestCommandResult): string {
-  if (r.timedOut) return 'timed out'
-  if (r.failures.length > 0) return `${r.failures.length} failing`
-  return r.exitCode === 0 ? 'passed' : `failed (exit code ${r.exitCode ?? 'none'})`
-}
-
 /** Settings section: the commands Mainbus runs on the newest base branch, and what they found. */
 export function BaseTestsSettings({ opened }: { opened: boolean }): ReactElement {
   const workspace = useMainbus((s) => s.workspace)
@@ -41,6 +30,8 @@ export function BaseTestsSettings({ opened }: { opened: boolean }): ReactElement
   const saved = workspace?.testCommands ?? []
   const [rows, setRows] = useState<TestCommand[]>(saved)
   const markSaved = useMarkSaved()
+  const closeSettings = useMainbus((s) => s.closeSettings)
+  const openInsights = useMainbus((s) => s.openInsights)
   const [view, setView] = useState<BaseTestsView | null>(null)
   const [starting, setStarting] = useState(false)
 
@@ -103,7 +94,6 @@ export function BaseTestsSettings({ opened }: { opened: boolean }): ReactElement
   }
 
   const running = view?.running ?? null
-  const summary = view?.summary ?? null
 
   return (
     <Stack gap="sm" component="section" aria-label="Base branch tests">
@@ -203,48 +193,19 @@ export function BaseTestsSettings({ opened }: { opened: boolean }): ReactElement
               </Text>
             )}
           </Group>
-          {summary === null ? (
-            <Text size="sm" c="dimmed">
-              No run has finished yet.
-            </Text>
-          ) : (
-            <Stack gap={4}>
-              <Text size="sm">
-                Last run {new Date(summary.at).toLocaleString()} on {summary.baseRef} at {summary.baseSha.slice(0, 7)}
-              </Text>
-              {summary.error !== null && (
-                <Text size="sm" c="red">
-                  Mainbus couldn't run the tests: {summary.error}
-                </Text>
-              )}
-              {(view?.results ?? []).map((r) => (
-                <Text key={r.name} size="sm" c="dimmed">
-                  {r.name}: {outcome(r)} ({seconds(r.durationMs)})
-                </Text>
-              ))}
-              <Text size="sm" fw={500}>
-                Known failures
-              </Text>
-              {summary.knownFailures.length === 0 ? (
-                <Text size="sm" c="dimmed">
-                  {summary.error === null ? 'All passed.' : 'None known from earlier runs.'}
-                </Text>
-              ) : (
-                summary.knownFailures.map((f) => (
-                  <Group key={`${f.command}\u0000${f.test ?? ''}`} gap="xs" wrap="nowrap" align="flex-start">
-                    <Text size="sm" ff="monospace" style={{ wordBreak: 'break-word' }}>
-                      {f.command}: {f.test ?? 'the command failed and named no failing test'}
-                    </Text>
-                    {f.intermittent && (
-                      <Badge variant="light" color="yellow" style={{ flexShrink: 0 }}>
-                        intermittent, {f.failedRuns} of {f.ofRuns} runs
-                      </Badge>
-                    )}
-                  </Group>
-                ))
-              )}
-            </Stack>
-          )}
+          <Text size="sm" c="dimmed">
+            <Anchor
+              component="button"
+              type="button"
+              size="sm"
+              onClick={() => {
+                closeSettings()
+                openInsights()
+              }}
+            >
+              See the results in Insights
+            </Anchor>
+          </Text>
         </Stack>
       )}
     </Stack>

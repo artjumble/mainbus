@@ -2,6 +2,7 @@ import { AppShell, Button, Center, Loader, Stack, Text, Title, VisuallyHidden } 
 import { useEffect, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { Announcer } from './Announcer'
 import { ArchiveView } from './archive/ArchiveView'
+import { InsightsView } from './insights/InsightsView'
 import { Board } from './board/Board'
 import { startNavigation } from './navigation'
 import { showError } from './notify'
@@ -41,6 +42,7 @@ export function App(): ReactElement {
   const load = useMainbus((s) => s.load)
   const currentTicketId = useMainbus((s) => s.currentTicketId)
   const archiveOpen = useMainbus((s) => s.archiveOpen)
+  const insightsOpen = useMainbus((s) => s.insightsOpen)
   const [panelOpen, setPanelOpen] = useState(readPanelOpen)
   // The width the user chose; a small window shows it clamped, without losing it.
   const [panelWidth, setPanelWidth] = useState(readPanelWidth)
@@ -175,6 +177,7 @@ export function App(): ReactElement {
     if (!setup.ok) return <SetupScreen />
     if (!workspace) return <OpenWorkspace />
     if (currentTicketId) return <TicketView />
+    if (insightsOpen) return <InsightsView />
     if (archiveOpen) return <ArchiveView />
     return <Board />
   }

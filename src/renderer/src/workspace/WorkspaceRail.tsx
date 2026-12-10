@@ -92,6 +92,15 @@ function describe(w: WorkspaceSummary): string {
   return w.active ? `${named} · agents working` : named
 }
 
+function ChartIcon(): ReactElement {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">
+      <path d="M2 2v12h12" />
+      <path d="M5.5 11V8M8.5 11V5M11.5 11V7" />
+    </svg>
+  )
+}
+
 /** The left rail: every open workspace with its activity and needs-you count, a way to add one, and the Mainbus settings. */
 export function WorkspaceRail(): ReactElement {
   const workspaces = useMainbus((s) => s.workspaces)
@@ -99,6 +108,9 @@ export function WorkspaceRail(): ReactElement {
   const focusedId = useMainbus((s) => s.workspace?.id ?? null)
   const focusWorkspace = useMainbus((s) => s.focusWorkspace)
   const openSettings = useMainbus((s) => s.openSettings)
+  const openInsights = useMainbus((s) => s.openInsights)
+  const closeInsights = useMainbus((s) => s.closeInsights)
+  const insightsOpen = useMainbus((s) => s.insightsOpen)
   const [adding, setAdding] = useState(false)
   const [removing, setRemoving] = useState<WorkspaceSummary | null>(null)
   const [menuFor, setMenuFor] = useState<string | null>(null)
@@ -150,6 +162,7 @@ export function WorkspaceRail(): ReactElement {
   }, [])
 
   async function focus(w: WorkspaceSummary): Promise<void> {
+    closeInsights()
     try {
       if (w.id !== focusedId) await focusWorkspace(w.id)
     } catch (err) {
@@ -277,6 +290,26 @@ export function WorkspaceRail(): ReactElement {
             <Text component="span" size="xs" aria-hidden>
               {expanded ? '+ Add workspace' : '+'}
             </Text>
+          </Button>
+        )}
+        {workspaces.length > 0 && (
+          <Button
+            variant={insightsOpen ? 'light' : 'subtle'}
+            color="gray"
+            size="xs"
+            fullWidth
+            onClick={() => openInsights()}
+            aria-label="Insights"
+            aria-current={insightsOpen ? 'page' : undefined}
+            justify={expanded ? 'flex-start' : 'center'}
+            leftSection={<ChartIcon />}
+            styles={{ section: { marginInlineEnd: expanded ? 6 : 0 } }}
+          >
+            {expanded && (
+              <Text component="span" size="xs" aria-hidden>
+                Insights
+              </Text>
+            )}
           </Button>
         )}
         {/* One button, collapsed or expanded, so the window can give focus back to it whatever the rail did meanwhile. */}
