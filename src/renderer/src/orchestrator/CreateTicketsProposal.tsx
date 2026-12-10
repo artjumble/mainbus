@@ -1,5 +1,5 @@
 import { Badge, Button, Checkbox, Group, Paper, Stack, Text, Textarea, TextInput } from '@mantine/core'
-import { Fragment, useState, type ReactElement } from 'react'
+import { useState, type ReactElement } from 'react'
 import type {
   CreateTicketsOverride,
   CreateTicketsPayload,
@@ -11,7 +11,7 @@ import type { TicketKind } from '../../../shared/domain'
 import { SentImage } from '../attachments/Attachments'
 import { YouBadge } from '../board/YouBadge'
 import { splitCriteria, splitLabels } from '../board/NewTicketModal'
-import { TicketLink } from '../ticket/TicketLink'
+import { TicketCards } from './TicketCards'
 import type { ProposalView } from './proposalView'
 
 const COLUMN_NAMES: Record<DraftColumn, string> = { backlog: 'Backlog', ready: 'Ready' }
@@ -261,29 +261,16 @@ function Editor({
   )
 }
 
-/** "Created #21 and #22", each number opening its ticket. */
+/** "Created in Backlog" and a card for each ticket, opening it. */
 function Receipt({ result }: { result: CreateTicketsResult }): ReactElement {
-  const last = result.tickets.length - 1
   return (
-    <Text size="sm" c="dimmed">
-      Created{' '}
-      {result.tickets.map((t, i) => (
-        <Fragment key={t.id}>
-          {i > 0 && (i === last ? ' and ' : ', ')}
-          <TicketLink id={t.id} size="sm" title={t.title}>
-            #{t.number}
-          </TicketLink>
-          {t.owner === 'human' && (
-            <>
-              {' '}
-              <YouBadge />
-            </>
-          )}
-        </Fragment>
-      ))}
-      {` in ${COLUMN_NAMES[result.column]}`}
-      {result.images ? `, with ${result.images} ${result.images === 1 ? 'image' : 'images'} attached` : ''}
-    </Text>
+    <Stack gap={6}>
+      <Text size="sm" c="dimmed">
+        {`Created in ${COLUMN_NAMES[result.column]}`}
+        {result.images ? `, with ${result.images} ${result.images === 1 ? 'image' : 'images'} attached` : ''}
+      </Text>
+      <TicketCards tickets={result.tickets} />
+    </Stack>
   )
 }
 

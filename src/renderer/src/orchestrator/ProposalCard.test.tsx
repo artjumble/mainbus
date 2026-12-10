@@ -146,19 +146,19 @@ describe('per-draft edit', () => {
 describe('receipt', () => {
   const created = { tickets: [{ id: 't21', number: 21, title: 'Login' }, { id: 't22', number: 22, title: 'Logout' }], column: 'backlog' }
 
-  test('created: one line, each number opening its ticket', async () => {
+  test('created: a lead line and a card for each ticket, opening it', async () => {
     renderWithMantine(<ProposalCard proposal={proposal({ status: 'confirmed', result: created })} />)
     const receipt = document.querySelector('[data-proposal="receipt"]')!
-    expect(receipt).toHaveTextContent('Created #21 and #22 in Backlog')
+    expect(receipt).toHaveTextContent('Created in Backlog')
     expect(screen.queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument()
     expect(screen.queryByText('A form on /login')).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: '#22' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Open #22 Logout' }))
     expect(useMainbus.getState().currentTicketId).toBe('t22')
   })
 
   test('overridden reads the same', () => {
     renderWithMantine(<ProposalCard proposal={proposal({ status: 'overridden', result: { tickets: [created.tickets[0]], column: 'ready' } })} />)
-    expect(document.querySelector('[data-proposal="receipt"]')).toHaveTextContent('Created #21 in Ready')
+    expect(document.querySelector('[data-proposal="receipt"]')).toHaveTextContent('Created in Ready')
   })
 
   test('rejected', () => {

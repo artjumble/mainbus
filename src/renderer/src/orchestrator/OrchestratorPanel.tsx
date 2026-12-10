@@ -2,7 +2,6 @@ import { ActionIcon, Badge, Button, Center, FileButton, Flex, Group, Loader, Sta
 import { useState, type ReactElement } from 'react'
 import type { NewAttachment } from '../../../shared/api'
 import { IMAGES_PER_MESSAGE, whyNotSendable } from '../../../shared/attachments'
-import type { Decision } from '../../../shared/domain'
 import { effortLabel } from '../../../shared/models'
 import { invoke } from '../api'
 import { IMAGE_ACCEPT, MessageImages } from '../attachments/Attachments'
@@ -10,7 +9,9 @@ import { readImages } from '../attachments/files'
 import { showError } from '../notify'
 import { useMainbus } from '../store'
 import { Composer } from '../thread/Composer'
-import { Thread } from '../thread/Thread'
+import { OrchestratorThread } from './OrchestratorThread'
+import { quickPrompts } from './quickPrompts'
+import { shortcut } from '../platform'
 import { QueuedMessages } from './QueuedMessages'
 import { DEFAULT_PANEL_WIDTH } from './panelState'
 import { useOrchestratorModel } from './useOrchestratorModel'
@@ -22,9 +23,6 @@ export const PANEL_WIDTH = DEFAULT_PANEL_WIDTH
 export const STRIP_WIDTH = 44
 
 export const EMPTY_TEXT = "Ask me to draft tickets, or about what's happening on the board."
-
-/** The orchestrator's thread has no decision cards of its own: the pending ones are pinned above it. */
-const NO_DECISIONS: Decision[] = []
 
 interface Props {
   open: boolean
@@ -44,6 +42,10 @@ export function OrchestratorPanel({ open, onOpenChange }: Props): ReactElement {
   // Across every workspace: the strip is how you notice that one that isn't on screen needs you.
   const needsYou = useMainbus((s) => s.workspaces.reduce((total, w) => total + w.needsYou, 0))
   const workspaceName = useMainbus((s) => s.workspace?.name ?? 'no workspace')
+  const focusRequest = useMainbus((s) => s.orchestratorFocus)
+  const clearFocus = useMainbus((s) => s.clearOrchestratorFocus)
+  // The ticket on screen, for the quick prompts: its number, and whether it has a report to summarize.
+  const shownTicket = useMainbus((s) => (s.currentTicketId === null ? null : (s.tickets.find((t) => t.id === s.currentTicketId) ?? s.offBoardTicket)))
   const workspaces = useMainbus((s) => s.workspaces)
   const focusedId = useMainbus((s) => s.workspace?.id)
   // The images of the message being written; kept while the panel is collapsed.
@@ -118,6 +120,7 @@ export function OrchestratorPanel({ open, onOpenChange }: Props): ReactElement {
 
   const working = thread?.status === 'working'
   const full = images.length >= IMAGES_PER_MESSAGE
+  const prompts = quickPrompts(shownTicket === null ? { to: 'board' } : { to: 'ticket', number: shownTicket.number, hasReport: (shownTicket.report ?? '') !== '' })
 
   return (
     <Flex direction="column" h="100%" mih={0}>
@@ -128,20 +131,22 @@ export function OrchestratorPanel({ open, onOpenChange }: Props): ReactElement {
         wrap="nowrap"
         style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}
       >
-        <Stack gap={0}>
-          <Title order={2} size="h5">
-            Orchestrator
-          </Title>
-          <Text size="xs" c="dimmed">
-            All workspaces · focused on {workspaceName}
-          </Text>
-          {model && (
-            <Text size="xs" c="dimmed" data-orchestrator-model>
-              {`${model.current.label} · ${effortLabel(model.effort)} effort`}
-            </Text>
-          )}
+        <Stack gap={4} style={{ minWidth: 0 }}>
+          <Group gap="xs" wrap="nowrap">
+            <Title order={2} size="h5">
+              Orchestrator
+            </Title>
+            {model && (
+              <Text size="xs" c="dimmed" data-orchestrator-model truncate>
+                {`${model.current.label} · ${effortLabel(model.effort)} effort`}
+              </Text>
+            )}
+          </Group>
+          <Badge variant="light" color="gray" size="sm" radius="xl" tt="none" data-focus-chip style={{ alignSelf: 'flex-start', maxWidth: '100%' }}>
+            {`Focus: ${workspaceName}`}
+          </Badge>
           {model?.notice && (
-            <Text size="xs" c="needs" data-model-notice>
+            <Text size="xs" c="dimmed" data-model-notice>
               {model.notice}
             </Text>
           )}
@@ -162,7 +167,7 @@ export function OrchestratorPanel({ open, onOpenChange }: Props): ReactElement {
           </Text>
         </Center>
       ) : (
-        <Thread events={thread.events} decisions={NO_DECISIONS} runs={thread.runs} proposals={thread.proposals} edits={thread.edits} reveal={reveal} summariseTools />
+        <OrchestratorThread events={thread.events} proposals={thread.proposals} edits={thread.edits} reveal={reveal} />
       )}
       {/* Always mounted, so a screen reader announces the line when it appears, once, and politely. */}
       <div role="status">
@@ -182,10 +187,20 @@ export function OrchestratorPanel({ open, onOpenChange }: Props): ReactElement {
         onSendNow={(id) => queuedAction('orchestrator.sendQueuedNow', id, 'Could not send the message')}
       />
       <Stack p="sm" pt={4} gap={6}>
+        {/* One row, never wrapped: a second row would put the chips' 44 px hit areas on top of each other. */}
+        <Group gap={8} wrap="nowrap" data-quick-prompts>
+          {prompts.map((p) => (
+            <Button key={p.label} title={p.label} variant="default" size="compact-sm" styles={{ root: { minHeight: 32, minWidth: 0, flex: '0 1 auto' }, label: { overflow: 'hidden', textOverflow: 'ellipsis' } }} onClick={() => void send(p.text).catch(() => {})}>
+              {p.label}
+            </Button>
+          ))}
+        </Group>
         {images.length > 0 && <MessageImages images={images} onRemove={(i) => setImages((now) => now.filter((_, j) => j !== i))} />}
         <Composer
-          label="Message the orchestrator"
-          placeholder="Ask for status, create tickets, start or stop agents"
+          ariaLabel="Message the orchestrator"
+          placeholder={`Ask for status, create tickets, start or stop agents (${shortcut('J')})`}
+          focusRequest={focusRequest}
+          onFocusHandled={clearFocus}
           enterSends
           working={working}
           onStop={stop}
@@ -204,14 +219,19 @@ export function OrchestratorPanel({ open, onOpenChange }: Props): ReactElement {
         <Group gap="xs" wrap="nowrap">
           <FileButton onChange={(files) => void attach(files)} accept={IMAGE_ACCEPT} multiple disabled={full}>
             {(props) => (
-              <Button {...props} disabled={full} size="compact-xs" variant="default" style={{ flexShrink: 0 }}>
+              <Button
+                {...props}
+                disabled={full}
+                size="compact-sm"
+                variant="default"
+                style={{ flexShrink: 0 }}
+                title={`Or paste or drop them into the box, up to ${IMAGES_PER_MESSAGE}`}
+                aria-description={`Or paste or drop them into the box, up to ${IMAGES_PER_MESSAGE}`}
+              >
                 Add images
               </Button>
             )}
           </FileButton>
-          <Text size="xs" c="dimmed">
-            {`or paste or drop them into the box, up to ${IMAGES_PER_MESSAGE}`}
-          </Text>
         </Group>
       </Stack>
     </Flex>

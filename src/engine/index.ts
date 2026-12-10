@@ -9,7 +9,8 @@ import {
   type CommandName,
   type CommandResult,
   type EngineEvent,
-  type OpenWorkspaceOptions
+  type OpenWorkspaceOptions,
+  type TicketLookup
 } from '../shared/api'
 import type { DraftColumn } from '../shared/proposals'
 import type { NeedsYouItem } from '../shared/needsYou'
@@ -53,6 +54,7 @@ import { BaseTestMonitor, type BaseTestMonitorDeps } from './baseline/monitor'
 import { BaselineWorktrees } from './baseline/folder'
 import { FreshnessMonitor, type FreshnessMonitorDeps } from './freshness/monitor'
 import { LOCKFILES, updateInstructions, updateRoleOf } from './freshness/update'
+import { Files, type FileShell } from './files'
 import { orchestratorFolder, scratchPathFor, ticketFoldersFor, ticketPathsFor, type HomePaths } from './home'
 import { checkTicketFoldersLocation } from './ticketFolders/location'
 import { Attachments, type AttachmentWithPath } from './attachments/attachments'
@@ -140,6 +142,8 @@ export interface EngineConfig {
   systemDark?: boolean
   /** Held while unattended mode is on and a ticket is working or a usage limit is waited out; the app passes Electron's powerSaveBlocker. */
   keepAwake?: KeepAwake
+  /** Opens a file with its default app and shows it in its folder, for the orchestrator's file chips; the app passes Electron's shell. Without it, they do nothing. */
+  fileShell?: FileShell
   /** The time and the one timer that releases holds on their date; tests (and the end-to-end tests) pass a fake. */
   clock?: Clock
   /** The stuck detector's timer, interval and file probe; tests pass fakes. By default a real timer, once a minute. */
@@ -305,6 +309,16 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       paths: cfg.paths,
       ticket: (id) => repos.tickets.get(id),
       workspace: (id) => repos.workspaces.get(id)
+    })
+    const files = new Files({
+      shell: cfg.fileShell ?? { openPath: async () => {}, showItem: () => {} },
+      roots: async () => {
+        const workspaces = await repos.workspaces.list()
+        return {
+          roots: [...workspaces.map((w) => w.repoPath), cfg.paths.worktrees, orchestratorFolder(cfg.paths.root)],
+          repos: workspaces.map((w) => ({ id: w.id, path: w.repoPath }))
+        }
+      }
     })
     const orchestratorImages = new OrchestratorImages({ repo: repos.orchestratorImages, homeRoot: cfg.paths.root })
     // Read from the user's own `claude` once per launch, in the orchestrator's folder; the aliases stand in without one.
@@ -2084,6 +2098,18 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
 
       // Reached only through `invoke` (the renderer's IPC). Like Stop, stopping and reading need no runtime.
       'orchestrator.get': () => orchestrator.get(),
+      'ticket.lookup': async (refs) => {
+        const found: TicketLookup[] = []
+        for (const ref of z.array(z.object({ workspaceId: z.string().min(1), number: z.number().int() })).max(60).parse(refs)) {
+          const ticket = await repos.tickets.byNumber(ref.workspaceId, ref.number)
+          if (ticket) found.push({ workspaceId: ref.workspaceId, number: ticket.number, id: ticket.id, title: ticket.title })
+        }
+        return found
+      },
+      'files.resolve': (paths, workspaceId) => files.resolve(z.array(z.string()).parse(paths), workspaceId),
+      'files.preview': (p) => files.preview(z.string().parse(p)),
+      'files.open': (p) => files.open(z.string().parse(p)),
+      'files.reveal': (p) => files.reveal(z.string().parse(p)),
       'orchestrator.usage': async () => orchestratorUsage((await orchestrator.get()).events),
       'orchestrator.model': () => orchestratorModelState(),
       'models.list': async () => {

@@ -125,6 +125,16 @@ export class Normalizer {
       return [{ kind: 'session', sessionId: msg.session_id }]
     }
     if (msg.subtype === 'vcs_state_changed') return [{ kind: 'vcs_changed' }]
+    if (msg.subtype === 'compact_boundary') {
+      const meta = isRecord(msg.compact_metadata) ? msg.compact_metadata : {}
+      return [
+        {
+          kind: 'compacted',
+          ...(meta.trigger === 'auto' || meta.trigger === 'manual' ? { trigger: meta.trigger } : {}),
+          ...(typeof meta.pre_tokens === 'number' ? { preTokens: meta.pre_tokens } : {})
+        }
+      ]
+    }
     return []
   }
 

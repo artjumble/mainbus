@@ -359,3 +359,13 @@ describe('Normalizer usage', () => {
     expect(events.map((e) => e.kind)).toEqual(['usage', 'turn_end'])
   })
 })
+
+describe('compaction', () => {
+  test('a compact_boundary becomes a compacted event with its trigger and size', () => {
+    const events = new Normalizer().push({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'auto', pre_tokens: 1234 } })
+    expect(events).toEqual([{ kind: 'compacted', trigger: 'auto', preTokens: 1234 }])
+  })
+  test('one without metadata is still a boundary', () => {
+    expect(new Normalizer().push({ type: 'system', subtype: 'compact_boundary' })).toEqual([{ kind: 'compacted' }])
+  })
+})

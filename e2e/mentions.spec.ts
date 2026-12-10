@@ -71,7 +71,7 @@ test('picking @hunter from the list sends its identity, and the orchestrator cre
     await box.press('Enter')
 
     const receipt = panel.locator('[data-event="tickets_created"]')
-    await expect(receipt).toHaveText("Created #1 in hunter's Backlog")
+    await expect(receipt).toContainText("Created in hunter's Backlog")
     await expect(panel.locator('[data-event="user_message"] [data-mention]')).toHaveText('hunter')
   } finally {
     await app?.close()

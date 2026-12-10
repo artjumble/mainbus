@@ -75,7 +75,7 @@ test('a ticket the orchestrator creates after a two-message request keeps both m
 
     // 4. The panel shows the receipt, with a link to the ticket.
     const receipt = panel.locator('[data-event="tickets_created"]')
-    await expect(receipt).toHaveText("Created #1 in website's Backlog, with a summary of the conversation under \"From an agent\"")
+    await expect(receipt).toContainText("Created in website's Backlog, with a summary of the conversation under \"From an agent\"")
     await expect(panel.getByRole('group', { name: /^Proposal:/ })).toHaveCount(0)
 
     // Nothing went into the focused workspace.
@@ -83,7 +83,7 @@ test('a ticket the orchestrator creates after a two-message request keeps both m
     await expect(backlog.getByRole('button', { name: /Add a contact form/ })).toHaveCount(0)
 
     // 3. The link focuses website and opens the ticket: its intent is both of the user's messages.
-    await receipt.getByRole('button', { name: '#1' }).click()
+    await receipt.getByRole('button', { name: /^Open #1 / }).click()
     await expect(page.getByRole('heading', { name: 'Add a contact form' })).toBeVisible()
     expect((await invoke(page, 'workspace.get')).id).toBe(b.id)
     await openTab(page, 'Brief')

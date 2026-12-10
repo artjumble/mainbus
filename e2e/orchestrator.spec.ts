@@ -63,7 +63,8 @@ test('the orchestrator panel answers from the board and keeps its thread in the 
     await expect(panel.getByRole('paragraph').filter({ hasText: 'What is on the board?' })).toBeVisible()
     await expect(panel.getByText('The board has one ticket.')).toBeVisible()
     await expect(panel.locator('strong', { hasText: 'one' })).toBeVisible()
-    await expect(panel.getByRole('button', { name: /Looked at the board/ })).toBeVisible()
+    // The work is one folded row; its steps are inside it.
+    await panel.getByRole('button', { name: /looked at the board/ }).click()
     await expect(panel.getByText('Thought for 1s')).toBeVisible()
     await expect(panel.getByRole('textbox', { name: 'Message the orchestrator' })).toHaveValue('')
 

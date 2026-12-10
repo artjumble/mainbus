@@ -26,6 +26,7 @@ const HIDDEN = new Set<ThreadEvent['kind']>([
   'stuck',
   'stuck_failed',
   'turn_end',
+  'compacted',
   'session',
   'usage',
   'status',

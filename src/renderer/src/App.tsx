@@ -70,6 +70,18 @@ export function App(): ReactElement {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [openSettings])
 
+  // Ctrl+J (⌘+J on macOS) focuses the orchestrator's message box from anywhere, opening a collapsed panel first.
+  const focusOrchestrator = useMainbus((s) => s.focusOrchestrator)
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent): void {
+      if (e.defaultPrevented || e.key.toLowerCase() !== 'j' || !hasMod(e) || e.altKey || e.shiftKey) return
+      e.preventDefault()
+      focusOrchestrator()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [focusOrchestrator])
+
   // The orchestrator sits beside the board and the ticket view; it stays mounted between them, so its thread is kept.
   const withPanel = !loadError && setup?.ok === true && workspaceLoaded && workspace !== null
   // The rail is there before the first workspace too, for the Mainbus settings.
@@ -91,6 +103,12 @@ export function App(): ReactElement {
     if (orchestratorPrefill) onPanelOpenChange(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orchestratorPrefill])
+
+  const orchestratorFocus = useMainbus((s) => s.orchestratorFocus)
+  useEffect(() => {
+    if (orchestratorFocus > 0) onPanelOpenChange(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orchestratorFocus])
 
   // A proposal to show (a card dragged into In progress) expands a collapsed panel.
   useEffect(() => {

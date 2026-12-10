@@ -89,9 +89,11 @@ test('a screenshot pasted into the orchestrator panel reaches the orchestrator, 
     await expect(toSend).toHaveCount(0)
 
     // 2. The scripted orchestrator received the image in its turn, with its name, and created a ticket with images.
+    // What it said on the way is inside the turn's folded work row.
+    await panel.locator('[data-event="work_row"]').getByRole('button').first().click()
     await expect(panel.getByText('I see 1 image (image/png).')).toBeVisible()
     const receipt = panel.locator('[data-event="tickets_created"]')
-    await expect(receipt).toHaveText("Created #1 in repo's Backlog, with 1 image attached")
+    await expect(receipt).toContainText("Created in repo's Backlog, with 1 image attached")
 
     // 4. The panel shows the sent screenshot in the user's message; a click enlarges it.
     const message = panel.locator('[data-event="user_message"]')
@@ -130,7 +132,7 @@ test('a screenshot pasted into the orchestrator panel reaches the orchestrator, 
     await expect(card.getByRole('img', { name: 'footer.png' })).toBeVisible()
     await card.getByRole('checkbox', { name: 'Attach menu.png' }).uncheck()
     await panel.getByRole('button', { name: 'Create 1 ticket' }).click()
-    await expect(panel.getByText(/Created #2 in Backlog, with 1 image attached/)).toBeVisible()
+    await expect(panel.getByText(/Created in Backlog, with 1 image attached/)).toBeVisible()
     expect(fs.readdirSync(path.join(home, 'attachments', 'repo', '2')).map(named)).toEqual(['footer.png'])
     // Nothing is left where the images waited for their tickets.
     expect(fs.readdirSync(path.join(home, 'attachments', 'repo', '.incoming'))).toEqual([])

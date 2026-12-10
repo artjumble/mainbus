@@ -224,7 +224,12 @@ export class SdkRuntime implements AgentRuntime {
   async start(spec: AnyRunSpec): Promise<RunHandle> {
     const input = new InputQueue<SDKUserMessage>()
     const abort = new AbortController()
-    const options = spec.kind === 'orchestrator' ? this.orchestratorOptions(spec, abort) : this.options(spec, abort)
+    // The orchestrator's own session compaction: its summary arrives by hook, after `run` exists.
+    let compacted: (trigger: 'manual' | 'auto', summary: string) => void = () => {}
+    const options =
+      spec.kind === 'orchestrator'
+        ? this.orchestratorOptions(spec, abort, (trigger, summary) => compacted(trigger, summary))
+        : this.options(spec, abort)
     const q = this.sdk.query({ prompt: input, options })
     const run: Run = {
       q,
@@ -235,6 +240,7 @@ export class SdkRuntime implements AgentRuntime {
       stopped: false,
       pumped: Promise.resolve(null) // replaced just below, once pump() has started
     }
+    compacted = (trigger, summary) => run.events.push({ kind: 'compacted', trigger, summary })
     input.push(userMessage(spec.prompt, spec.kind === 'orchestrator' ? spec.promptImages : undefined))
 
     if (spec.resumeSessionId === undefined) {
@@ -628,7 +634,11 @@ export class SdkRuntime implements AgentRuntime {
    * only Read, Grep and Glob among the built-in tools, the Mainbus read tools, create_tickets, update_ticket and the propose tools, and no settings files. Every call it makes goes through `spec.onPermission`, which never
    * raises a card.
    */
-  private orchestratorOptions(spec: OrchestratorRunSpec, abortController: AbortController): Options {
+  private orchestratorOptions(
+    spec: OrchestratorRunSpec,
+    abortController: AbortController,
+    onCompacted: (trigger: 'manual' | 'auto', summary: string) => void = () => {}
+  ): Options {
     const sdk = this.sdk
     const t = spec.tools
     const ticketNumber = z.number().int().describe('The ticket number, as in #12')
@@ -998,7 +1008,22 @@ export class SdkRuntime implements AgentRuntime {
       allowedTools: ORCHESTRATOR_MAINBUS_TOOLS,
       additionalDirectories: spec.additionalDirectories,
       mcpServers: { mainbus: server },
-      hooks: { PreToolUse: [{ hooks: [policy] }] },
+      hooks: {
+        PreToolUse: [{ hooks: [policy] }],
+        PostCompact: [
+          {
+            hooks: [
+              async (hookInput) => {
+                const i = hookInput as { trigger?: unknown; compact_summary?: unknown }
+                if (typeof i.compact_summary === 'string' && i.compact_summary !== '') {
+                  onCompacted(i.trigger === 'manual' ? 'manual' : 'auto', i.compact_summary)
+                }
+                return {}
+              }
+            ]
+          }
+        ]
+      },
       canUseTool: async (toolName, input, o) => {
         const verdict = await decide({
           toolName,

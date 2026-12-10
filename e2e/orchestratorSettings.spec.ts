@@ -56,7 +56,7 @@ test('the orchestrator settings: switching to Sonnet at high effort applies from
     await box.press('Enter')
     await expect(panel.getByText('First reply, on Opus at medium effort.')).toBeVisible()
     // The scripted turn only emits the web tool calls as events: nothing touches the network.
-    await expect(panel.getByRole('button', { name: /Read docs.waveshare.com, searched the web/ })).toBeVisible()
+    await expect(panel.getByRole('button', { name: /Worked .* · read docs\.waveshare\.com, searched the web/ })).toBeVisible()
 
     // The Orchestrator section offers the latest of each family, with versions, and every effort.
     await openOrchestratorSettings(page)

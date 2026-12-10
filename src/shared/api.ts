@@ -83,6 +83,21 @@ export interface BaseBranchChoice {
   removed: { baseBranch: string; exists: boolean } | null
 }
 
+export interface TicketLookup {
+  workspaceId: string
+  number: number
+  id: string
+  title: string
+}
+
+/** A path from the orchestrator's text: `path` is the real file when it is inside a workspace or a ticket folder, else null. */
+export interface FileInfo {
+  input: string
+  path: string | null
+  isImage: boolean
+  canOpen: boolean
+}
+
 /** A workspace's local branches, and whether its base is on the remote. */
 export interface WorkspaceBranches {
   baseBranch: string
@@ -606,6 +621,16 @@ export interface EngineCommands {
    * renderer can reach it. `get` gives every run's events and its status.
    */
   'orchestrator.get'(): OrchestratorThread
+  /** The tickets with these numbers, in these workspaces, that exist: for the `#12` links in the orchestrator's text. */
+  'ticket.lookup'(refs: { workspaceId: string; number: number }[]): TicketLookup[]
+  /** Which of the file paths in the orchestrator's text are files inside a workspace or a ticket folder, and what can be done with them. */
+  'files.resolve'(paths: string[], workspaceId?: string): FileInfo[]
+  /** A small image file as a data URL; null when it isn't one, is too big, or is outside the workspaces and ticket folders. */
+  'files.preview'(path: string): string | null
+  /** Opens a file with its default app when that is safe (images, text, PDF); otherwise shows it in its folder. */
+  'files.open'(path: string): void
+  /** Shows a file in its folder. */
+  'files.reveal'(path: string): void
   /** What the orchestrator's turns used, over all its runs; null when none was recorded. */
   'orchestrator.usage'(): UsageTotals | null
   /** The model and effort its next turn uses, the models the setting offers, and a notice when the saved one isn't offered. */

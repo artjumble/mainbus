@@ -155,9 +155,9 @@ export function Thread({
   )
 }
 
-type ToolResult = { ok: boolean; summary: string }
+export type ToolResult = { ok: boolean; summary: string }
 
-const eventKey = (stored: StoredEvent): string => `${stored.runId}:${stored.seq}:${stored.event.kind}`
+export const eventKey = (stored: StoredEvent): string => `${stored.runId}:${stored.seq}:${stored.event.kind}`
 
 /** One row inside a summarised group: a tool call, or in a folded group the thinking and the unattended-mode notices. */
 interface ToolItem {
@@ -294,18 +294,18 @@ const ToolGroup = memo(function ToolGroup({ role, items }: { role: string; items
   )
 })
 
-interface RowProps extends Lookup {
+export interface RowProps extends Lookup {
   event: ThreadEvent
 }
 
 // Memoized: with a long thread, an event that arrives must not re-render (and re-parse the markdown of) every row.
 // Its props are the event, plain values and stable objects, so an unchanged row is skipped.
-const EventRow = memo(function EventRow({ event, ...lookup }: RowProps): ReactElement | null {
+export const EventRow = memo(function EventRow({ event, ...lookup }: RowProps): ReactElement | null {
   const row = renderEvent(event, lookup)
   return row === null ? null : <Box style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>{row}</Box>
 })
 
-interface Lookup {
+export interface Lookup {
   /** The name of the role whose run the event belongs to. */
   role: string
   /** The run the event belongs to. */
@@ -558,7 +558,7 @@ export function PendingEditReceipt({ ticketId, number }: { ticketId: string; num
 }
 
 /** The name of the role speaking, above its message or its group of tool rows. */
-function RoleTag({ role }: { role: string }): ReactElement {
+export function RoleTag({ role }: { role: string }): ReactElement {
   return (
     <Text size="xs" fw={700} c="dimmed" data-role-tag style={{ letterSpacing: '0.04em' }}>
       {role.toUpperCase()}
@@ -646,7 +646,7 @@ function HandoffDivider({
 }
 
 /** A fenced block or inline code of agent text: a block (it has a language, or its text has a line break) is a CodeBlock. */
-function AgentCode({ className, children }: { className?: string; children?: ReactNode }): ReactElement {
+export function AgentCode({ className, children }: { className?: string; children?: ReactNode }): ReactElement {
   const text = typeof children === 'string' ? children : ''
   const language = /language-([\w+-]+)/.exec(className ?? '')?.[1]
   if (language === undefined && !text.includes('\n')) return <Code>{children}</Code>
@@ -654,7 +654,7 @@ function AgentCode({ className, children }: { className?: string; children?: Rea
 }
 
 // Module-level, so the memoized rows keep the same components.
-const AGENT_TEXT_COMPONENTS: Components = {
+export const AGENT_TEXT_COMPONENTS: Components = {
   a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer" />,
   img: ({ alt }) => <span>{alt}</span>,
   pre: ({ children }) => <>{children}</>,
@@ -678,7 +678,7 @@ const AGENT_TEXT_COMPONENTS: Components = {
   )
 }
 
-const REMARK_PLUGINS = [remarkGfm]
+export const REMARK_PLUGINS = [remarkGfm]
 
 /** Agent text is untrusted: markdown without raw HTML, no remote images, and links that open in the system browser. */
 export function AgentText({ text }: { text: string }): ReactElement {
