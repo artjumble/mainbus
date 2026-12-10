@@ -54,3 +54,9 @@ test('nothing shows before the first run', () => {
   renderWithMantine(<UsageSection events={[]} runs={{}} />)
   expect(screen.queryByRole('region', { name: 'Usage' })).not.toBeInTheDocument()
 })
+
+test('defaultOpen: the totals show from the start', () => {
+  renderWithMantine(<UsageSection events={[makeEvent(usage, { runId: 'a' })]} runs={runs} defaultOpen />)
+  const section = screen.getByRole('region', { name: 'Usage' })
+  expect(within(section).getByRole('button', { name: 'Hide' })).toHaveAttribute('aria-expanded', 'true')
+})

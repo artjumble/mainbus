@@ -611,3 +611,47 @@ test('says what the orchestrator proposed after reviewing a ticket', () => {
   const { container } = renderWithMantine(<Thread events={[ev({ kind: 'done_reviewed', followUps: 1, proposalIds: ['p1'] })]} decisions={[]} />)
   expect(container.querySelector('[data-event="done_reviewed"]')).toHaveTextContent('Reviewed by the orchestrator: 1 follow-up proposed')
 })
+
+describe('folded groups (the ticket page)', () => {
+  const folded = (): StoredEvent[] => [
+    ev({ kind: 'tool_call', id: 'b1', name: 'Bash', input: { command: 'pnpm test' } }),
+    ev({ kind: 'notice', text: 'Allowed by unattended mode: run pnpm test' }),
+    ev({ kind: 'tool_result', id: 'b1', ok: true, summary: 'ok' }),
+    ev({ kind: 'thinking', text: null, durationMs: 4200 }),
+    ev({ kind: 'tool_call', id: 'b2', name: 'Bash', input: { command: 'pnpm lint' } }),
+    ev({ kind: 'notice', text: 'Allowed by unattended mode: run pnpm lint' }),
+    ev({ kind: 'tool_result', id: 'b2', ok: true, summary: 'ok' })
+  ]
+
+  test('one summary row with one badge, and no notice line per call', async () => {
+    const { container } = renderWithMantine(<Thread events={folded()} decisions={[]} fold />)
+    expect(container.querySelectorAll('[data-event="tool_group"]')).toHaveLength(1)
+    expect(screen.getByText('Ran 2 commands')).toBeInTheDocument()
+    expect(screen.getByLabelText('Allowed by unattended mode, 2 requests')).toBeInTheDocument()
+    expect(container.querySelectorAll('[data-event="notice"]')).toHaveLength(0)
+    expect(screen.queryByText(/Thought for/)).not.toBeInTheDocument()
+    // Expanded, the group lists the calls and the thinking in order.
+    await userEvent.click(screen.getByRole('button', { name: /Ran 2 commands/ }))
+    expect(await screen.findByText(/Thought for 4s/)).toBeInTheDocument()
+    expect(container.querySelectorAll('[data-event="tool"]').length).toBe(2)
+  })
+
+  test('a notice with no tool call before it is a plain line', () => {
+    renderWithMantine(<Thread events={[ev({ kind: 'notice', text: 'Allowed by unattended mode: run x' })]} decisions={[]} fold />)
+    expect(screen.getByText('Allowed by unattended mode: run x')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/^Allowed by unattended mode/)).not.toBeInTheDocument()
+  })
+
+  test('a decision card ends the group and shows between two', () => {
+    const events = [
+      ev({ kind: 'tool_call', id: 'c1', name: 'Read', input: {} }),
+      ev({ kind: 'decision', decisionId: 'dp' }),
+      ev({ kind: 'tool_call', id: 'c2', name: 'Read', input: {} })
+    ]
+    const decisions = [makeDecision({ id: 'dp', kind: 'permission', question: 'Run pnpm install?', options: [] })]
+    const { container } = renderWithMantine(<Thread events={events} decisions={decisions} fold />)
+    expect(container.querySelectorAll('[data-event="tool_group"]')).toHaveLength(2)
+    expect(container.querySelector('[data-event="permission"]')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeInTheDocument()
+  })
+})
