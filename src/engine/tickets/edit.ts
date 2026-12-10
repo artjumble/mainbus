@@ -44,15 +44,16 @@ export function parseEditInput(input: unknown): EditInput {
 }
 
 /**
- * The new criteria for these texts: a ticked criterion stays ticked only when its text is unchanged. Each old tick is
- * used once, so a repeated text does not tick twice as often as it was ticked.
+ * The new criteria for these texts: a tick and a verdict stay only when the text is unchanged. Each old criterion is
+ * used once, so a repeated text does not keep a tick or verdict more often than it had one. Ticked or judged old
+ * criteria are preferred as the match.
  */
 export function carryTicks(old: Criterion[], texts: string[]): Criterion[] {
-  const ticked = old.filter((c) => c.checked).map((c) => c.text)
+  const pool = [...old].sort((a, b) => Number(b.checked || !!b.verdict) - Number(a.checked || !!a.verdict))
   return texts.map((text, position) => {
-    const at = ticked.indexOf(text)
-    if (at >= 0) ticked.splice(at, 1)
-    return { position, text, checked: at >= 0 }
+    const at = pool.findIndex((c) => c.text === text)
+    const [match] = at >= 0 ? pool.splice(at, 1) : []
+    return { position, text, checked: !!match?.checked, ...(match?.verdict ? { verdict: match.verdict } : {}) }
   })
 }
 

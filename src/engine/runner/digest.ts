@@ -1,5 +1,6 @@
 import type { Decision } from '../../shared/domain'
 import type { StoredEvent, ThreadEvent } from '../../shared/events'
+import { VERDICT_LABEL } from '../../shared/criteria'
 import { wakeEventText } from '../../shared/wake'
 import { data } from '../roles/prompt'
 
@@ -54,6 +55,8 @@ function describe(event: ThreadEvent, decisions: Map<string, Decision>, roleName
       return `${event.from} handed the ticket back to ${event.to}`
     case 'criterion_checked':
       return `${roleName} checked: ${event.text}`
+    case 'criterion_verdict':
+      return `${roleName} judged ${VERDICT_LABEL[event.verdict]}: ${event.text} (${event.reason})`
     case 'setup':
       return `Mainbus ran the setup command (${event.command}): ${event.outcome === 'timed_out' ? 'timed out' : event.outcome === 'stopped' ? 'stopped' : `exited ${event.exitCode ?? 'with no code'}`}`
     case 'error':

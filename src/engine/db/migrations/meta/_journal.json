@@ -351,6 +351,13 @@
       "when": 1796093867794,
       "tag": "0049_ticket_deletions",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "6",
+      "when": 1796856031084,
+      "tag": "0050_criterion_verdict",
+      "breakpoints": true
     }
   ]
 }

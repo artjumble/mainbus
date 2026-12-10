@@ -366,6 +366,13 @@ describe('get_ticket', () => {
     expect(out).toContain('## Latest run\n- Planner: handed off\n- Implementer: working (active)')
   })
 
+  test("shows the reviewing role's verdict and reason under each criterion", async () => {
+    const t = await ticket({ criteria: ['Five tries a minute', 'Resets'] })
+    await repos.tickets.setCriterionVerdict(t.id, 0, { verdict: 'partly', reason: 'no test for the sixth try' })
+    const out = await tools.getTicket({ number: 1 })
+    expect(out).toContain('- [ ] 0: Five tries a minute\n  Verdict: Partly: no test for the sixth try\n- [ ] 1: Resets')
+  })
+
   test('has a Usage section: totals, a line per run and role, and Not recorded for an old run', async () => {
     const t = await ticket()
     expect(await tools.getTicket({ number: 1 })).toContain('## Usage\nNot started.')

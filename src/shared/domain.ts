@@ -403,10 +403,21 @@ export interface IntentAddition {
   at: string // ISO time
 }
 
+export const VERDICTS = ['met', 'partly', 'not_met'] as const
+export type Verdict = (typeof VERDICTS)[number]
+
+/** The reviewing role's judgement of one criterion. Never changes the criterion's text. */
+export interface CriterionVerdict {
+  verdict: Verdict
+  reason: string
+}
+
 export interface Criterion {
   position: number
   text: string
   checked: boolean
+  /** Set by the reviewing role; null or missing means not judged. */
+  verdict?: CriterionVerdict | null
 }
 
 export type TicketOwner = 'agent' | 'human'

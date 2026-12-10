@@ -158,7 +158,10 @@ export const criteria = sqliteTable(
       .references(() => tickets.id, { onDelete: 'cascade' }),
     position: integer('position').notNull(),
     text: text('text').notNull(),
-    checked: integer('checked', { mode: 'boolean' }).notNull().default(false)
+    checked: integer('checked', { mode: 'boolean' }).notNull().default(false),
+    /** The reviewing role's verdict: 'met', 'partly' or 'not_met'; null when not judged. */
+    verdict: text('verdict'),
+    verdictReason: text('verdict_reason')
   },
   (t) => [primaryKey({ columns: [t.ticketId, t.position] })]
 )

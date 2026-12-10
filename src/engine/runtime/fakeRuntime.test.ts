@@ -14,7 +14,8 @@ function makeSpec(over: Partial<RunSpec> = {}) {
     submitReport: vi.fn(async () => 'submitted'),
     reportProblem: vi.fn(async () => 'reported'),
     reportWaiting: vi.fn(async () => 'waiting'),
-    checkCriterion: vi.fn(async () => 'checked')
+    checkCriterion: vi.fn(async () => 'checked'),
+    setCriterionVerdict: vi.fn(async () => 'recorded')
   } satisfies RoleToolHandlers
   const onPermission = vi.fn<RunSpec['onPermission']>(async () => ({ allow: true }))
   const spec: RunSpec = {

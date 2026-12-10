@@ -13,7 +13,7 @@ import type {
   tool
 } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
-import type { Effort } from '../../shared/domain'
+import { VERDICTS, type Effort } from '../../shared/domain'
 import type { AgentEvent } from '../../shared/events'
 import { EFFORTS, modelOptions } from '../../shared/models'
 import type { SupportedModel } from '../../shared/orchestratorModel'
@@ -51,10 +51,11 @@ const ROLE_TOOLS = [
   'mcp__mainbus__check_criterion'
 ]
 /** A role offers either handoff or submit_report, never both. */
-function roleTools(endsWithReport: boolean | undefined): string[] {
-  return endsWithReport
+function roleTools(endsWithReport: boolean | undefined, setsVerdicts: boolean | undefined): string[] {
+  const base = endsWithReport
     ? ROLE_TOOLS.map((t) => (t === 'mcp__mainbus__handoff' ? 'mcp__mainbus__submit_report' : t))
     : ROLE_TOOLS
+  return setsVerdicts ? [...base, 'mcp__mainbus__set_criterion_verdict'] : base
 }
 /**
  * The orchestrator's Mainbus tools, pre-approved like the role tools: the read tools, create_tickets, which only
@@ -509,7 +510,21 @@ export class SdkRuntime implements AgentRuntime {
             index: z.number().int().describe('Zero-based index of the criterion, as numbered in your instructions')
           },
           async (a) => toolText(await spec.roleTools.checkCriterion({ index: a.index }))
-        )
+        ),
+        ...(spec.setsVerdicts
+          ? [
+              sdk.tool(
+                'set_criterion_verdict',
+                "Record your verdict on one of the ticket's acceptance criteria: met, partly or not_met, with a short reason. Set one on every criterion before you finish.",
+                {
+                  index: z.number().int().describe('Zero-based index of the criterion, as numbered in your instructions'),
+                  verdict: z.enum(VERDICTS).describe('met, partly or not_met'),
+                  reason: z.string().describe('A short reason: what you checked')
+                },
+                async (a) => toolText(await spec.roleTools.setCriterionVerdict({ index: a.index, verdict: a.verdict, reason: a.reason }))
+              )
+            ]
+          : [])
       ]
     })
 
@@ -575,7 +590,7 @@ export class SdkRuntime implements AgentRuntime {
       strictMcpConfig: true,
       includePartialMessages: true,
       disallowedTools,
-      allowedTools: roleTools(spec.endsWithReport),
+      allowedTools: roleTools(spec.endsWithReport, spec.setsVerdicts),
       additionalDirectories: spec.additionalDirectories,
       mcpServers: { mainbus: server },
       hooks: { PreToolUse: [{ hooks: [guard] }] },

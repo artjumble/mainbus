@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
-import type { Column, Criterion, IntentEntry, OwnerChange, TicketOwner, NewTicketInput, PullRequest, RunSettings, Ticket, TicketKind, TicketOutcome, TicketRef, TicketPatch, TicketSetup } from '../../shared/domain'
+import type { Column, Criterion, CriterionVerdict, Verdict, IntentEntry, OwnerChange, TicketOwner, NewTicketInput, PullRequest, RunSettings, Ticket, TicketKind, TicketOutcome, TicketRef, TicketPatch, TicketSetup } from '../../shared/domain'
 import type { Db } from '../db/open'
 import { criteria, ticketDependencies, ticketDependencyNotes, ticketDeletions, ticketOwnerChanges, tickets, workspaces } from '../db/schema'
 
@@ -99,6 +99,19 @@ export interface TicketRepo {
    * ticked), or null when the ticket has no criterion there.
    */
   checkCriterion(id: string, position: number): Promise<(Criterion & { wasChecked: boolean }) | null>
+  /**
+   * Records (or replaces) the verdict on the criterion at `position`. A `met` verdict also ticks it; no other
+   * verdict unticks. Never changes the text. Returns the criterion, or null when there is none at `position`.
+   */
+  setCriterionVerdict(id: string, position: number, verdict: CriterionVerdict): Promise<Criterion | null>
+}
+
+function toCriterion(row: typeof criteria.$inferSelect): Criterion {
+  return { position: row.position, text: row.text, checked: row.checked, verdict: verdictOf(row) }
+}
+
+function verdictOf(row: { verdict: string | null; verdictReason: string | null }): CriterionVerdict | null {
+  return row.verdict ? { verdict: row.verdict as Verdict, reason: row.verdictReason ?? '' } : null
 }
 
 type TicketRow = typeof tickets.$inferSelect
@@ -172,7 +185,7 @@ export function patchStatements(db: Db, id: string, patch: TicketPatch, at: stri
   if (patch.criteria !== undefined) {
     items.push(db.delete(criteria).where(eq(criteria.ticketId, id)))
     if (patch.criteria.length > 0) {
-      items.push(db.insert(criteria).values(patch.criteria.map((c, position) => ({ ticketId: id, position, text: c.text, checked: c.checked }))))
+      items.push(db.insert(criteria).values(patch.criteria.map((c, position) => ({ ticketId: id, position, text: c.text, checked: c.checked, verdict: c.verdict?.verdict ?? null, verdictReason: c.verdict?.reason ?? null }))))
     }
   }
   return [db.update(tickets).set({ ...set, updatedAt: at }).where(eq(tickets.id, id)), ...items]
@@ -220,10 +233,11 @@ const NO_OUTCOME = { outcome: null, outcomeReason: null, outcomeAt: null }
 export function createTicketRepo(db: Db, now: () => Date): TicketRepo {
   async function criteriaFor(ticketId: string): Promise<Criterion[]> {
     return db
-      .select({ position: criteria.position, text: criteria.text, checked: criteria.checked })
+      .select()
       .from(criteria)
       .where(eq(criteria.ticketId, ticketId))
       .orderBy(asc(criteria.position))
+      .then((rows) => rows.map(toCriterion))
   }
 
   /** The tickets with their criteria loaded, in the order of `rows`. */
@@ -242,7 +256,7 @@ export function createTicketRepo(db: Db, now: () => Date): TicketRepo {
     return rows.map((row) =>
       toTicket(
         row,
-        criteriaRows.filter((c) => c.ticketId === row.id).map(({ position, text, checked }) => ({ position, text, checked }))
+        criteriaRows.filter((c) => c.ticketId === row.id).map(toCriterion)
       )
     )
   }
@@ -627,16 +641,25 @@ export function createTicketRepo(db: Db, now: () => Date): TicketRepo {
         .update(criteria)
         .set({ checked: true })
         .where(and(where, eq(criteria.checked, false)))
-        .returning({ position: criteria.position, text: criteria.text, checked: criteria.checked })
+        .returning()
       if (ticked) {
         await patchRow(id, {})
-        return { ...ticked, wasChecked: false }
+        return { ...toCriterion(ticked), wasChecked: false }
       }
+      const [row] = await db.select().from(criteria).where(where)
+      return row ? { ...toCriterion(row), wasChecked: true } : null
+    },
+
+    async setCriterionVerdict(id, position, verdict) {
+      const where = and(eq(criteria.ticketId, id), eq(criteria.position, position))
       const [row] = await db
-        .select({ position: criteria.position, text: criteria.text, checked: criteria.checked })
-        .from(criteria)
+        .update(criteria)
+        .set({ verdict: verdict.verdict, verdictReason: verdict.reason, ...(verdict.verdict === 'met' ? { checked: true } : {}) })
         .where(where)
-      return row ? { ...row, wasChecked: true } : null
+        .returning()
+      if (!row) return null
+      await patchRow(id, {})
+      return toCriterion(row)
     }
   }
 }

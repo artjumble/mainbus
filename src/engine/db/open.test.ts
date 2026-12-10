@@ -714,10 +714,10 @@ describe('openDb', () => {
       createdAt: '2026-10-30T00:00:00.000Z',
       updatedAt: '2026-10-30T00:00:00.000Z'
     })
-    await db.insert(criteria).values({ ticketId: 't1', position: 0, text: 'works', checked: true })
+    await db.insert(criteria).values({ ticketId: 't1', position: 0, text: 'works', checked: true, verdict: null, verdictReason: null })
 
     const [row] = await db.select().from(criteria)
-    expect(row).toEqual({ ticketId: 't1', position: 0, text: 'works', checked: true })
+    expect(row).toEqual({ ticketId: 't1', position: 0, text: 'works', checked: true, verdict: null, verdictReason: null })
     const [ticket] = await db.select().from(tickets)
     expect(ticket.branch).toBeNull()
   })

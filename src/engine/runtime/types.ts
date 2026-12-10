@@ -3,7 +3,7 @@ import type { Effort } from '../../shared/domain'
 import type { AgentEvent, ModelUsage, UsageEvent } from '../../shared/events'
 import type { SupportedModel } from '../../shared/orchestratorModel'
 
-/** What the in-process role tools (ask_user, handoff or submit_report, report_problem, report_waiting, check_criterion) call back into. */
+/** What the in-process role tools (ask_user, handoff or submit_report, report_problem, report_waiting, check_criterion, and for the reviewing role set_criterion_verdict) call back into. */
 export interface RoleToolHandlers {
   askUser(a: { question: string; options: string[]; recommended?: number }): Promise<string>
   handoff(a: { summary: string; notesForNext: string }): Promise<string>
@@ -13,6 +13,8 @@ export interface RoleToolHandlers {
   /** `until` is an ISO date-time; the handler checks it, since the agent sends whatever it likes. */
   reportWaiting(a: { reason: string; until: string }): Promise<string>
   checkCriterion(a: { index: number }): Promise<string>
+  /** Only offered to roles that set verdicts (`RunSpec.setsVerdicts`); the handler checks the verdict and reason. */
+  setCriterionVerdict(a: { index: number; verdict: string; reason: string }): Promise<string>
 }
 
 export interface PermissionRequest {
@@ -86,6 +88,8 @@ export interface RunSpec {
   toolProfile: 'read_only' | 'edit'
   /** The role ends with submit_report instead of handoff: the last role of an Investigate lineup. */
   endsWithReport?: boolean
+  /** The role records a verdict per acceptance criterion (set_criterion_verdict): the reviewing role, or one that ends with a report. */
+  setsVerdicts?: boolean
   disallowedTools: string[]
   additionalDirectories: string[]
   resumeSessionId?: string

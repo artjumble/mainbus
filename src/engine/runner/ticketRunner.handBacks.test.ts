@@ -390,3 +390,66 @@ describe('TicketRunner check_criterion', () => {
     )
   })
 })
+
+describe('TicketRunner set_criterion_verdict', () => {
+  const twoCriteria = [
+    { position: 0, text: 'Six attempts are refused', checked: false },
+    { position: 1, text: 'The limit resets', checked: false }
+  ]
+
+  async function startFirst(phase: 'planning' | 'reviewing') {
+    await repos.lineups.save(
+      ticket.workspaceId,
+      defaultLineup().map((r) => (r.name === 'Planner' ? { ...r, activePhase: phase } : r))
+    )
+    await repos.tickets.update(ticket.id, { criteria: twoCriteria })
+    const runtime = new FakeRuntime(keepAlive)
+    const runner = makeRunner(runtime)
+    await runner.start(ticket.id)
+    await runtime.started(1)
+    return { runtime, runner, spec: runtime.specs[0]! }
+  }
+
+  it('records a verdict for the reviewing role, with its event, a board change and its prompt line', async () => {
+    const { runner, spec } = await startFirst('reviewing')
+    expect(spec.setsVerdicts).toBe(true)
+    expect(spec.appendSystemPrompt).toContain('mcp__mainbus__set_criterion_verdict(index, verdict, reason)')
+    const { setCriterionVerdict } = spec.roleTools
+
+    emitted.length = 0
+    expect(await setCriterionVerdict({ index: 0, verdict: 'partly', reason: 'no test for the sixth try' })).toBe(
+      'Recorded Partly on 0: Six attempts are refused'
+    )
+    let criteria = (await repos.tickets.get(ticket.id)).criteria
+    expect(criteria[0]).toMatchObject({ text: 'Six attempts are refused', checked: false, verdict: { verdict: 'partly', reason: 'no test for the sixth try' } })
+    expect(await thread()).toContainEqual({ kind: 'criterion_verdict', index: 0, text: 'Six attempts are refused', verdict: 'partly', reason: 'no test for the sixth try' })
+    expect(emitted).toContainEqual({ type: 'board.changed', workspaceId: ticket.workspaceId })
+
+    await setCriterionVerdict({ index: 1, verdict: 'met', reason: 'ran it' })
+    criteria = (await repos.tickets.get(ticket.id)).criteria
+    expect(criteria.map((c) => c.checked)).toEqual([false, true])
+    // Calling again replaces the verdict.
+    await setCriterionVerdict({ index: 0, verdict: 'not_met', reason: 'fails' })
+    expect((await repos.tickets.get(ticket.id)).criteria[0]!.verdict).toEqual({ verdict: 'not_met', reason: 'fails' })
+
+    expect(await setCriterionVerdict({ index: 2, verdict: 'met', reason: 'x' })).toBe(
+      "Not recorded: there is no criterion 2. This ticket's criteria are numbered 0 to 1."
+    )
+    expect(await setCriterionVerdict({ index: 0, verdict: 'great', reason: 'x' })).toContain('the verdict must be one of')
+    expect(await setCriterionVerdict({ index: 0, verdict: 'met', reason: '  ' })).toContain('give a short reason')
+    expect(await setCriterionVerdict({ index: 0, verdict: 'met', reason: 'x'.repeat(501) })).toContain('too long')
+    expect(await spec.roleTools.checkCriterion({ index: 0 })).toBe('Checked 0: Six attempts are refused')
+
+    await runner.stop(ticket.id)
+    expect(await setCriterionVerdict({ index: 0, verdict: 'met', reason: 'x' })).toBe('This run has ended.')
+  })
+
+  it('refuses a role that does not review, which still ticks', async () => {
+    const { spec } = await startFirst('planning')
+    expect(spec.setsVerdicts).toBe(false)
+    expect(spec.appendSystemPrompt).not.toContain('set_criterion_verdict')
+    expect(await spec.roleTools.setCriterionVerdict({ index: 0, verdict: 'met', reason: 'x' })).toContain('only the reviewing role')
+    expect((await repos.tickets.get(ticket.id)).criteria[0]!.verdict).toBeNull()
+    expect(await spec.roleTools.checkCriterion({ index: 0 })).toBe('Checked 0: Six attempts are refused')
+  })
+})

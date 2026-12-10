@@ -1,7 +1,11 @@
-import type { BaseTestsSummary, Decision, DecisionAnswer, LineupRole, Ticket, TicketSetup } from '../../shared/domain'
+import type { BaseTestsSummary, Criterion, Decision, DecisionAnswer, LineupRole, Ticket, TicketSetup } from '../../shared/domain'
+import { VERDICT_LABEL } from '../../shared/criteria'
 import { knownFailuresText } from '../baseline/text'
 import type { BranchChanges } from '../git/changedFiles'
 import { TRUST_STATEMENT } from './hardening'
+
+const CHECK_CRITERION_LINE =
+  '- mcp__mainbus__check_criterion(index): ticks the acceptance criterion at that zero-based index, as numbered in the Acceptance criteria below, once you have verified it. It cannot untick a criterion.'
 
 export const ROLE_PROTOCOL = `## How you work with Mainbus
 You have five Mainbus tools:
@@ -9,7 +13,7 @@ You have five Mainbus tools:
 - mcp__mainbus__handoff(summary, notes_for_next): call it when your part is finished. Commit all work on the current branch before you call it. The summary says what you did and what you verified; the notes tell the next role what it needs to know.
 - mcp__mainbus__report_problem(details): call it when a problem stops you, such as work an earlier role must fix. Say what is wrong and what needs to change. Mainbus hands the ticket back to an earlier role or asks the user, as your role is set up to. Then end your turn: the outcome arrives as your next message.
 - mcp__mainbus__report_waiting(reason, until): declares a legitimate wait, so that Mainbus does not take your silence for being stuck. Use it before a long build, a slow test suite, or when waiting on a process you started; until is required: an ISO date-time in the future, at most 2 hours from now; a later one is shortened to 2 hours, and the reply says so. Calling it again replaces the wait, and handing off ends it. Do not use it to cover a problem: if you are stuck, say so with mcp__mainbus__report_problem.
-- mcp__mainbus__check_criterion(index): ticks the acceptance criterion at that zero-based index, as numbered in the Acceptance criteria below, once you have verified it. It cannot untick a criterion.
+${CHECK_CRITERION_LINE}
 
 Rules:
 - Work only inside the current folder (the ticket's worktree). Never touch the user's other checkouts, global config, or ~/.claude.
@@ -29,6 +33,30 @@ const HANDOFF_LINE =
  * The protocol for a role of an Investigate ticket: it never commits, and the last role ends with a report
  * instead of a handoff. A Change ticket's role gets ROLE_PROTOCOL as it is.
  */
+function withVerdictTool(protocol: string, on: boolean, endsWithReport: boolean): string {
+  if (!on) return protocol
+  return protocol.replace('You have five Mainbus tools:', 'You have six Mainbus tools:').replace(CHECK_CRITERION_LINE, `${CHECK_CRITERION_LINE}\n${verdictLine(endsWithReport)}`)
+}
+
+/** The roles that record a verdict on each acceptance criterion: the reviewing role, and a role that ends with a report. */
+export function setsVerdicts(role: Pick<LineupRole, 'activePhase'>, endsWithReport: boolean): boolean {
+  return role.activePhase === 'reviewing' || endsWithReport
+}
+
+function verdictLine(endsWithReport: boolean): string {
+  return `- mcp__mainbus__set_criterion_verdict(index, verdict, reason): records your verdict on the acceptance criterion at that zero-based index: met, partly or not_met, with a short reason saying what you checked. Before you ${endsWithReport ? 'submit your report' : 'hand off'}, set a verdict on every acceptance criterion. Calling it again replaces that criterion's verdict; met also ticks it. A verdict never changes the criterion's text or the user's words.`
+}
+
+/** The acceptance criteria as the prompt and get_ticket list them, numbered from 0; a verdict, when set, goes on its own line. */
+export function criteriaText(criteria: Criterion[]): string {
+  return criteria
+    .map((c) => {
+      const line = `- [${c.checked ? 'x' : ' '}] ${c.position}: ${c.text}`
+      return c.verdict ? `${line}\n  Verdict: ${VERDICT_LABEL[c.verdict.verdict]}: ${oneLine(c.verdict.reason)}` : line
+    })
+    .join('\n')
+}
+
 export function investigateProtocol(endsWithReport: boolean, reportSavedAt: string | null = null): string {
   const finish = endsWithReport
     ? '- mcp__mainbus__submit_report(markdown): call it when your investigation is finished, with your report in markdown. Your report may recommend changes but does not authorize them. It ends your part and the ticket goes to Review.'
@@ -237,7 +265,7 @@ export function buildRolePrompt(
   baseTests: BaseTestsSummary | null = null
 ): string {
   // Numbered by position, from 0, as check_criterion takes them.
-  const criteria = ticket.criteria.map((c) => `- [${c.checked ? 'x' : ' '}] ${c.position}: ${c.text}`).join('\n')
+  const criteria = criteriaText(ticket.criteria)
   const decisions = answered
     .filter((d) => d.status === 'answered' && d.answer)
     .map((d) => `Q: ${oneLine(d.question)} → A: ${answerText(d, d.answer as DecisionAnswer)}`)
@@ -247,7 +275,11 @@ export function buildRolePrompt(
 
   const sections = [
     `## Your role: ${role.name}\n${role.instructions}`,
-    ticket.kind === 'investigate' ? investigateProtocol(endsWithReport, endsWithReport ? reportSavedAt : null) : ROLE_PROTOCOL,
+    withVerdictTool(
+      ticket.kind === 'investigate' ? investigateProtocol(endsWithReport, endsWithReport ? reportSavedAt : null) : ROLE_PROTOCOL,
+      setsVerdicts(role, endsWithReport),
+      endsWithReport
+    ),
     TRUST_STATEMENT,
     ...intentSections(ticket),
     `## Ticket\n#${ticket.number} ${data('title', oneLine(ticket.title), true)}`,

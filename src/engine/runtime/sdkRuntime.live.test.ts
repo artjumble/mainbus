@@ -87,7 +87,8 @@ describe.skipIf(!LIVE)('SdkRuntime (live)', () => {
           submitReport: async () => 'no one is available',
           reportProblem: async () => 'no one is available',
           reportWaiting: async () => 'no one is available',
-          checkCriterion: async () => 'Checked'
+          checkCriterion: async () => 'Checked',
+          setCriterionVerdict: async () => 'Recorded'
         },
         onPermission: async (r) => {
           permissions.push(`${r.toolName}: ${r.reason ?? ''}`)
