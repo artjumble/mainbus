@@ -458,7 +458,8 @@ function TicketBody({
     conflicts,
     canMerge,
     canMakeTicket: canPromote,
-    emptyPanel,
+    // Start is in the panel only while the Conversation tab shows it.
+    emptyPanel: emptyPanel && tab === 'conversation',
     threadLoaded: thread !== null
   })
 
@@ -578,7 +579,7 @@ function TicketBody({
               {[`#${ticket.number}`, kindLabel, settingsName].filter(Boolean).join(' · ')}
             </Text>
             {ticket.pr && <PrLink pr={ticket.pr} size="sm" />}
-            {handoff && (
+            {handoff && handoff.summary !== null && (
               <Text size="sm" c="var(--mainbus-text-muted)">
                 {`${handoff.role} handed off ${relativeTime(handoff.at)}`}
               </Text>

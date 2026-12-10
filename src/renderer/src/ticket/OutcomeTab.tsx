@@ -10,18 +10,23 @@ import { VerdictTag } from './VerdictTag'
 import { YoursPanel } from './YoursPanel'
 import { relativeTime } from './ticketTabs'
 
-/** The latest hand-off of the ticket: who wrote it, what it said and when. */
+/**
+ * The latest hand-off of the ticket (who wrote it, what it said and when), with the latest report. An investigation ends
+ * with a report and may have no hand-off: then only the report is there.
+ */
 export function latestHandoff(
   events: StoredEvent[],
   runs: Record<string, ThreadRun>
-): { role: string; summary: string; at: string; report: string | null } | null {
+): { role: string; summary: string | null; at: string; report: string | null } | null {
   let found: { role: string; summary: string; at: string } | null = null
-  let report: string | null = null
+  let report: { role: string; at: string; markdown: string } | null = null
   for (const { runId, at, event } of events) {
-    if (event.kind === 'handoff') found = { role: runs[runId]?.role ?? 'Agent', summary: event.summary, at }
-    else if (event.kind === 'report') report = event.markdown
+    const role = runs[runId]?.role ?? 'Agent'
+    if (event.kind === 'handoff') found = { role, summary: event.summary, at }
+    else if (event.kind === 'report') report = { role, at, markdown: event.markdown }
   }
-  return found && { ...found, report }
+  if (found) return { ...found, report: report?.markdown ?? null }
+  return report && { role: report.role, summary: null, at: report.at, report: report.markdown }
 }
 
 /** What the last ticket run did, in a line: its tool calls summed up, and how many requests unattended mode allowed. */
@@ -90,10 +95,10 @@ export function OutcomeTab({
     // mih 0 and its own scrolling, so a short window scrolls this panel and the reply box stays on screen.
     <Box flex={1} mih={0} p="md" data-outcome style={{ overflowY: 'auto', position: 'relative', overflowWrap: 'anywhere' }}>
       <Stack gap="md" maw={760}>
-        <Card title={handoff ? `Hand-off from the ${handoff.role}` : 'Hand-off'}>
+        <Card title={handoff ? `${handoff.summary === null ? 'Report' : 'Hand-off'} from the ${handoff.role}` : 'Hand-off'}>
           {handoff ? (
             <Stack gap="xs">
-              <AgentText text={handoff.summary} />
+              {handoff.summary !== null && <AgentText text={handoff.summary} />}
               {handoff.report !== null && ticket.kind === 'investigate' && (
                 <Stack gap={4}>
                   <Box style={fullReport ? undefined : { maxHeight: 120, overflow: 'hidden' }} data-report-folded={fullReport ? undefined : ''}>
