@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from '@playwright/test'
 import { ALL_THEMES, backToBoard, createTicket, expectFullHeightLanes, makeRepo, openTicket, shot, withArtboard } from './artboardHelpers'
+import { chooseFromMore } from './ticketActions'
 
 /**
  * One test per wireframe artboard (docs/wireframes/): each builds the artboard's situation with FakeRuntime in a temporary
@@ -55,8 +56,7 @@ test('Board: workspaces with counts, a card in every column, the Fleet line, a s
       await backToBoard(page)
     }
     await openTicket(page, 'Migrate dates to Temporal')
-    await page.getByRole('button', { name: 'Hold…' }).click()
-    await page.getByRole('menuitem', { name: 'No date' }).click()
+    await chooseFromMore(page, "Hold (don't start)…", 'No date')
     await expect(page.getByText('Held by you').first()).toBeVisible()
     await backToBoard(page)
     // The card's menu, opened by right-click, moves it to Done.
@@ -90,7 +90,7 @@ test('Board: workspaces with counts, a card in every column, the Fleet line, a s
     await expect(column('Ready').getByText('Rate-limit login')).toBeVisible()
     await expect(column('In progress').getByText('Fix flaky checkout test')).toBeVisible()
     await expect(column('Needs you').getByText('Webhook retry policy')).toBeVisible()
-    await expect(column('Needs you').getByText('Waiting on you')).toBeVisible()
+    await expect(column('Needs you').getByText(/Waiting on you|asking you|Waiting for your permission/)).toBeVisible()
     await expect(column('Needs you').getByText(/Failed in /)).toBeVisible()
     await expect(column('Review').getByText('Health check endpoint')).toBeVisible({ timeout: 30_000 })
     // Done is a narrow strip with its count; its cards show while it is hovered, open over Review.
@@ -145,14 +145,13 @@ test('Ticket detail: lineup strip, controls, thread with thinking and tool rows,
 
     // The header, with where it goes back to and where the ticket came from.
     await expect(page.getByRole('button', { name: /← web-app board/ })).toBeVisible()
-    await expect(page.getByText('Source: Local')).toBeVisible()
+    await expect(page.getByText('Source: Local')).toHaveCount(0)
     // The lineup strip: Planner done, the Implementer active.
     const strip = page.getByRole('list', { name: 'Lineup' }).getByRole('listitem')
     await expect(strip).toHaveText(['Planner ✓ Handed off', 'Implementer • Working', 'Reviewer ○ Not started'], { useInnerText: true })
-    // The controls line, with the role they apply to, in order.
-    await expect(page.getByText('Controls apply to the Implementer')).toBeVisible()
+    // The header's actions: Stop as the one button, then More.
     const names = await page.getByRole('main').getByRole('button').allInnerTexts()
-    const at = ['Pause', 'Stop', 'Skip to Reviewer', 'Replace…'].map((n) => names.findIndex((t) => t.trim() === n))
+    const at = ['Stop', 'More'].map((n) => names.findIndex((t) => t.trim() === n))
     expect(at.every((i) => i >= 0)).toBe(true)
     expect(at).toEqual([...at].sort((a, b) => a - b))
     // The thread: a handoff divider, a thinking block, tool rows, the user's message and the live line.
@@ -274,7 +273,7 @@ themedOnly('Replacing a stuck agent: the replace card, the divider with its hand
     await page.getByLabel('First message (starts the lineup)').fill('Please fix the flaky test')
     await page.getByRole('button', { name: 'Send and start' }).click()
     await expect(page.getByText('Planner at work on the flaky test.')).toBeVisible()
-    await page.getByRole('main').getByRole('button', { name: 'Replace…' }).click()
+    await chooseFromMore(page, 'Replace…')
 
     const panel = panelOf(page)
     const card = panel.getByRole('group', { name: 'Proposal: Replace the Planner on Fix flaky test' })
@@ -420,7 +419,7 @@ test('Human-owned ticket: the You badge and accent, and the This ticket is yours
       return mine.id
     })
     const card = page.locator(`[data-ticket-card="${id}"]`)
-    await expect(card.locator('[data-you-badge]')).toHaveText('You')
+    await expect(card.locator('[data-card-phrase]')).toHaveText('Yours to do')
     await shot(page, 'yours-board')
     // Without color: the badge's icon and text and the thick left edge are what tell it apart.
     await page.evaluate(() => (document.documentElement.style.filter = 'grayscale(1)'))

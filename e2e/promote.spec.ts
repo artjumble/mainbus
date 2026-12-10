@@ -57,7 +57,7 @@ test("an Investigate ticket's report is promoted into a Change ticket in Ready w
     await page.getByRole('button', { name: 'Create' }).click()
 
     // The new ticket shows its Investigate badge in Backlog.
-    await expect(page.getByRole('region', { name: 'Backlog' }).getByText('Investigate', { exact: true })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Backlog' }).getByText(/· Investigate$/)).toBeVisible()
     await page.getByRole('button', { name: /Why is login slow/ }).click()
     await page.getByRole('button', { name: 'Start', exact: true }).click()
     await expect(page.getByText('Ready for review', { exact: true })).toBeVisible()
@@ -70,18 +70,18 @@ test("an Investigate ticket's report is promoted into a Change ticket in Ready w
     await expect(page.getByRole('region', { name: 'Review' }).getByText('Why is login slow')).toBeVisible()
     await page.getByRole('region', { name: 'Review' }).getByRole('button', { name: /Why is login slow/ }).click()
 
-    await page.getByRole('button', { name: 'Promote', exact: true }).click()
-    const dialog = page.getByRole('dialog', { name: 'Promote to a Change ticket' })
+    await page.getByRole('button', { name: 'Make a ticket from this report', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Make a ticket from this report' })
     // The fake runtime's summary stands in for the drafted spec. The line saying where the report is saved in the repo
     // follows it once that commit has landed, which can be before or after the dialog opens.
     await expect(dialog.getByLabel('Spec')).toHaveValue(/^A summary the fake runtime wrote\.(\n\nThe investigation's report is saved in the repo as .+)?$/)
     await dialog.getByLabel('Title').fill('Speed up login')
-    await dialog.getByRole('button', { name: 'Promote', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Make ticket', exact: true }).click()
     await expect(dialog).toBeHidden()
 
     // The original is Done and now links to the new ticket.
-    await expect(page.getByText('Promoted to')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Promote', exact: true })).toHaveCount(0)
+    await expect(page.getByText('Ticket made from this report:')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Make a ticket from this report', exact: true })).toHaveCount(0)
 
     await page.getByRole('button', { name: /^← .* board$/ }).click()
     // Done is a narrow strip: its cards show while it is hovered.
@@ -94,11 +94,11 @@ test("an Investigate ticket's report is promoted into a Change ticket in Ready w
     await ready.getByRole('button', { name: /Speed up login/ }).click()
     await expect(page.getByRole('region', { name: 'Your words' }).getByText('Find out why login is slow')).toBeVisible()
     await expect(page.getByRole('region', { name: 'Investigation report' }).getByRole('heading', { name: 'Findings' })).toBeVisible()
-    await expect(page.getByText('Promoted from')).toBeVisible()
+    await expect(page.getByText('Made from the report of')).toBeVisible()
 
     // And back on the original.
     await page.getByRole('button', { name: /#1 Why is login slow/ }).click()
-    await expect(page.getByText('Promoted to')).toBeVisible()
+    await expect(page.getByText('Ticket made from this report:')).toBeVisible()
     // Nothing was committed to the repo's main branch.
     expect(git(repo, 'log', '--format=%s', 'main').trim()).toBe('initial')
   } finally {

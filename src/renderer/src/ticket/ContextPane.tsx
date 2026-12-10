@@ -161,10 +161,10 @@ function Promotion({ ticket }: { ticket: BoardTicket }): ReactElement | null {
     )
   if (!from && !to) return null
   return (
-    <Section title="Promotion">
+    <Section title="Report and ticket">
       <Stack gap={2}>
-        {from && link('Promoted from', from)}
-        {to && link('Promoted to', to)}
+        {from && link('Made from the report of', from)}
+        {to && link('Ticket made from this report:', to)}
       </Stack>
     </Section>
   )

@@ -47,7 +47,7 @@ test('a ticket of the user: the You badge and accent on the board, the "This tic
     // The board: badge, accent, name, no agent chips, in Ready only.
     const card = page.locator(`[data-ticket-card="${mine.id}"]`)
     await expect(card).toBeVisible()
-    await expect(card.locator('[data-you-badge]')).toHaveText('You')
+    await expect(card.locator('[data-card-phrase]')).toHaveText('Yours to do')
     await expect(card.getByRole('button', { name: /^#\d+, yours: Write the post$/ })).toBeVisible()
     await expect(card.locator('[data-phase-chip]')).toHaveCount(0)
     expect(await card.evaluate((el) => getComputedStyle(el).borderLeftWidth)).toBe('4px')

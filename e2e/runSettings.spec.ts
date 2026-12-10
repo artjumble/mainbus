@@ -5,6 +5,7 @@ import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { keyboardDragReady } from './waits'
 import { addWorkspace } from './addWorkspace'
+import { chooseFromMore } from './ticketActions'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -61,7 +62,7 @@ test("a Backlog ticket's saved run settings are what unattended mode starts it w
     await backlog.getByText('Add hello file').click()
 
     // Its run settings, without starting it: no Planner, and the Implementer on Opus, high.
-    await expect(page.getByText('Custom run')).toHaveCount(0)
+    await expect(page.getByText('Own run settings')).toHaveCount(0)
     await page.getByRole('button', { name: 'Run settings…' }).click()
     const settings = page.getByRole('dialog', { name: 'Run settings' })
     await settings.getByRole('checkbox', { name: '1. Planner' }).uncheck()
@@ -70,13 +71,13 @@ test("a Backlog ticket's saved run settings are what unattended mode starts it w
     await settings.getByRole('combobox', { name: 'Effort for Implementer' }).selectOption('high')
     await settings.getByRole('button', { name: 'Save' }).click()
     await expect(settings).toHaveCount(0)
-    await expect(page.getByText('Custom run').first()).toBeVisible()
+    await expect(page.getByText('Change · Own run settings')).toBeVisible()
     // Saving doesn't start it.
     await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeVisible()
 
-    // Back on the board: the card shows the custom run, still in Backlog.
+    // Back on the board: still in Backlog, and the card says nothing about the run settings.
     await page.getByRole('button', { name: /^← .* board$/ }).click()
-    await expect(backlog.getByText('Custom run')).toBeVisible()
+    await expect(backlog.getByText('Own run settings')).toHaveCount(0)
 
     // Unattended mode on, with nothing in Ready yet.
     await page.getByRole('switch', { name: 'Unattended' }).check()
@@ -106,7 +107,7 @@ test("a Backlog ticket's saved run settings are what unattended mode starts it w
     await expect(page.getByText('The launch has model')).toHaveCount(0)
     await expect(page.getByText('The Planner ran')).toHaveCount(0)
     // The settings are kept for the next start.
-    await page.getByRole('button', { name: 'Run settings…' }).click()
+    await chooseFromMore(page, 'Run settings…')
     const kept = page.getByRole('dialog', { name: 'Run settings' })
     await expect(kept.getByRole('checkbox', { name: '1. Planner' })).not.toBeChecked()
     await kept.getByRole('button', { name: /Models and effort per role/ }).click()

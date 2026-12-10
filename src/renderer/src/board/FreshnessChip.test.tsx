@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import type { BranchFreshness, TicketState } from '../../../shared/domain'
 import { invoke, onEngineEvent } from '../api'
 import { useMainbus } from '../store'
-import { expectNoAxeViolations, makeTicket, renderWithMantine, workspace } from '../test-utils'
+import { chooseFromMore, expectNoAxeViolations, makeTicket, openMore, renderWithMantine, workspace } from '../test-utils'
 import { TicketView } from '../ticket/TicketView'
 import { FreshnessChip } from './FreshnessChip'
 import { TicketCard } from './TicketCard'
@@ -89,14 +89,15 @@ describe('Update from main in the ticket view', () => {
   test('on a paused run, the dialog says the run ends and the ticket goes to Review', async () => {
     show({ column: 'in_progress', phase: 'implementing', agentStatus: 'paused', canContinue: true }, {})
     renderWithMantine(<TicketView />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Update from main' }))
+    await chooseFromMore(/^Update from main/)
     expect(screen.getByText(/run ends first \(it counts as stopped\)\. The ticket goes to Review afterwards, and Start again runs the lineup from a summary\./)).toBeInTheDocument()
   })
 
   test('is offered while a run waits on the user', async () => {
     show({ column: 'needs_you', phase: 'waiting_on_you', agentStatus: 'waiting_on_you' })
     renderWithMantine(<TicketView />)
-    expect(await screen.findByRole('button', { name: 'Update from main' })).toBeInTheDocument()
+    await openMore()
+    expect(await screen.findByRole('menuitem', { name: /^Update from main/ })).toBeInTheDocument()
   })
 
   test('while the branch conflicts, the button has the conflict chip look, and Merge… explains why to update first', async () => {
@@ -109,7 +110,7 @@ describe('Update from main in the ticket view', () => {
     expect(update.getAttribute('data-variant')).toBe(chipEl.getAttribute('data-variant'))
     expect(update.getAttribute('style') ?? '').toContain('--button-bg: var(--mantine-color-needs-light)')
     expect(chipEl.getAttribute('style') ?? '').toContain('--badge-bg: var(--mantine-color-needs-light)')
-    await userEvent.hover(screen.getByRole('button', { name: 'Merge…' }))
+    await userEvent.hover(screen.getByRole('button', { name: 'Merge into main' }))
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Update from main first: this branch conflicts with main')
     await expectNoAxeViolations()
   })
@@ -117,10 +118,12 @@ describe('Update from main in the ticket view', () => {
   test('when only behind main, the button keeps the default look and Merge… has no tooltip', async () => {
     show({ column: 'review', phase: 'ready_for_review', agentStatus: 'handed_off' }, { freshness: fresh() })
     renderWithMantine(<TicketView />)
-    const update = await screen.findByRole('button', { name: 'Update from main' })
-    expect(update).toHaveAttribute('data-update-from-main', 'behind')
-    expect(update.getAttribute('data-variant')).toBe('default')
-    await userEvent.hover(screen.getByRole('button', { name: 'Merge…' }))
+    // Only behind: Update from main waits under More, in the default look.
+    expect(screen.queryByRole('button', { name: 'Update from main' })).not.toBeInTheDocument()
+    await openMore()
+    expect(await screen.findByRole('menuitem', { name: /^Update from main/ })).toHaveAttribute('data-update-from-main', 'behind')
+    await userEvent.keyboard('{Escape}')
+    await userEvent.hover(screen.getByRole('button', { name: 'Merge into main' }))
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
     await expectNoAxeViolations()
   })

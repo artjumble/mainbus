@@ -99,7 +99,8 @@ test('agents file tickets through the CLI and the MCP server, and the board show
 
     const backlog = page.getByRole('region', { name: 'Backlog' })
     await expect(backlog.getByText('Flaky login test')).toBeVisible()
-    await expect(backlog.getByText('from cli-agent (reported)')).toBeVisible()
+    // The card doesn't say who filed it; the ticket page does.
+    await expect(backlog.getByText('from cli-agent (reported)')).toHaveCount(0)
 
     // The MCP server over stdio, on the Electron binary in Node mode: no Node install involved.
     client = new Client({ name: 'e2e-agent', version: '1.0.0' })
@@ -116,7 +117,7 @@ test('agents file tickets through the CLI and the MCP server, and the board show
     const result = await client.callTool({ name: 'create_ticket', arguments: { title: 'Parser drops tabs', intent: 'Keep tabs.' } })
     expect(result.isError).toBeFalsy()
     await expect(backlog.getByText('Parser drops tabs')).toBeVisible()
-    await expect(backlog.getByText('from e2e-agent (reported)')).toBeVisible()
+    await expect(backlog.getByText('from e2e-agent (reported)')).toHaveCount(0)
 
     const listed = JSON.parse(cli(['ticket', 'list', '--json']).stdout) as { number: number; source: { agent: string } }[]
     expect(listed.map((t) => [t.number, t.source.agent])).toEqual([

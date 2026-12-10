@@ -118,7 +118,7 @@ describe('promote: execute and outcome', () => {
 
   test('tells the orchestrator what was promoted', () => {
     expect(promote.outcome({ ticketId: 't7', number: 7, title: 'Speed up login', fromTicketId: 't4', fromNumber: 4 })).toBe(
-      'Promoted #4 to #7 "Speed up login" in Ready; #4 is now Done.'
+      'Made #7 "Speed up login" in Ready from the report of #4; #4 is now Done.'
     )
   })
 })

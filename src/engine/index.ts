@@ -31,7 +31,7 @@ import {
   type Workspace
 } from '../shared/domain'
 import { agentsMayAct, lanesFor, yoursText } from '../shared/owner'
-import { applyRunSettings, checkRunSettings, findPreset, presetNames, presetRunSettings } from '../shared/runSettings'
+import { applyRunSettings, checkRunSettings, findPreset, presetNames, presetRunSettings, sameRunSettings } from '../shared/runSettings'
 import { openDb } from './db/open'
 import { realClock, type Clock } from './holds/clock'
 import { HoldService } from './holds/holds'
@@ -1124,7 +1124,15 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       const latest = await repos.runs.latest(id)
       if ((latest && latest.endReason === null) || runner.isLaunching(id)) throw new Error("Run settings can't be changed while a run is open")
       await roleModelsReady
-      const settings = input === null ? null : checkRunSettings(input, await repos.lineups.get(ticket.workspaceId, ticket.kind))
+      let settings = input === null ? null : checkRunSettings(input, await repos.lineups.get(ticket.workspaceId, ticket.kind))
+      // The preset's name stays only while the settings are still exactly the preset's: a tweak makes them the user's own.
+      if (settings?.preset !== undefined) {
+        const lineup = await repos.lineups.get(ticket.workspaceId, ticket.kind)
+        const found = findPreset(await repos.presets.list(ticket.workspaceId), settings.preset)
+        const resolved = found ? presetRunSettings(found, lineup).settings : null
+        const { preset: _name, ...own } = settings
+        settings = found && resolved && sameRunSettings(own, resolved) ? { ...own, preset: found.name } : own
+      }
       const saved = await repos.tickets.setRunSettings(id, settings)
       emit({ type: 'board.changed', workspaceId: saved.workspaceId })
       return saved

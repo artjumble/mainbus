@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { chooseFromMore } from './ticketActions'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -56,11 +57,11 @@ test('Delete permanently: two steps, a choice about dependents, and the number i
     }
     await create('Old plan')
     await create('Follow-up', '#1 Old plan')
-    await expect(column('Ready').getByText('Blocked by #1')).toBeVisible()
+    await expect(column('Ready').getByText('Waits on #1')).toBeVisible()
 
     // Step one still offers Won't do first; permanent deletion is the quiet choice under it.
     await page.getByRole('button', { name: /Old plan/ }).click()
-    await page.getByRole('button', { name: 'Delete…' }).click()
+    await chooseFromMore(page, 'Delete…')
     const first = page.getByRole('dialog', { name: 'Delete #1?' })
     await expect(first.getByRole('button', { name: 'Cancel' })).toBeFocused()
     await first.getByRole('button', { name: 'Delete permanently instead' }).click()
@@ -83,10 +84,10 @@ test('Delete permanently: two steps, a choice about dependents, and the number i
     await page.keyboard.press('Enter')
     await expect(dialog).toHaveCount(0)
     // Still in the ticket's view, which is where Delete… is.
-    await expect(page.getByRole('button', { name: 'Delete…' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'More', exact: true })).toBeVisible()
 
     // Reopen, and tick the box: Enter on the checkbox does nothing, so the dialog stays open.
-    await page.getByRole('button', { name: 'Delete…' }).click()
+    await chooseFromMore(page, 'Delete…')
     await first.getByRole('button', { name: 'Delete permanently instead' }).click()
     await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
     await dialog.getByRole('checkbox', { name: 'Remove #1 as its blocker' }).focus()
@@ -100,7 +101,7 @@ test('Delete permanently: two steps, a choice about dependents, and the number i
 
     // It is gone from the board and the tickets it blocked are free.
     await expect(page.getByRole('button', { name: /Old plan/ })).toHaveCount(0)
-    await expect(column('Ready').getByText('Blocked by')).toHaveCount(0)
+    await expect(column('Ready').getByText('Waits on')).toHaveCount(0)
     await expect(column('Ready').getByRole('button', { name: /Follow-up/ })).toBeVisible()
 
     // Its number is never given again.

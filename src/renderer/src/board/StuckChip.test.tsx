@@ -53,10 +53,10 @@ describe('the Looks stuck chip', () => {
     const stuck = makeTicket({ title: 'Stuck one', stuck: episode() }, { column: 'in_progress', phase: 'implementing', agentStatus: 'working' })
     const fine = makeTicket({ title: 'Fine one' }, { column: 'in_progress', phase: 'implementing', agentStatus: 'working' })
     const a = renderWithMantine(<TicketCard ticket={stuck} onOpen={() => {}} />)
-    expect(a.container.querySelector('[data-stuck-chip]')).not.toBeNull()
+    expect(a.container.querySelector('[data-card-phrase]')).toHaveTextContent('Looks stuck')
     a.unmount()
     const b = renderWithMantine(<TicketCard ticket={fine} onOpen={() => {}} />)
-    expect(b.container.querySelector('[data-stuck-chip]')).toBeNull()
+    expect(b.container.querySelector('[data-card-phrase]')).not.toHaveTextContent('Looks stuck')
   })
 })
 

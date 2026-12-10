@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { chooseFromMore } from './ticketActions'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -48,7 +49,7 @@ test('the user replaces the working agent from the ticket view: the card opens, 
     await expect(page.getByText('Planner at work on the flaky test.')).toHaveCount(1)
 
     // No stuck episode: the user's own Replace… opens the same card anyway.
-    await page.getByRole('main').getByRole('button', { name: 'Replace…' }).click()
+    await chooseFromMore(page, 'Replace…')
     const panel = page.getByRole('complementary', { name: 'Orchestrator' })
     const card = panel.getByRole('group', { name: /^Proposal: Replace the Planner on / })
     for (const name of ['Keep current', 'Override', 'Replace Planner']) await expect(card.getByRole('button', { name })).toBeVisible()

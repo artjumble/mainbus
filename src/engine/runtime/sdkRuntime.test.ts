@@ -885,7 +885,7 @@ describe('SdkRuntime: the orchestrator spec', () => {
       'mcp__mainbus__propose_answer',
       'mcp__mainbus__propose_redirect',
       'mcp__mainbus__propose_replace',
-      'mcp__mainbus__propose_promote',
+      'mcp__mainbus__propose_ticket_from_report',
       'mcp__mainbus__propose_update_from_main',
       'mcp__mainbus__propose_merge'
     ])
@@ -929,7 +929,7 @@ describe('SdkRuntime: the orchestrator spec', () => {
       'propose_answer',
       'propose_redirect',
       'propose_replace',
-      'propose_promote',
+      'propose_ticket_from_report',
       'propose_update_from_main',
       'propose_merge'
     ])
@@ -1008,7 +1008,7 @@ describe('SdkRuntime: the orchestrator spec', () => {
     expect(Object.keys(replace.shape)).toEqual(['ticket', 'workspace', 'reason', 'evidence'])
     expect(await replace.handler(replaceArgs, {})).toEqual({ content: [{ type: 'text', text: 'Proposed p9.' }] })
     expect(spec.tools.proposeReplace).toHaveBeenCalledWith(replaceArgs)
-    const promoteTool = byName.get('propose_promote')!
+    const promoteTool = byName.get('propose_ticket_from_report')!
     const promoteArgs = { ticket: 2, title: 'Fix the slow login', spec: 'Cache the lookup.' }
     expect(Object.keys(promoteTool.shape)).toEqual(['ticket', 'workspace', 'title', 'spec'])
     expect(await promoteTool.handler(promoteArgs, {})).toEqual({ content: [{ type: 'text', text: 'Proposed p10.' }] })

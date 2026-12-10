@@ -456,11 +456,11 @@ describe('get_ticket', () => {
     await repos.tickets.setReport(investigation.id, '# Findings')
     const change = await repos.tickets.createPromoted(await repos.tickets.get(investigation.id), { title: 'Fix it', spec: 'Do X' })
     const from = await tools.getTicket({ number: investigation.number })
-    expect(from).toContain(`Promoted to #${change.number} <ticket-data field="title">Fix it</ticket-data>`)
+    expect(from).toContain(`Ticket made from this report: #${change.number} <ticket-data field="title">Fix it</ticket-data>`)
     const to = await tools.getTicket({ number: change.number })
-    expect(to).toContain(`Promoted from #${investigation.number} <ticket-data field="title">Why slow</ticket-data>`)
+    expect(to).toContain(`Made from the report of #${investigation.number} <ticket-data field="title">Why slow</ticket-data>`)
     expect(to).toContain('## Investigation report\n<ticket-data field="report">\n# Findings\n</ticket-data>')
-    expect(from).not.toContain('Promoted from')
+    expect(from).not.toContain('Made from the report of')
   })
 
   test('looks one ticket up without building the board, archived and promoted ones included', async () => {
@@ -471,8 +471,8 @@ describe('get_ticket', () => {
     boardCalls = []
     const archived = await tools.getTicket({ number: investigation.number })
     expect(archived).toContain('## Ticket #1 <ticket-data field="title">Why slow</ticket-data>')
-    expect(archived).toContain(`Promoted to #${change.number} <ticket-data field="title">Fix it</ticket-data>`)
-    expect(await tools.getTicket({ number: change.number })).toContain(`Promoted from #${investigation.number} <ticket-data field="title">Why slow</ticket-data>`)
+    expect(archived).toContain(`Ticket made from this report: #${change.number} <ticket-data field="title">Fix it</ticket-data>`)
+    expect(await tools.getTicket({ number: change.number })).toContain(`Made from the report of #${investigation.number} <ticket-data field="title">Why slow</ticket-data>`)
     await tools.getRunStatus({ number: investigation.number })
     await tools.getRecentEvents({ number: investigation.number })
     await tools.getTimeReport({ ticket: investigation.number })

@@ -63,12 +63,12 @@ test('Merge… on a ticket in Review of a repo with no remote puts its files in 
     await page.getByRole('region', { name: 'Ready' }).getByText('Add hello').click()
     await page.getByRole('button', { name: 'Start', exact: true }).click()
     await expect(page.getByText('Ready for review')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Merge…' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Merge into main' })).toBeVisible()
 
     // Nothing is in the user's checkout until the merge.
     expect(fs.existsSync(path.join(repo, 'hello.txt'))).toBe(false)
 
-    await page.getByRole('button', { name: 'Merge…' }).click()
+    await page.getByRole('button', { name: 'Merge into main' }).click()
     const dialog = page.getByRole('dialog')
     await expect(dialog.getByText(/^Fast-forwards main to mainbus\/1-add-hello \(1 commit\) in your checkout/)).toBeVisible()
     await expect(dialog.getByRole('checkbox', { name: /Move to Done afterwards/ })).toBeChecked()

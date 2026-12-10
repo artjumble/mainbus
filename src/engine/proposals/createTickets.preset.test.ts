@@ -81,7 +81,7 @@ describe('create_tickets: preset', () => {
   test('creating gives each ticket its preset settings (none for Full), and says so', async () => {
     const p = await proposeWith({ tickets: [{ title: 'A', preset: 'Docs' }, { title: 'B', preset: 'Full' }, { title: 'C' }] })
     const result = await createTickets.execute(p, { workspaceId: 'ws1', proposalId: 'p1' }, ctx({ createTickets: create }))
-    expect(created()[0]!.runSettings).toEqual(DOCS)
+    expect(created()[0]!.runSettings).toEqual({ ...DOCS, preset: 'Docs' })
     expect(created()[1]!.runSettings).toBeUndefined()
     expect(created()[2]!.runSettings).toBeUndefined()
     expect(createTickets.outcome(result)).toBe('Created #1 "A" (Docs preset), #2 "B" (Full preset) and #3 "C" in Backlog.')
@@ -106,7 +106,7 @@ describe('create_tickets: preset', () => {
 
   test('create_tickets in the Backlog takes it too, and refuses an unknown name creating nothing', async () => {
     const made = await createInBacklog({ tickets: [{ title: 'A', preset: 'Docs' }, { title: 'B' }] }, { userMessage: MESSAGE }, ws, create, '/o', undefined, source)
-    expect(created()[0]!.runSettings).toEqual(DOCS)
+    expect(created()[0]!.runSettings).toEqual({ ...DOCS, preset: 'Docs' })
     expect(made.presets).toEqual(['Docs', undefined])
     create.mockClear()
     await expect(createInBacklog({ tickets: [{ title: 'A', preset: 'Nope' }] }, { userMessage: MESSAGE }, ws, create, '/o', undefined, source)).rejects.toThrow(

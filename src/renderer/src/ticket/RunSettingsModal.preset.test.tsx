@@ -56,7 +56,7 @@ test('choosing a preset fills the form, which can still be edited; Save sends th
   await vi.waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('ticket.setRunSettings', expect.any(String), expect.anything()))
   const call = mockInvoke.mock.calls.find((c) => c[0] === 'ticket.setRunSettings')!
   // Sonnet at medium is what the Implementer runs with anyway, so the form leaves it unsaved.
-  expect(call[2]).toEqual({ excludedRoleIds: ['r'], roles: {}, extraInstructions: 'Docs only.' })
+  expect(call[2]).toEqual({ excludedRoleIds: ['r'], roles: {}, extraInstructions: 'Docs only.', preset: 'Docs' })
 })
 
 test('Full ticks every role again', async () => {

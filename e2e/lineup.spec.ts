@@ -5,6 +5,7 @@ import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
 import { WINDOW_SIZES, sizeEnv, sizeSuffix } from './windowSize'
+import { chooseFromMore } from './ticketActions'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -235,7 +236,7 @@ test.describe('one app for the run tests', () => {
     await dialog.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(dialog).toHaveCount(0)
     // Saving starts nothing; the header says the run is custom.
-    await expect(page.getByText('Custom run').first()).toBeVisible()
+    await expect(page.getByText('Change · Own run settings')).toBeVisible()
     await page.getByRole('button', { name: 'Start', exact: true }).click()
 
     // Only the ticked roles are in the strip, and the Implementer goes first.
@@ -258,12 +259,12 @@ test.describe('one app for the run tests', () => {
     await expect(page.getByText('Ready for review', { exact: true })).toBeVisible()
 
     // Reset to defaults (editable once the run has ended), so Start again runs the whole lineup as a new run, with a divider where it begins.
-    await page.getByRole('button', { name: 'Run settings…' }).click()
+    await chooseFromMore(page, 'Run settings…')
     await page.getByRole('dialog', { name: 'Run settings' }).getByRole('button', { name: 'Reset to defaults' }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
-    await expect(page.getByText('Custom run')).toHaveCount(0)
+    await expect(page.getByText('Own run settings')).toHaveCount(0)
     await expect(page.getByText('New run', { exact: true })).toHaveCount(0)
-    await page.getByRole('button', { name: 'Start again' }).click()
+    await chooseFromMore(page, 'Start again')
     await expect(page.getByText('New run', { exact: true })).toBeVisible()
     await expectStrip(page, ['Planner • Working', 'Implementer ○ Not started', 'Reviewer ○ Not started'])
   })
@@ -349,11 +350,13 @@ for (const size of WINDOW_SIZES) {
       // Pause: the role is Paused, with a chip beside the phase, and Resume instead of Pause.
       const chip = page.locator('[data-badge-label]', { hasText: /^Paused$/ })
       await expect(chip).toHaveCount(0)
-      await page.getByRole('button', { name: 'Pause', exact: true }).click()
+      await chooseFromMore(page, 'Pause')
       await expect(chip).toBeVisible()
       await expect(page.getByText('Planning', { exact: true })).toBeVisible()
       await expectStrip(page, ['Planner – Paused', 'Implementer ○ Not started', 'Reviewer ○ Not started'])
-      await expect(page.getByRole('button', { name: 'Pause', exact: true })).toHaveCount(0)
+      await page.getByRole('button', { name: 'More', exact: true }).click()
+      await expect(page.getByRole('menuitem', { name: 'Pause', exact: true })).toHaveCount(0)
+      await page.keyboard.press('Escape')
       await expect(page.getByRole('button', { name: 'Continue', exact: true })).toHaveCount(0)
       // The board card shows it too, still In progress.
       await page.getByRole('button', { name: /^← .* board$/ }).click()
@@ -367,7 +370,7 @@ for (const size of WINDOW_SIZES) {
       await expectStrip(page, ['Planner • Working', 'Implementer ○ Not started', 'Reviewer ○ Not started'])
 
       // Skip, confirmed: the Planner is handed off with a summary Mainbus generated, and the Implementer starts.
-      await page.getByRole('button', { name: /^Skip to / }).click()
+      await chooseFromMore(page, /^Skip to /)
       const dialog = page.getByRole('dialog', { name: 'Skip to next role' })
       await expect(dialog.getByText('Skip the Planner? Its work so far is summarized for the Implementer.')).toBeVisible()
       await dialog.getByRole('button', { name: 'Skip', exact: true }).click()
@@ -383,7 +386,7 @@ for (const size of WINDOW_SIZES) {
       await page.getByLabel('Message the Implementer').fill('Go on')
       await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
       await expect(page.getByText('Reviewer: checking the change.')).toBeVisible()
-      await page.getByRole('button', { name: /^Skip to / }).click()
+      await chooseFromMore(page, /^Skip to /)
       await expect(dialog.getByText('Skip the Reviewer? Its work so far is summarized and the ticket goes to Review.')).toBeVisible()
       await dialog.getByRole('button', { name: 'Skip', exact: true }).click()
       await expect(page.getByText('Ready for review', { exact: true })).toBeVisible()

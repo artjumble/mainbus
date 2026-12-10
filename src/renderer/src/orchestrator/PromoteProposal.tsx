@@ -50,21 +50,20 @@ function Editor({ value, onChange }: { value: PromoteEdit; onChange: (v: Promote
 function Receipt({ result }: { result: PromoteResult }): ReactElement {
   return (
     <Text size="sm" c="dimmed">
-      {'Promoted '}
-      <TicketLink id={result.fromTicketId} size="sm">
-        #{result.fromNumber}
-      </TicketLink>
-      {' to '}
+      {'Made '}
       <TicketLink id={result.ticketId} size="sm" title={result.title}>
         #{result.number}
       </TicketLink>
-      {' in Ready'}
+      {' in Ready from the report of '}
+      <TicketLink id={result.fromTicketId} size="sm">
+        #{result.fromNumber}
+      </TicketLink>
     </Text>
   )
 }
 
 export const promoteView: ProposalView<PromotePayload, PromoteResult, PromoteEdit> = {
-  summary: (p) => `Promote #${p.number} ${p.fromTitle} to a Change ticket`,
+  summary: (p) => `Make a ticket from the report of #${p.number} ${p.fromTitle}`,
   Body,
   initialEdit: (p) => ({ title: p.title, spec: p.spec }),
   Editor,

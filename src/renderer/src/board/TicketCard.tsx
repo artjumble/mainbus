@@ -1,42 +1,18 @@
 import { Anchor, Badge, Group, Loader, Paper, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useReducedMotion } from '@mantine/hooks'
 import { memo, useEffect, useState, type ReactElement, type ReactNode } from 'react'
-import type { Phase, PullRequest, TicketState } from '../../../shared/domain'
+import type { PullRequest, TicketState } from '../../../shared/domain'
 import { waitingLabel } from '../../../shared/hold'
 import { agentsMayAct } from '../../../shared/owner'
 import { queuedLabel } from '../../../shared/queue'
 import type { BoardTicket } from '../store'
-import { AgentBadge } from './AgentBadge'
 import { BoardAnswer } from './BoardAnswer'
-import { BlockedChip } from './BlockedChip'
-import { HoldChip } from './HoldChip'
-import { RunSettingsChip } from './RunSettingsChip'
-import { FreshnessChip } from './FreshnessChip'
-import { StuckChip } from './StuckChip'
+import { cardMeta, phaseLabel, type MetaTone } from './cardMeta'
+import { WontDoReason } from './WontDoBadge'
 import { WRAPPING_CHIP } from './chipStyles'
-import { WontDoBadge, WontDoReason } from './WontDoBadge'
-import { YouBadge } from './YouBadge'
 import classes from './TicketCard.module.css'
 
-const PHASE_LABELS: Partial<Record<Phase, string>> = {
-  not_started: 'Not started',
-  implementing: 'Implementing',
-  reviewing: 'Reviewing',
-  waiting_on_you: 'Waiting on you',
-  ready_for_review: 'Ready for review',
-  done: 'Done'
-}
-
-/** "Not started" for the MVP phases, title case for any other (planning, testing). */
-export function phaseLabel(phase: Phase): string {
-  return (
-    PHASE_LABELS[phase] ??
-    phase
-      .split('_')
-      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(' ')
-  )
-}
+export { phaseLabel }
 
 interface Chip {
   color: string
@@ -66,8 +42,8 @@ function chipFor({ phase, agentStatus, deferredUntil }: TicketState): Chip {
  * The phase chip, led by a symbol: ◆ filled orange when the person is needed, • light blue while an agent works,
  * ✕ dark when it failed, and an outline otherwise.
  */
-export function PhaseChip({ state }: { state: TicketState }): ReactElement {
-  const chip = chipFor(state)
+export function PhaseChip({ state, label }: { state: TicketState; label?: string }): ReactElement {
+  const chip = { ...chipFor(state), ...(label !== undefined ? { label } : {}) }
   return (
     // Sentence case, and the text wraps rather than being cut off: in a narrow column the state must stay readable.
     <Badge
@@ -159,102 +135,110 @@ function useRecentlyChanged(changedAt: number | undefined, duration: number): bo
   return changedAt !== undefined && now < changedAt + duration
 }
 
+const TONE_COLOR: Record<MetaTone, string | undefined> = {
+  attention: 'var(--mainbus-attention-text)',
+  human: 'var(--mainbus-human)',
+  muted: 'var(--mainbus-text-muted)',
+  default: undefined
+}
+
+/** A padlock, drawn in the text's own color; the phrase beside it carries the meaning. */
+function LockIcon(): ReactElement {
+  return (
+    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" style={{ flexShrink: 0 }}>
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </svg>
+  )
+}
+
 /**
- * A board card: number, title and phase chip, a badge when an agent filed the ticket, a link to its pull request
- * once there is one, and in Needs you a one-line summary and an Answer control for a pending decision.
+ * A board card: the title, then one meta line, `#id · Kind`, a pull request link once there is one, and at most one
+ * state phrase. A blocked ticket has a dashed border; in Needs you the card also has a one-line summary and an Answer control.
  */
 export const TicketCard = memo(function TicketCard({ ticket, cleaningUp = false, changedAt, onOpen, handle }: Props): ReactElement {
   const { state } = ticket
-  const source = ticket.intent[0]?.source
   const reducedMotion = useReducedMotion()
   const duration = reducedMotion ? STILL_MS : FADE_MS
   const recent = useRecentlyChanged(changedAt, duration)
-  // The user's own ticket: no agent works on it, so the agent-only chips stay off.
+  // The user's own ticket: no agent works on it.
   const mine = !agentsMayAct(ticket)
+  const meta = cardMeta(ticket, { cleaningUp })
+  const kind = ticket.kind === 'investigate' ? 'Investigate' : 'Change'
 
   return (
     // A click on the card's empty area opens the ticket too, as a pointer convenience; the title is the control.
     <Paper
       data-ticket-card={ticket.id}
       data-owner={mine ? 'human' : undefined}
+      data-blocked={meta.blocked ? '' : undefined}
       withBorder
       p="sm"
       // Narrow sides: in a narrow column the title keeps room for its 44 px hit area beside the handle.
       px={6}
       radius="md"
       shadow="xs"
-      // Orange border when the person is needed; a dashed one when the agent failed; otherwise one that shows on the lane.
+      // Orange border when the person is needed; dashed when blocked; a solid strong one after a failure; otherwise one that shows on the lane.
       bd={
-        state.agentStatus === 'failed'
+        meta.blocked
           ? '1px dashed var(--mainbus-color-strong-border)'
-          : state.column === 'needs_you'
-            ? '1px solid var(--mantine-color-needs-6)'
-            : '1px solid var(--mainbus-color-card-border)'
+          : state.agentStatus === 'failed'
+            ? '1px solid var(--mainbus-color-strong-border)'
+            : state.column === 'needs_you'
+              ? '1px solid var(--mainbus-attention-border)'
+              : '1px solid var(--mainbus-color-card-border)'
       }
       className={recent ? (reducedMotion ? classes.recentStill : classes.recent) : undefined}
       data-recently-changed={recent ? (reducedMotion ? 'still' : 'fade') : undefined}
       // Resumes the fade where it was when the card is shown again part-way through.
       style={{
         cursor: 'pointer',
-        // A thick accent on the left edge besides the badge, so it shows without color too; after `bd`, so it wins.
+        ...(meta.blocked ? { background: 'var(--mainbus-bg)' } : {}),
+        // A thick accent on the left edge, so a human-owned card shows without color too; after `bd`, so it wins.
         ...(mine ? { borderLeftWidth: 4, borderLeftColor: 'var(--mainbus-human)' } : {}),
         ...(recent && !reducedMotion ? { animationDelay: `-${Date.now() - changedAt!}ms` } : {})
       }}
       onClick={() => onOpen(ticket.id)}
     >
-      {/* The number and the handle share a row, the handle at the right and level with the number. */}
-      <Group gap="xs" wrap="nowrap" justify="space-between" align="center">
-        <Text size="xs" c="dimmed">
-          #{ticket.number}
-        </Text>
+      {/* The title and the handle share a row; the gap keeps the title's hit area clear of the handle's 44 px one. */}
+      <Group gap={14} wrap="nowrap" justify="space-between" align="flex-start">
+        <UnstyledButton
+          data-card-title={ticket.id}
+          style={{ display: 'block', textAlign: 'left', minWidth: 0, flex: 1, scrollMarginTop: 'var(--card-scroll-margin, 0px)' }}
+          onClick={(e) => {
+            e.stopPropagation()
+            onOpen(ticket.id)
+          }}
+        >
+          <Text fw={500} size="sm">
+            {(ticket.outcome !== null || mine) && (
+              <VisuallyHidden>{`#${ticket.number}, ${[ticket.outcome !== null ? "won't do" : null, mine ? 'yours' : null].filter(Boolean).join(', ')}: `}</VisuallyHidden>
+            )}
+            {ticket.title}
+          </Text>
+        </UnstyledButton>
         {handle}
       </Group>
-      {/*
-        The title has the card's full width, except for a right gutter as wide as the part of the handle's 44 px hit area
-        that reaches left of the handle (22 px from its centre, plus half its 18 px width), so a long title wraps before
-        it and the two hit areas never overlap.
-      */}
-      <UnstyledButton
-        data-card-title={ticket.id}
-        mb={6}
-        style={{ display: 'block', textAlign: 'left', marginRight: 31, minWidth: 0 }}
-        onClick={(e) => {
-          e.stopPropagation()
-          onOpen(ticket.id)
-        }}
-      >
-        <Text fw={500} size="sm">
-          {(ticket.outcome !== null || mine) && (
-            <VisuallyHidden>{`#${ticket.number}, ${[ticket.outcome !== null ? "won't do" : null, mine ? 'yours' : null].filter(Boolean).join(', ')}: `}</VisuallyHidden>
-          )}
-          {ticket.title}
-        </Text>
-      </UnstyledButton>
-      <Group gap="xs">
-        {ticket.outcome !== null && <WontDoBadge />}
-        {!mine && ticket.outcome === null && <PhaseChip state={state} />}
-        {!mine && <PausedChip state={state} />}
-        {!mine && <QueuedChip state={state} />}
-        {!mine && <SettingUpChip state={state} />}
-        <HoldChip hold={ticket.hold} />
-        <BlockedChip blockedBy={ticket.blockedBy} done={ticket.manualColumn === 'done'} />
-        {!mine && <RunSettingsChip ticket={ticket} />}
-        {!mine && <StuckChip stuck={ticket.stuck} />}
-        <FreshnessChip freshness={ticket.freshness} done={ticket.manualColumn === 'done'} />
-        {mine && <YouBadge />}
-        {ticket.kind === 'investigate' && (
-          <Badge color="gray" variant="outline" size="sm" radius="sm" {...WRAPPING_CHIP}>
-            Investigate
-          </Badge>
+      <Text size="xs" mt={6} c="var(--mainbus-text-muted)" data-card-meta>
+        {`#${ticket.number} · ${kind}`}
+        {ticket.pr && (
+          <>
+            {' · '}
+            <PrLink pr={ticket.pr} />
+          </>
         )}
-        {source && <AgentBadge source={source} />}
-        {ticket.pr && <PrLink pr={ticket.pr} />}
-        {cleaningUp && (
-          <Badge color="gray" variant="outline" size="sm" radius="sm" leftSection={<Loader size={8} color="gray" />}>
-            Cleaning up…
-          </Badge>
+        {meta.phrase !== null && (
+          <>
+            {' · '}
+            <Text span inherit fw={meta.tone === 'attention' ? 600 : undefined} c={TONE_COLOR[meta.tone]} data-card-phrase style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              {meta.icon === 'lock' && <LockIcon />}
+              {meta.icon === 'loader' && <Loader size={8} color="gray" aria-hidden />}
+              {meta.icon === 'x' && <span aria-hidden>✕ </span>}
+              {meta.phrase}
+            </Text>
+          </>
         )}
-      </Group>
+      </Text>
       {ticket.outcome !== null && (
         <div style={{ marginTop: 6 }}>
           <WontDoReason outcome={ticket.outcome} lineClamp={2} />

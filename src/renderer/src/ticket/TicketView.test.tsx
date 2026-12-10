@@ -5,7 +5,7 @@ import type { Decision, RoleStatus, StripRole, TicketState } from '../../../shar
 import type { StoredEvent, ThreadRun } from '../../../shared/events'
 import { invoke, onEngineEvent } from '../api'
 import { useMainbus } from '../store'
-import { DISCOVERED, expectNoAxeViolations, makeDecision, makeEvent, makeLineup, makeTicket, optionLabels, renderWithMantine, workspace } from '../test-utils'
+import { DISCOVERED, chooseFromMore, expectNoAxeViolations, makeDecision, makeEvent, makeLineup, makeTicket, openMore, optionLabels, renderWithMantine, workspace } from '../test-utils'
 import { TicketView } from './TicketView'
 
 vi.mock('../api', () => ({
@@ -60,9 +60,9 @@ test('the header shows number, title, phase and source, and links back to the bo
   renderWithMantine(<TicketView />)
   expect(screen.getByText('#12')).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'Add dark mode' })).toBeInTheDocument()
-  expect(screen.getByText('is')).toBeInTheDocument()
   expect(screen.getByText('Implementing')).toBeInTheDocument()
-  expect(screen.getByText('Source: Local')).toBeInTheDocument()
+  expect(screen.getByText('Change')).toBeInTheDocument()
+  expect(screen.queryByText('Source: Local')).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: '← mainbus board' }))
   expect(useMainbus.getState().currentTicketId).toBeNull()
 })
@@ -95,8 +95,10 @@ describe('Pause, Resume and Skip to next role', () => {
     const { unmount } = renderWithMantine(<TicketView />)
     expect(screen.queryByText('Paused', CHIP)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^Skip to / })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Pause' }))
+    await openMore()
+    expect(await screen.findByRole('menuitem', { name: /^Skip to / })).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    await chooseFromMore('Pause')
     expect(mockInvoke).toHaveBeenCalledWith('agent.pause', working.id)
     unmount()
 
@@ -111,7 +113,9 @@ describe('Pause, Resume and Skip to next role', () => {
     expect(screen.queryByRole('button', { name: 'Pause' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Continue' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^Skip to / })).toBeInTheDocument()
+    await openMore()
+    expect(await screen.findByRole('menuitem', { name: /^Skip to / })).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
     await userEvent.click(screen.getByRole('button', { name: 'Resume' }))
     expect(mockInvoke).toHaveBeenCalledWith('agent.resume', paused.id)
   })
@@ -145,14 +149,14 @@ describe('Pause, Resume and Skip to next role', () => {
     useMainbus.setState({ workspace, tickets: [ticket], currentTicketId: ticket.id })
     renderWithMantine(<TicketView />)
 
-    await userEvent.click(screen.getByRole('button', { name: /^Skip to / }))
+    await chooseFromMore(/^Skip to /)
     const dialog = await screen.findByRole('dialog', { name: 'Skip to next role' })
     expect(within(dialog).getByText('Skip the Planner? Its work so far is summarized for the Implementer.')).toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     expect(mockInvoke).not.toHaveBeenCalledWith('agent.skip', ticket.id)
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
-    await userEvent.click(screen.getByRole('button', { name: /^Skip to / }))
+    await chooseFromMore(/^Skip to /)
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Skip' }))
     expect(mockInvoke).toHaveBeenCalledWith('agent.skip', ticket.id)
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
@@ -161,7 +165,7 @@ describe('Pause, Resume and Skip to next role', () => {
   test('on the last role, Skip says the ticket goes to Review', async () => {
     show({ phase: 'reviewing', agentStatus: 'working', column: 'in_progress' }, strip('r'))
     renderWithMantine(<TicketView />)
-    await userEvent.click(screen.getByRole('button', { name: /^Skip to / }))
+    await chooseFromMore(/^Skip to /)
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('Skip the Reviewer? Its work so far is summarized and the ticket goes to Review.')).toBeInTheDocument()
   })
@@ -174,7 +178,7 @@ describe('Pause, Resume and Skip to next role', () => {
       return undefined
     })
     renderWithMantine(<TicketView />)
-    await userEvent.click(screen.getByRole('button', { name: /^Skip to / }))
+    await chooseFromMore(/^Skip to /)
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Skip' }))
     expect(await screen.findByText('No agent is working on this ticket')).toBeInTheDocument()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
@@ -485,8 +489,9 @@ describe('Run settings', () => {
   })
 
   const setCalls = (): unknown[][] => mockInvoke.mock.calls.filter(([cmd]) => cmd === 'ticket.setRunSettings').map((c) => c.slice(0, 3))
-  const openDialog = async (): Promise<HTMLElement> => {
-    await userEvent.click(await screen.findByRole('button', { name: 'Run settings…' }))
+  const openDialog = async (viaMore = false): Promise<HTMLElement> => {
+    if (viaMore) await chooseFromMore('Run settings…')
+    else await userEvent.click(await screen.findByRole('button', { name: 'Run settings…' }))
     return screen.findByRole('dialog', { name: 'Run settings' })
   }
 
@@ -640,7 +645,7 @@ describe('Run settings', () => {
     const ticket = makeTicket({ number: 12, runSettings: SAVED, lineup: strip('i') }, state)
     useMainbus.setState({ workspace, tickets: [ticket], currentTicketId: ticket.id })
     renderWithMantine(<TicketView />)
-    const dialog = await openDialog()
+    const dialog = await openDialog(true)
     expect(await within(dialog).findByRole('checkbox', { name: '1. Planner' })).not.toBeChecked()
     expect(within(dialog).getByRole('checkbox', { name: '1. Planner' })).toBeDisabled()
     expect(within(dialog).getByRole('checkbox', { name: '2. Implementer' })).toBeDisabled()
@@ -690,7 +695,7 @@ describe('Replace…', () => {
     renderWithMantine(<TicketView />)
     // No stuck chip, no episode: the button is there anyway.
     expect(screen.queryByText(/stuck/i)).not.toBeInTheDocument()
-    await userEvent.click(await screen.findByRole('button', { name: 'Replace…' }))
+    await chooseFromMore('Replace…')
     expect(mockInvoke).toHaveBeenCalledWith('ticket.proposeReplace', ticket.id)
     await waitFor(() => expect(useMainbus.getState().revealedProposal).toMatchObject({ id: 'p9' }))
   })
@@ -698,12 +703,14 @@ describe('Replace…', () => {
   test('is offered to a paused role as well, and not without an open run', async () => {
     show({ phase: 'implementing', agentStatus: 'paused', column: 'in_progress', pausedByUser: true }, strip('i', 'paused'))
     const { unmount } = renderWithMantine(<TicketView />)
-    expect(screen.getByRole('button', { name: 'Replace…' })).toBeInTheDocument()
+    await openMore()
+    expect(await screen.findByRole('menuitem', { name: 'Replace…' })).toBeInTheDocument()
     unmount()
 
     show({ phase: 'not_started', agentStatus: null, column: 'ready' })
     renderWithMantine(<TicketView />)
-    expect(screen.queryByRole('button', { name: 'Replace…' })).not.toBeInTheDocument()
+    await openMore()
+    expect(screen.queryByRole('menuitem', { name: 'Replace…' })).not.toBeInTheDocument()
   })
 
   test('a refusal is shown and nothing is revealed', async () => {
@@ -714,7 +721,7 @@ describe('Replace…', () => {
       return undefined
     })
     renderWithMantine(<TicketView />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Replace…' }))
+    await chooseFromMore('Replace…')
     await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('ticket.proposeReplace', expect.any(String)))
     expect(useMainbus.getState().revealedProposal).toBeNull()
   })
@@ -794,7 +801,7 @@ describe('accessibility', () => {
     renderWithMantine(<TicketView />)
     await screen.findByText('On it.')
     await expectNoAxeViolations()
-    await userEvent.click(screen.getByRole('button', { name: /^Skip to / }))
+    await chooseFromMore(/^Skip to /)
     await screen.findByRole('dialog', { name: 'Skip to next role' })
     await expectNoAxeViolations()
   })
@@ -815,16 +822,17 @@ describe('accessibility', () => {
 })
 
 describe('wireframe pass', () => {
-  test('the controls row says which role the buttons apply to, and Skip names where it goes', async () => {
+  test('the header has Stop as its one button, and Pause, Skip (naming where it goes) and Replace… under More', async () => {
     const ticket = show({ phase: 'implementing', agentStatus: 'working', column: 'in_progress' }, strip('i'))
     renderWithMantine(<TicketView />)
-    expect(await screen.findByText('Controls apply to the Implementer')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: `Skip to ${ticket.skipTo ?? 'next role'}` })).toBeInTheDocument()
-    // Pause, Stop, Skip, Replace…, in that order.
-    const names = screen.getAllByRole('button').map((b) => b.textContent)
-    const order = ['Pause', 'Stop', 'Skip to', 'Replace…'].map((n) => names.findIndex((t) => t?.startsWith(n)))
+    expect(await screen.findByRole('button', { name: 'Stop' })).toBeInTheDocument()
+    expect(screen.queryByText(/Controls apply to/)).not.toBeInTheDocument()
+    await openMore()
+    const items = (await screen.findAllByRole('menuitem')).map((i) => i.getAttribute('aria-label') ?? i.textContent)
+    const order = ['Pause', `Skip to ${ticket.skipTo ?? 'next role'}`, 'Replace…', 'Run settings…', 'Move to…'].map((n) => items.indexOf(n))
     expect(order.every((i) => i >= 0)).toBe(true)
     expect(order).toEqual([...order].sort((a, b) => a - b))
+    expect(items).not.toContain('Delete…')
   })
 
   test('a working role has a live line from its latest tool call, and the composer is labelled', async () => {
@@ -866,7 +874,7 @@ describe('Run setup again', () => {
   test('is offered on a ticket with a folder while no role works, and runs the setup for the ticket', async () => {
     const ticket = showWithFolder({ phase: 'not_started', agentStatus: null, column: 'ready' })
     renderWithMantine(<TicketView />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Run setup again' }))
+    await chooseFromMore(/^Re-run setup \(npm ci\)/)
     expect(mockInvoke).toHaveBeenCalledWith('ticket.runSetup', ticket.id)
   })
 
@@ -874,33 +882,43 @@ describe('Run setup again', () => {
     showWithFolder({ phase: 'implementing', agentStatus: 'working', column: 'in_progress' })
     const { unmount } = renderWithMantine(<TicketView />)
     await screen.findByRole('button', { name: 'Stop' })
-    expect(screen.queryByRole('button', { name: 'Run setup again' })).not.toBeInTheDocument()
+    await openMore()
+    expect(screen.queryByRole('menuitem', { name: /^Re-run setup/ })).not.toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
     unmount()
 
     showWithFolder({ phase: 'not_started', agentStatus: null, column: 'ready' }, { worktreePath: null })
     const second = renderWithMantine(<TicketView />)
     await screen.findByRole('button', { name: 'Start' })
-    expect(screen.queryByRole('button', { name: 'Run setup again' })).not.toBeInTheDocument()
+    await openMore()
+    expect(screen.queryByRole('menuitem', { name: /^Re-run setup/ })).not.toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
     second.unmount()
 
     const ticket = makeTicket({ worktreePath: 'C:/wt/12' }, { phase: 'not_started', agentStatus: null, column: 'ready' })
     useMainbus.setState({ workspace, tickets: [ticket], currentTicketId: ticket.id })
     const third = renderWithMantine(<TicketView />)
     await screen.findByRole('button', { name: 'Start' })
-    expect(screen.queryByRole('button', { name: 'Run setup again' })).not.toBeInTheDocument()
+    await openMore()
+    expect(screen.queryByRole('menuitem', { name: /^Re-run setup/ })).not.toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
     third.unmount()
 
     showWithFolder({ phase: 'done', agentStatus: null, column: 'done' })
     renderWithMantine(<TicketView />)
     await screen.findByText('This ticket is done.')
-    expect(screen.queryByRole('button', { name: 'Run setup again' })).not.toBeInTheDocument()
+    await openMore()
+    expect(screen.queryByRole('menuitem', { name: /^Re-run setup/ })).not.toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
   })
 
   test('while setup runs the header says Setting up…, Run setup again is gone, and Stop is there to end it', async () => {
     const ticket = showWithFolder({ phase: 'not_started', agentStatus: null, column: 'ready', settingUp: true })
     renderWithMantine(<TicketView />)
     expect(await screen.findByText('Setting up…')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Run setup again' })).not.toBeInTheDocument()
+    await openMore()
+    expect(screen.queryByRole('menuitem', { name: /^Re-run setup/ })).not.toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
     await userEvent.click(screen.getByRole('button', { name: 'Stop' }))
     expect(mockInvoke).toHaveBeenCalledWith('agent.stop', ticket.id)
   })
@@ -922,13 +940,13 @@ test('a done ticket says it is read-only, and its Run settings dialog cannot sav
   })
   renderWithMantine(<TicketView />)
   expect(await screen.findByText('Done tickets are read-only. Move it back to Ready to change it.')).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'Run settings…' }))
+  await chooseFromMore('Run settings…')
   const dialog = await screen.findByRole('dialog', { name: 'Run settings' })
   await within(dialog).findByText(/Untick a role/)
   expect(within(dialog).queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
 })
 
-describe('Merge…', () => {
+describe('Merge into main', () => {
   test('a ticket in Review with a branch has it, and it opens the dialog with the plan from the engine', async () => {
     const ticket = makeTicket({ title: 'Add dark mode', number: 12, branch: 'mainbus/12-add-dark-mode' }, { column: 'review', phase: 'ready_for_review', agentStatus: 'handed_off' })
     useMainbus.setState({ workspace, tickets: [ticket], currentTicketId: ticket.id })
@@ -940,7 +958,7 @@ describe('Merge…', () => {
       return undefined
     })
     renderWithMantine(<TicketView />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Merge…' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Merge into main' }))
     expect(await screen.findByText(/Fast-forwards main to mainbus\/12-add-dark-mode \(1 commit\)/)).toBeInTheDocument()
     expect(mockInvoke).toHaveBeenCalledWith('ticket.mergePreview', ticket.id)
   })
@@ -949,12 +967,12 @@ describe('Merge…', () => {
     ['in progress', { column: 'in_progress', phase: 'implementing', agentStatus: 'working' }, 'mainbus/12-x'],
     ['in Review with no branch', { column: 'review', phase: 'ready_for_review', agentStatus: 'handed_off' }, null],
     ['Done', { column: 'done', phase: 'done' }, 'mainbus/12-x']
-  ] as const)('a ticket %s has no Merge…', async (_name, state, branch) => {
+  ] as const)('a ticket %s has no Merge', async (_name, state, branch) => {
     const ticket = makeTicket({ title: 'Add dark mode', number: 12, branch }, state as Partial<TicketState>)
     useMainbus.setState({ workspace, tickets: [ticket], currentTicketId: ticket.id })
     renderWithMantine(<TicketView />)
     await screen.findByRole('heading', { name: 'Add dark mode' })
-    expect(screen.queryByRole('button', { name: 'Merge…' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Merge into main' })).not.toBeInTheDocument()
   })
 })
 

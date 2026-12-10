@@ -1,10 +1,9 @@
-import { Alert, Anchor, Badge, Box, Button, Center, Flex, Group, Loader, Stack, Text, Title, Tooltip } from '@mantine/core'
-import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
+import { Alert, Anchor, Badge, Box, Button, Center, Flex, Group, Loader, Menu, Stack, Text, Title, Tooltip } from '@mantine/core'
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import { invoke } from '../api'
 import { attachToTicket, useImagePaste } from '../attachments/files'
 import { asOwnChange } from '../board/ownChanges'
 import { HoldChip } from '../board/HoldChip'
-import { RunSettingsChip } from '../board/RunSettingsChip'
 import { FreshnessChip } from '../board/FreshnessChip'
 import { CONFLICT_LOOK } from '../board/chipStyles'
 import { YouBadge } from '../board/YouBadge'
@@ -21,9 +20,11 @@ import { useThread } from '../thread/useThread'
 import { ContextPane } from './ContextPane'
 import { ContextResizeHandle } from './ContextResizeHandle'
 import { DEFAULT_CONTEXT_WIDTH, clampContextWidth, maxContextWidth, readContextWidth, writeContextWidth } from './contextWidth'
-import { HoldMenu } from './HoldMenu'
+import { useHoldMenu } from './HoldMenu'
 import { LineupStrip } from './LineupStrip'
-import { MoveMenu, moveWithNotices } from './MoveMenu'
+import { TITLES as COLUMNS, useMoveMenu, moveWithNotices } from './MoveMenu'
+import { ticketActions, type ActionId } from './ticketActions'
+import { runSettingsName } from '../../../shared/runSettings'
 import { DeleteTicketModal } from './DeleteTicketModal'
 import { WontDoBadge, WontDoReason } from '../board/WontDoBadge'
 import { YoursPanel } from './YoursPanel'
@@ -94,85 +95,10 @@ export function TicketView(): ReactElement {
     )
   }
 
-  const mine = !agentsMayAct(ticket)
-
   return (
     // Fills Main (a flex column of 100dvh, under the usage banner): 100vh would overshoot it and leave scroll area.
     <Flex direction="column" flex={1} mih={0} ref={widthRef}>
-      <Stack gap={4} px="md" py="sm" style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
-        <Group gap="sm" align="baseline">
-          {back}
-          <Text c="dimmed">#{ticket.number}</Text>
-          <Title order={2} size="h3" tabIndex={-1} style={{ outline: "none" }}>
-            {ticket.title}
-          </Title>
-          {mine ? (
-            <YouBadge />
-          ) : (
-            <>
-              <Text>is</Text>
-              {ticket.outcome ? <WontDoBadge /> : <PhaseChip state={ticket.state} />}
-              <PausedChip state={ticket.state} />
-              <QueuedChip state={ticket.state} />
-              <SettingUpChip state={ticket.state} />
-            </>
-          )}
-          {mine && ticket.outcome && <WontDoBadge />}
-          <HoldChip hold={ticket.hold} />
-          {!mine && <RunSettingsChip ticket={ticket} />}
-          {!mine && <StuckChip stuck={ticket.stuck} />}
-          <FreshnessChip freshness={ticket.freshness} done={ticket.manualColumn === 'done'} />
-          {ticket.pr && <PrLink pr={ticket.pr} size="sm" />}
-          {ticket.archivedAt !== null && (
-            <Badge variant="light" color="gray" size="sm" radius="sm" tt="none">
-              Archived
-            </Badge>
-          )}
-          <Group gap="sm" ml="auto" align="baseline">
-            {narrow && (
-              <Button
-                size="compact-sm"
-                variant="default"
-                data-details-toggle
-                aria-expanded={detailsOpen}
-                aria-controls={DETAILS_ID}
-                onClick={() => setDetailsOpen((o) => !o)}
-              >
-                Details
-              </Button>
-            )}
-            <Badge variant="outline" color="gray" size="sm" radius="sm" tt="none">
-              Source: Local
-            </Badge>
-          </Group>
-        </Group>
-        {ticket.state.pausedByLimit && ticket.state.summary && (
-          <Text size="sm" c="dimmed">
-            {ticket.state.summary}
-          </Text>
-        )}
-        {ticket.reportFileError !== null && ticket.state.column === 'review' && <ReportFileFailure ticket={ticket} />}
-        {ticket.prError !== null && ticket.state.column === 'review' && <PrFailure ticket={ticket} />}
-        {!mine && <StuckEvidence stuck={ticket.stuck} />}
-        {ticket.outcome && (
-          <Text size="sm" c="dimmed">
-            {"Closed as Won't do"}
-            {ticket.outcome.reason !== null && ':'}
-          </Text>
-        )}
-        {ticket.outcome && <WontDoReason outcome={ticket.outcome} />}
-        {ticket.state.column === 'done' && (
-          <Text size="sm" c="dimmed">
-            Done tickets are read-only. Move it back to Ready to change it.
-          </Text>
-        )}
-        {ticket.archivedAt !== null && (
-          <Text size="sm" c="dimmed">
-            This ticket is archived. Restore puts it back in Done.
-          </Text>
-        )}
-      </Stack>
-      <TicketBody key={ticket.id} ticket={ticket} narrow={narrow} viewWidth={width} detailsOpen={detailsOpen} onCloseDetails={() => setDetailsOpen(false)} />
+      <TicketBody key={ticket.id} ticket={ticket} back={back} narrow={narrow} viewWidth={width} detailsOpen={detailsOpen} onToggleDetails={() => setDetailsOpen((o) => !o)} onCloseDetails={() => setDetailsOpen(false)} />
     </Flex>
   )
 }
@@ -237,15 +163,19 @@ const DETAILS_ID = 'ticket-details'
 
 function TicketBody({
   ticket,
+  back,
   narrow,
   viewWidth,
   detailsOpen,
+  onToggleDetails,
   onCloseDetails
 }: {
   ticket: BoardTicket
+  back: ReactElement
   narrow: boolean
   viewWidth: number
   detailsOpen: boolean
+  onToggleDetails: () => void
   onCloseDetails: () => void
 }): ReactElement {
   const thread = useThread(ticket.id)
@@ -274,7 +204,7 @@ function TicketBody({
   const openBlocked = openBlockers(ticket.blockedBy)
   const [promoting, setPromoting] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  const deleteOpener = useRef<HTMLButtonElement>(null)
+  const moreRef = useRef<HTMLButtonElement>(null)
   const promoted = ticket.promotion.to !== null
   const announce = useMainbus((s) => s.announce)
   // A replaced run opened on its own, read-only; null for the live thread.
@@ -473,7 +403,230 @@ function TicketBody({
         : 'Message the agent'
   const composerPlaceholder = canStart && !ended ? 'Optional instructions for the lineup' : 'Steer it, answer a question, add context'
 
+  const focusMore = useCallback(() => moreRef.current?.focus(), [])
+  const moveMenu = useMoveMenu({
+    ticket,
+    openRun: runOpen
+      ? {
+          role: activeRole?.name ?? 'agent',
+          status: agentStatus === 'waiting_on_you' ? 'waiting for you' : pausedByUser || pausedByLimit ? 'paused' : 'running'
+        }
+      : null,
+    returnFocus: focusMore
+  })
+  const holdMenu = useHoldMenu({ onHold: hold })
+  const base = ticket.freshness?.baseBranch ?? 'main'
+  const actions = ticketActions({
+    mine,
+    isDone,
+    archived: ticket.archivedAt !== null,
+    inReview: ticket.state.column === 'review',
+    investigate: ticket.kind === 'investigate',
+    held: ticket.hold !== null,
+    canStart,
+    ended,
+    canContinue,
+    paused: pausedByUser || pausedByLimit === true,
+    working: agentStatus === 'working',
+    queued: agentStatus === 'queued',
+    waitingOnYou: agentStatus === 'waiting_on_you',
+    settingUp: settingUp === true,
+    hasActiveRole: runOpen && activeRole !== undefined,
+    canRunSetup,
+    canUpdate,
+    conflicts,
+    canMerge,
+    canMakeTicket: canPromote,
+    emptyPanel,
+    threadLoaded: thread !== null
+  })
+
+  /** What each action is called and does; a button and a More item share it, so they can't drift apart. */
+  const specs: Partial<Record<ActionId, { label: string; hint?: string; disabled: boolean; run: () => void; attrs?: Record<string, string> }>> = {
+    start: { label: 'Start', disabled: busy || moving, run: start },
+    startAgain: { label: 'Start again', disabled: busy || moving, run: start },
+    stop: { label: 'Stop', disabled: busy, run: () => void control('agent.stop', 'Could not stop') },
+    pause: { label: 'Pause', disabled: busy, run: () => void control('agent.pause', 'Could not pause') },
+    resume: { label: 'Resume', disabled: busy, run: () => void control('agent.resume', 'Could not resume') },
+    continue: { label: 'Continue', disabled: busy, run: () => void control('agent.continue', 'Could not continue') },
+    merge: {
+      label: ticket.kind === 'investigate' ? 'Merge report PR' : ticket.pr ? 'Merge PR' : `Merge into ${base}`,
+      disabled: busy || moving,
+      run: () => setMerging(true)
+    },
+    updateFromMain: {
+      label: `Update from ${base}`,
+      hint: `Merge the newest ${base} into the branch`,
+      disabled: busy || moving || startingSetup,
+      run: () => setUpdating(true),
+      attrs: { 'data-update-from-main': conflicts ? 'conflicts' : 'behind' }
+    },
+    makeTicket: { label: 'Make a ticket from this report', disabled: busy, run: () => setPromoting(true) },
+    archive: { label: 'Archive', disabled: busy || moving, run: () => void setArchived(true), attrs: { 'data-archive-toggle': '' } },
+    restore: { label: 'Restore', disabled: busy || moving, run: () => void setArchived(false), attrs: { 'data-archive-toggle': '' } },
+    runSettings: { label: 'Run settings…', disabled: moving, run: () => setSettingsOpen(true) },
+    rerunSetup: {
+      label: `Re-run setup (${workspace?.setupCommand ?? ''})`,
+      hint: 'Only while no agent is working',
+      disabled: busy || moving || startingSetup,
+      run: runSetup
+    },
+    skip: { label: `Skip to ${ticket.skipTo ?? 'next role'}`, disabled: busy, run: () => setSkipping(true) },
+    replace: { label: 'Replace…', disabled: busy, run: () => void replace() },
+    unhold: { label: 'Unhold', disabled: busy, run: () => void guarded(() => invoke('ticket.unhold', ticket.id), 'Could not unhold') },
+    delete: { label: 'Delete…', disabled: busy || moving, run: () => setDeleting(true), attrs: { 'data-delete-ticket': '' } }
+  }
+
+  function actionButton(id: ActionId, primary: boolean): ReactElement | null {
+    const spec = specs[id]
+    if (!spec) return null
+    const button = (
+      <Button
+        key={id}
+        size="compact-sm"
+        {...(primary ? {} : id === 'updateFromMain' && conflicts ? CONFLICT_LOOK : { variant: 'default' })}
+        disabled={spec.disabled}
+        onClick={spec.run}
+        {...spec.attrs}
+      >
+        {spec.label}
+      </Button>
+    )
+    return id === 'merge' ? (
+      <Tooltip key={id} label={`Update from ${base} first: this branch conflicts with ${base}`} disabled={!conflicts}>
+        {button}
+      </Tooltip>
+    ) : (
+      button
+    )
+  }
+
+  function moreItem(id: ActionId): ReactElement | null {
+    if (id === 'move') return <Fragment key={id}>{moveMenu.item}</Fragment>
+    if (id === 'hold') return <Fragment key={id}>{holdMenu.item}</Fragment>
+    const spec = specs[id]
+    if (!spec) return null
+    return (
+      <Fragment key={id}>
+        {id === 'delete' && <Menu.Divider />}
+        <Menu.Item
+          disabled={spec.disabled}
+          onClick={spec.run}
+          color={id === 'delete' ? 'var(--mainbus-danger)' : undefined}
+          {...spec.attrs}
+        >
+          <Text size="sm" c="inherit" style={id === 'rerunSetup' ? { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 320 } : undefined}>
+            {spec.label}
+          </Text>
+          {spec.hint && (
+            <Text size="xs" c="var(--mainbus-text-muted)">
+              {spec.hint}
+            </Text>
+          )}
+        </Menu.Item>
+      </Fragment>
+    )
+  }
+
+  const kindLabel = ticket.kind === 'investigate' ? 'Investigate' : 'Change'
+  const settingsName = mine ? null : runSettingsName(ticket)
+  const header = (
+    <Stack gap={4} px="md" py="sm" style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
+      <Group gap="sm" align="flex-start" wrap="nowrap" justify="space-between">
+        <Stack gap={4} miw={0}>
+          {back}
+          <Group gap="sm" align="baseline">
+            <Text c="dimmed">#{ticket.number}</Text>
+            <Title order={2} size="h3" tabIndex={-1} style={{ outline: 'none' }}>
+              {ticket.title}
+            </Title>
+          </Group>
+          <Group gap="xs" align="center">
+            {mine ? (
+              <YouBadge />
+            ) : (
+              <>
+                {ticket.outcome ? <WontDoBadge /> : <PhaseChip state={ticket.state} label={ticket.state.phase === 'not_started' ? COLUMNS[ticket.state.column] : undefined} />}
+                <PausedChip state={ticket.state} />
+                <QueuedChip state={ticket.state} />
+                <SettingUpChip state={ticket.state} />
+              </>
+            )}
+            {mine && ticket.outcome && <WontDoBadge />}
+            <HoldChip hold={ticket.hold} />
+            {!mine && <StuckChip stuck={ticket.stuck} />}
+            <FreshnessChip freshness={ticket.freshness} done={ticket.manualColumn === 'done'} />
+            <Text size="sm" c="var(--mainbus-text-muted)">
+              {[kindLabel, settingsName].filter(Boolean).join(' · ')}
+            </Text>
+            {ticket.pr && <PrLink pr={ticket.pr} size="sm" />}
+            {ticket.archivedAt !== null && (
+              <Badge variant="light" color="gray" size="sm" radius="sm" tt="none">
+                Archived
+              </Badge>
+            )}
+          </Group>
+        </Stack>
+        {viewing === null && (
+        <Group gap="sm" wrap="nowrap" style={{ flexShrink: 0 }} data-ticket-actions>
+          {narrow && (
+            <Button
+              size="compact-sm"
+              variant="default"
+              data-details-toggle
+              aria-expanded={detailsOpen}
+              aria-controls={DETAILS_ID}
+              onClick={onToggleDetails}
+            >
+              Details
+            </Button>
+          )}
+          {actions.primary && actionButton(actions.primary, true)}
+          {actions.secondary && actionButton(actions.secondary, false)}
+          {actions.more.length > 0 && (
+            <Menu position="bottom-end" withinPortal>
+              <Menu.Target>
+                <Button ref={moreRef} size="compact-sm" variant="default" disabled={moveMenu.moving}>
+                  More
+                </Button>
+              </Menu.Target>
+              <Menu.Dropdown>{actions.more.map(moreItem)}</Menu.Dropdown>
+            </Menu>
+          )}
+        </Group>
+        )}
+      </Group>
+      {ticket.state.pausedByLimit && ticket.state.summary && (
+        <Text size="sm" c="dimmed">
+          {ticket.state.summary}
+        </Text>
+      )}
+      {ticket.reportFileError !== null && ticket.state.column === 'review' && <ReportFileFailure ticket={ticket} />}
+      {ticket.prError !== null && ticket.state.column === 'review' && <PrFailure ticket={ticket} />}
+      {!mine && <StuckEvidence stuck={ticket.stuck} />}
+      {ticket.outcome && (
+        <Text size="sm" c="dimmed">
+          {"Closed as Won't do"}
+          {ticket.outcome.reason !== null && ':'}
+        </Text>
+      )}
+      {ticket.outcome && <WontDoReason outcome={ticket.outcome} />}
+      {ticket.state.column === 'done' && (
+        <Text size="sm" c="dimmed">
+          Done tickets are read-only. Move it back to Ready to change it.
+        </Text>
+      )}
+      {ticket.archivedAt !== null && (
+        <Text size="sm" c="dimmed">
+          This ticket is archived. Restore puts it back in Done.
+        </Text>
+      )}
+    </Stack>
+  )
+
   return (
+    <>
+      {header}
     <Flex flex={1} mih={0} pos="relative">
       {(!narrow || detailsOpen) && (
         <Box
@@ -509,135 +662,8 @@ function TicketBody({
       ) : (
         <Flex direction="column" flex={1} miw={0}>
           {!mine && <LineupStrip roles={ticket.lineup} />}
-          {/* When the buttons wrap, rows 18 px apart keep each button's 44 px hit area clear of the next row's. */}
-          <Group
-            px="md"
-            py="xs"
-            gap="sm"
-            justify="space-between"
-            style={{ rowGap: 18, borderBottom: '1px solid var(--mantine-color-default-border)' }}
-          >
-            {activeRole ? (
-              <Text size="sm" c="dimmed">
-                {`Controls apply to the ${activeRole.name}`}
-              </Text>
-            ) : (
-              <span />
-            )}
-            <Group gap="sm" style={{ rowGap: 18 }}>
-              {!mine && agentStatus === 'working' && (
-                <Button size="compact-sm" variant="default" disabled={busy} onClick={() => void control('agent.pause', 'Could not pause')}>
-                  Pause
-                </Button>
-              )}
-              {!mine && (pausedByUser || pausedByLimit) && (
-                <Button size="compact-sm" disabled={busy} onClick={() => void control('agent.resume', 'Could not resume')}>
-                  Resume
-                </Button>
-              )}
-              {!mine && (runOpen || settingUp === true) && (
-                <Button size="compact-sm" variant="default" disabled={busy} onClick={() => void control('agent.stop', 'Could not stop')}>
-                  Stop
-                </Button>
-              )}
-              {canRunSetup && (
-                <Button size="compact-sm" variant="default" disabled={busy || moving || startingSetup} onClick={runSetup}>
-                  Run setup again
-                </Button>
-              )}
-              {canUpdate && (
-                <Button
-                  size="compact-sm"
-                  {...(conflicts ? CONFLICT_LOOK : { variant: 'default' })}
-                  data-update-from-main={conflicts ? 'conflicts' : 'behind'}
-                  disabled={busy || moving || startingSetup}
-                  onClick={() => setUpdating(true)}
-                >
-                  {`Update from ${ticket.freshness?.baseBranch ?? 'main'}`}
-                </Button>
-              )}
-              {canMerge && (
-                <Tooltip label={`Update from ${ticket.freshness?.baseBranch ?? 'main'} first: this branch conflicts with ${ticket.freshness?.baseBranch ?? 'main'}`} disabled={!conflicts}>
-                  <Button size="compact-sm" disabled={busy || moving} onClick={() => setMerging(true)}>
-                    Merge…
-                  </Button>
-                </Tooltip>
-              )}
-              {!mine && runOpen && activeRole && (
-                <Button size="compact-sm" variant="default" disabled={busy} onClick={() => setSkipping(true)}>
-                  {`Skip to ${ticket.skipTo ?? 'next role'}`}
-                </Button>
-              )}
-              {!mine && runOpen && activeRole && (
-                <Button size="compact-sm" variant="default" disabled={busy} onClick={() => void replace()}>
-                  Replace…
-                </Button>
-              )}
-              {!mine && canContinue && (
-                <Button size="compact-sm" disabled={busy} onClick={() => void control('agent.continue', 'Could not continue')}>
-                  Continue
-                </Button>
-              )}
-              {canStart && thread !== null && !emptyPanel && (
-                <Button size="compact-sm" disabled={busy || moving} onClick={start}>
-                  {ended ? 'Start again' : 'Start'}
-                </Button>
-              )}
-              {!mine && thread !== null && !emptyPanel && (
-                <Button size="compact-sm" variant="default" disabled={moving} onClick={() => setSettingsOpen(true)}>
-                  Run settings…
-                </Button>
-              )}
-              {canPromote && (
-                <Button size="compact-sm" variant="default" disabled={busy} onClick={() => setPromoting(true)}>
-                  Promote
-                </Button>
-              )}
-              <MoveMenu
-                ticket={ticket}
-                disabled={busy || moving}
-                openRun={
-                  runOpen
-                    ? {
-                        role: activeRole?.name ?? 'agent',
-                        status: agentStatus === 'waiting_on_you' ? 'waiting for you' : pausedByUser || pausedByLimit ? 'paused' : 'running'
-                      }
-                    : null
-                }
-              />
-              <Button
-                ref={deleteOpener}
-                size="compact-sm"
-                variant="default"
-                data-delete-ticket
-                disabled={busy || moving}
-                onClick={() => setDeleting(true)}
-              >
-                Delete…
-              </Button>
-              {ticket.state.column === 'done' && ticket.archivedAt === null && (
-                <Button size="compact-sm" variant="default" data-archive-toggle disabled={busy || moving} onClick={() => void setArchived(true)}>
-                  Archive
-                </Button>
-              )}
-              {ticket.archivedAt !== null && (
-                <Button size="compact-sm" data-archive-toggle disabled={busy || moving} onClick={() => void setArchived(false)}>
-                  Restore
-                </Button>
-              )}
-              {!isDone && <HoldMenu disabled={busy} onHold={hold} />}
-              {ticket.hold && (
-                <Button
-                  size="compact-sm"
-                  variant="default"
-                  disabled={busy}
-                  onClick={() => void guarded(() => invoke('ticket.unhold', ticket.id), 'Could not unhold')}
-                >
-                  Unhold
-                </Button>
-              )}
-            </Group>
-          </Group>
+          {moveMenu.dialogs}
+          {holdMenu.dialogs}
           <RunSettingsModal
             opened={settingsOpen}
             onClose={() => setSettingsOpen(false)}
@@ -649,7 +675,7 @@ function TicketBody({
             opened={deleting}
             onClose={() => {
               setDeleting(false)
-              setTimeout(() => deleteOpener.current?.focus(), 0)
+              setTimeout(() => moreRef.current?.focus(), 0)
             }}
           />
           <PromoteModal opened={promoting && canPromote} ticketId={ticket.id} onClose={() => setPromoting(false)} />
@@ -728,6 +754,7 @@ function TicketBody({
         </Flex>
       )}
     </Flex>
+    </>
   )
 }
 

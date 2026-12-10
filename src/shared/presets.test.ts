@@ -21,14 +21,14 @@ describe('presetRunSettings', () => {
       extraInstructions: 'Docs only.',
       roleNames: { p: 'Planner', i: 'Implementer', r: 'Reviewer' }
     })
-    expect(presetRunSettings({ name: 'Docs', settings: docs }, lineup)).toEqual({ settings: docs, notices: [] })
+    expect(presetRunSettings({ name: 'Docs', settings: docs }, lineup)).toEqual({ settings: { ...docs, preset: 'Docs' }, notices: [] })
   })
 
   it('drops a role the lineup lacks, with a notice that names the preset, and the name it kept', () => {
     const preset = settings({ excludedRoleIds: ['gone'], roles: { i: { effort: 'low' } }, roleNames: { gone: 'Planner', i: 'Implementer' } })
     const applied = presetRunSettings({ name: 'Quick fix', settings: preset }, lineup)
     expect(applied.notices).toEqual(["Planner isn't in this lineup, so the Quick fix preset's setting for it was dropped."])
-    expect(applied.settings).toEqual(settings({ roles: { i: { effort: 'low' } }, roleNames: { i: 'Implementer' } }))
+    expect(applied.settings).toEqual({ ...settings({ roles: { i: { effort: 'low' } }, roleNames: { i: 'Implementer' } }), preset: 'Quick fix' })
   })
 
   it('runs the whole lineup, with a notice, when the preset leaves every role out', () => {

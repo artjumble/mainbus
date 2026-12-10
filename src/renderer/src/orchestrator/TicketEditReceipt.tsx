@@ -92,7 +92,7 @@ function Changes({ edit }: { edit: TicketEdit }): ReactElement {
           case 'runSettings':
             return (
               <Block key={field} label={FIELD_LABEL.runSettings}>
-                <Before old={before.runSettings ? 'Custom run settings' : 'Lineup defaults'} next={after.preset ? `${after.preset} preset` : 'Lineup defaults'} />
+                <Before old={before.runSettings ? 'Own run settings' : 'Lineup defaults'} next={after.preset ? `${after.preset} preset` : 'Lineup defaults'} />
               </Block>
             )
         }

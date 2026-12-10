@@ -91,7 +91,8 @@ function Editor({ onClose, ticket, editable }: Omit<Props, 'opened'>): ReactElem
     if (!lineup || !draft || saving) return
     setSaving(reset ? 'reset' : 'save')
     try {
-      const input = reset ? null : inputFromChoices(draft.roles, lineup, draft.extra)
+      const presetName = chosen ? presets.find((p) => p.id === chosen.id)?.name : undefined
+      const input = reset ? null : { ...inputFromChoices(draft.roles, lineup, draft.extra), ...(presetName !== undefined ? { preset: presetName } : {}) }
       await asOwnChange(ticket.id, () => invoke('ticket.setRunSettings', ticket.id, input))
       onClose()
     } catch (err) {

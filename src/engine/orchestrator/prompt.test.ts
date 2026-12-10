@@ -51,7 +51,7 @@ describe('buildOrchestratorPrompt', () => {
     expect(prompt).toContain('owner human')
     expect(prompt).toContain('mcp__mainbus__propose_redirect(ticket, message, evidence)')
     expect(prompt).toContain('mcp__mainbus__propose_replace(ticket, reason, evidence)')
-    expect(prompt).toContain('mcp__mainbus__propose_promote(ticket, title?, spec?)')
+    expect(prompt).toContain('mcp__mainbus__propose_ticket_from_report(ticket, title?, spec?)')
     expect(prompt).toContain('mcp__mainbus__propose_update_from_main(ticket, reason)')
     expect(prompt).toContain('mcp__mainbus__propose_merge(ticket, reason)')
     expect(prompt).toContain('mcp__mainbus__propose_answer(decision, choice?, note?, reasoning, judgement?)')

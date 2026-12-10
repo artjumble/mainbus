@@ -1,6 +1,6 @@
 import { Button, Group, Menu, Modal, Stack, Text } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
-import { useRef, useState, type ReactElement } from 'react'
+import { useState, type ReactElement } from 'react'
 import type { Column } from '../../../shared/domain'
 import { agentsMayAct, lanesFor } from '../../../shared/owner'
 import { invoke } from '../api'
@@ -9,7 +9,7 @@ import { showError } from '../notify'
 import { HandToAgentsModal, movesToReady } from './HandToAgentsModal'
 import { useMainbus, type BoardTicket } from '../store'
 
-const TITLES: Record<Column, string> = {
+export const TITLES: Record<Column, string> = {
   backlog: 'Backlog',
   ready: 'Ready',
   in_progress: 'In progress',
@@ -44,30 +44,30 @@ export async function moveWithNotices(
   }
 }
 
-interface Props {
+interface Options {
   ticket: BoardTicket
   /** Which agent's run is open (working, paused or waiting); null when no agent is. Moving the ticket stops it. */
   openRun: { role: string; status: 'running' | 'paused' | 'waiting for you' } | null
-  disabled: boolean
+  /** Where focus goes once a dialog closes: the More menu's button, since the menu item that opened it is gone. */
+  returnFocus: () => void
 }
 
 /**
- * The ticket view's move: the way out of In progress and Needs you, which the board doesn't allow by drag. A ticket
- * with an open agent asks first, naming what the move does; Cancel is focused.
+ * The ticket view's move, for the More menu: the way out of In progress and Needs you, which the board doesn't allow by
+ * drag. `item` goes inside the menu's dropdown and `dialogs` outside it (the dropdown unmounts when it closes). A
+ * ticket with an open agent asks first, naming what the move does; Cancel is focused.
  */
-export function MoveMenu({ ticket, openRun, disabled }: Props): ReactElement {
+export function useMoveMenu({ ticket, openRun, returnFocus }: Options): { item: ReactElement; dialogs: ReactElement; moving: boolean } {
   const move = useMainbus((s) => s.moveTicket)
   const moveAndStop = useMainbus((s) => s.moveAndStopTicket)
   const announce = useMainbus((s) => s.announce)
   const [asking, setAsking] = useState<Column | null>(null)
   const [moving, setMoving] = useState(false)
   const [handing, setHanding] = useState(false)
-  const opener = useRef<HTMLButtonElement>(null)
 
   function close(): void {
     setAsking(null)
-    // The menu item that opened the question is gone: focus goes back to the control.
-    setTimeout(() => opener.current?.focus(), 0)
+    setTimeout(returnFocus, 0)
   }
 
   async function run(to: Column, stop = false): Promise<void> {
@@ -105,30 +105,30 @@ export function MoveMenu({ ticket, openRun, disabled }: Props): ReactElement {
 
   const target = asking === null ? '' : TITLES[asking]
   const targets = lanesFor(ticket).map((id) => ({ id, title: TITLES[id] }))
-  return (
+  const item = (
+    <Menu.Sub position="left-start">
+      <Menu.Sub.Target>
+        <Menu.Sub.Item disabled={moving}>Move to…</Menu.Sub.Item>
+      </Menu.Sub.Target>
+      <Menu.Sub.Dropdown>
+        {targets.map((t) => (
+          <Menu.Item key={t.id} disabled={ticket.state.column === t.id} onClick={() => choose(t.id)}>
+            {t.title}
+          </Menu.Item>
+        ))}
+        <Menu.Divider />
+        <Menu.Label>Owner</Menu.Label>
+        {agentsMayAct(ticket) ? (
+          <Menu.Item onClick={() => void setOwner('human')}>Mine</Menu.Item>
+        ) : (
+          <Menu.Item onClick={() => setHanding(true)}>Hand to agents</Menu.Item>
+        )}
+      </Menu.Sub.Dropdown>
+    </Menu.Sub>
+  )
+  const dialogs = (
     <>
-      <Menu position="bottom-end" withinPortal>
-        <Menu.Target>
-          <Button ref={opener} size="compact-sm" variant="default" disabled={disabled || moving}>
-            Move to…
-          </Button>
-        </Menu.Target>
-        <Menu.Dropdown>
-          {targets.map((t) => (
-            <Menu.Item key={t.id} disabled={ticket.state.column === t.id} onClick={() => choose(t.id)}>
-              {t.title}
-            </Menu.Item>
-          ))}
-          <Menu.Divider />
-          <Menu.Label>Owner</Menu.Label>
-          {agentsMayAct(ticket) ? (
-            <Menu.Item onClick={() => void setOwner('human')}>Mine</Menu.Item>
-          ) : (
-            <Menu.Item onClick={() => setHanding(true)}>Hand to agents</Menu.Item>
-          )}
-        </Menu.Dropdown>
-      </Menu>
-      <HandToAgentsModal number={ticket.number} column={ticket.state.column} opened={handing} onClose={() => setHanding(false)} onConfirm={() => setOwner('agent')} returnFocus={false} />
+      <HandToAgentsModal number={ticket.number} column={ticket.state.column} opened={handing} onClose={() => { setHanding(false); setTimeout(returnFocus, 0) }} onConfirm={() => setOwner('agent')} returnFocus={false} />
       <Modal opened={asking !== null && openRun !== null} onClose={close} title={`Move to ${target}`} returnFocus={false}>
         <Stack gap="md">
           <Text size="sm">
@@ -146,4 +146,5 @@ export function MoveMenu({ ticket, openRun, disabled }: Props): ReactElement {
       </Modal>
     </>
   )
+  return { item, dialogs, moving }
 }

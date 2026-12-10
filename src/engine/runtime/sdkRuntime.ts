@@ -81,7 +81,7 @@ export const ORCHESTRATOR_MAINBUS_TOOLS = [
   'mcp__mainbus__propose_answer',
   'mcp__mainbus__propose_redirect',
   'mcp__mainbus__propose_replace',
-  'mcp__mainbus__propose_promote',
+  'mcp__mainbus__propose_ticket_from_report',
   'mcp__mainbus__propose_update_from_main',
   'mcp__mainbus__propose_merge'
 ]
@@ -907,8 +907,8 @@ export class SdkRuntime implements AgentRuntime {
           async (a) => toolText(await t.proposeReplace(a))
         ),
         sdk.tool(
-          'propose_promote',
-          "Propose promoting an Investigate ticket's report into a Change ticket: a new Change ticket in Ready that carries the report, with the original's intent, while the Investigate ticket moves to Done. Only for an Investigate ticket in Review or Done that has a report (get_ticket shows it); it is refused otherwise. Leave the title and spec out to use the ticket's title and a spec drafted from the report. The user confirms, edits the title and spec, or rejects it; nothing changes until then. Then end your turn.",
+          'propose_ticket_from_report',
+          "Propose making a ticket from an Investigate ticket's report (the app's \"Make a ticket from this report\"): a new Change ticket in Ready that carries the report, with the original's intent, while the Investigate ticket moves to Done. Only for an Investigate ticket in Review or Done that has a report (get_ticket shows it); it is refused otherwise. Leave the title and spec out to use the ticket's title and a spec drafted from the report. The user confirms, edits the title and spec, or rejects it; nothing changes until then. Then end your turn.",
           {
             ticket: z.number().int().describe('The Investigate ticket number'),
             workspace: z.string().optional().describe("The ticket's workspace, by name or id; the focused one when left out"),

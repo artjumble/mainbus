@@ -27,18 +27,18 @@ beforeEach(() => {
 describe('the Blocked by chip', () => {
   test('names the blockers that are not Done, and goes when they all are', () => {
     const first = renderWithMantine(<TicketCard ticket={makeTicket({ blockedBy: [blocker(39, false), blocker(40, false)] })} onOpen={() => {}} />)
-    expect(screen.getByText('Blocked by #39 and #40').closest('[data-blocked-chip]')).not.toBeNull()
+    expect(screen.getByText('Waits on #39 and #40')).toBeInTheDocument()
     first.unmount()
     const half = renderWithMantine(<TicketCard ticket={makeTicket({ blockedBy: [blocker(39, true), blocker(40, false)] })} onOpen={() => {}} />)
-    expect(screen.getByText('Blocked by #40')).toBeInTheDocument()
+    expect(screen.getByText('Waits on #40')).toBeInTheDocument()
     half.unmount()
     renderWithMantine(<TicketCard ticket={makeTicket({ blockedBy: [blocker(39, true)] })} onOpen={() => {}} />)
-    expect(screen.queryByText(/Blocked by/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Waits on/)).not.toBeInTheDocument()
   })
 
   test('a Done ticket shows none', () => {
     renderWithMantine(<TicketCard ticket={makeTicket({ manualColumn: 'done', blockedBy: [blocker(3, false)] })} onOpen={() => {}} />)
-    expect(screen.queryByText(/Blocked by/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Waits on/)).not.toBeInTheDocument()
   })
 })
 

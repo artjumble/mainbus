@@ -40,7 +40,7 @@ describe('PromoteModal', () => {
     expect(mockInvoke).toHaveBeenCalledWith('ticket.draftPromotion', 't1')
   })
 
-  test('Promote sends the edited title and spec, then closes', async () => {
+  test('Make ticket sends the edited title and spec, then closes', async () => {
     const onClose = open()
     const title = await screen.findByLabelText('Title')
     await userEvent.clear(title)
@@ -48,7 +48,7 @@ describe('PromoteModal', () => {
     const spec = screen.getByLabelText('Spec')
     await userEvent.clear(spec)
     await userEvent.type(spec, 'Edited spec')
-    await userEvent.click(screen.getByRole('button', { name: 'Promote' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Make ticket' }))
     await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('ticket.promote', 't1', { title: 'Speed up login', spec: 'Edited spec' }))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
   })
@@ -71,7 +71,7 @@ describe('PromoteModal', () => {
   test('a blank title cannot be promoted', async () => {
     open()
     await userEvent.clear(await screen.findByLabelText('Title'))
-    expect(screen.getByRole('button', { name: 'Promote' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Make ticket' })).toBeDisabled()
   })
 
   test('a refusal on promote stays in the dialog', async () => {
@@ -81,30 +81,30 @@ describe('PromoteModal', () => {
       return undefined
     })
     const onClose = open()
-    await userEvent.click(await screen.findByRole('button', { name: 'Promote' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Make ticket' }))
     await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('ticket.promote', 't1', expect.anything()))
     expect(onClose).not.toHaveBeenCalled()
   })
 })
 
-describe('the Promote button and the links between the tickets', () => {
+describe('the Make a ticket button and the links between the tickets', () => {
   function show(over: Parameters<typeof makeTicket>[0], state: Parameters<typeof makeTicket>[1], others: ReturnType<typeof makeTicket>[] = []) {
     const ticket = makeTicket({ title: 'Why is login slow', number: 1, ...over }, state)
     useMainbus.setState({ workspace, tickets: [ticket, ...others], currentTicketId: ticket.id })
     return ticket
   }
-  const promoteButton = () => screen.queryByRole('button', { name: 'Promote' })
+  const promoteButton = () => screen.queryByRole('button', { name: 'Make a ticket from this report' })
 
   test('is offered on an Investigate ticket with a report in Review or Done', async () => {
     show({ kind: 'investigate', report: '# R', manualColumn: 'done' }, { column: 'review', phase: 'ready_for_review' })
     renderWithMantine(<TicketView />)
-    expect(await screen.findByRole('button', { name: 'Promote' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Make a ticket from this report' })).toBeInTheDocument()
   })
 
   test('is offered in Done too', async () => {
     show({ kind: 'investigate', report: '# R', manualColumn: 'done' }, { column: 'done', phase: 'done' })
     renderWithMantine(<TicketView />)
-    expect(await screen.findByRole('button', { name: 'Promote' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Make a ticket from this report' })).toBeInTheDocument()
   })
 
   test.each([
@@ -124,7 +124,7 @@ describe('the Promote button and the links between the tickets', () => {
     original.promotion = { from: null, to: { id: created.id, number: 2, title: 'Speed up login', archived: false } }
     useMainbus.setState({ tickets: [original, created] })
     renderWithMantine(<TicketView />)
-    expect(await screen.findByText('Promoted to')).toBeInTheDocument()
+    expect(await screen.findByText('Ticket made from this report:')).toBeInTheDocument()
     expect(promoteButton()).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: '#2 Speed up login' }))
     expect(useMainbus.getState().currentTicketId).toBe(created.id)
@@ -133,8 +133,8 @@ describe('the Promote button and the links between the tickets', () => {
   test('opens the dialog from the button', async () => {
     show({ kind: 'investigate', report: '# R', manualColumn: 'done' }, { column: 'review', phase: 'ready_for_review' })
     renderWithMantine(<TicketView />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Promote' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Promote to a Change ticket' })
+    await userEvent.click(await screen.findByRole('button', { name: 'Make a ticket from this report' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Make a ticket from this report' })
     expect(await within(dialog).findByLabelText('Spec')).toHaveValue('Cache the lookup.')
   })
 
@@ -146,7 +146,7 @@ describe('the Promote button and the links between the tickets', () => {
     renderWithMantine(<ContextPane ticket={created} events={[]} decisions={[]} />)
     await userEvent.click(screen.getByRole('button', { name: '#1 Why is login slow' }))
     expect(useMainbus.getState().currentTicketId).toBe(original.id)
-    expect(screen.getByText('Promoted from')).toBeInTheDocument()
+    expect(screen.getByText('Made from the report of')).toBeInTheDocument()
     const report = screen.getByRole('region', { name: 'Investigation report' })
     expect(within(report).getByRole('heading', { name: 'Findings' })).toBeInTheDocument()
     expect(within(report).getByText('X').tagName).toBe('STRONG')

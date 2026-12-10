@@ -141,7 +141,7 @@ describe('ticket.promote', () => {
     const t = await s.investigate()
     await expect(s.engine.invoke('ticket.promote', t.id, { title: '  ', spec: 'S' })).rejects.toThrow()
     const first = await s.engine.invoke('ticket.promote', t.id, fields)
-    await expect(s.engine.invoke('ticket.promote', t.id, fields)).rejects.toThrow(`was already promoted to #${first.number}`)
+    await expect(s.engine.invoke('ticket.promote', t.id, fields)).rejects.toThrow(`A ticket was already made from #${t.number}'s report: #${first.number}`)
     expect((await s.board()).filter((x) => x.promotedFrom === t.id)).toHaveLength(1)
   })
 
@@ -169,7 +169,7 @@ describe('ticket.promote', () => {
   })
 })
 
-describe('propose_promote', () => {
+describe('propose_ticket_from_report', () => {
   test('drafts the spec when none is given; confirming promotes like the button', async () => {
     const s = await setup()
     const t = await s.investigate()

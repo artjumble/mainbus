@@ -17,7 +17,7 @@ const overrideSchema = z.strictObject({ title: ticketFields.title, spec: ticketF
  * Investigate ticket moves to Done.
  */
 export const promote: ProposalKind<PromotePayload, PromoteResult> = {
-  label: 'promote an investigation',
+  label: 'make a ticket from an investigation report',
   atomicWithResult: false,
 
   async propose(input, turn, ctx) {
@@ -55,6 +55,6 @@ export const promote: ProposalKind<PromotePayload, PromoteResult> = {
   },
 
   outcome(r) {
-    return `Promoted #${r.fromNumber} to #${r.number} ${JSON.stringify(r.title)} in Ready; #${r.fromNumber} is now Done.`
+    return `Made #${r.number} ${JSON.stringify(r.title)} in Ready from the report of #${r.fromNumber}; #${r.fromNumber} is now Done.`
   }
 }
