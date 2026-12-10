@@ -1,0 +1,17 @@
+# The release configuration: Developer ID signing, the hardened runtime and notarization. Used only by the
+# release-mac workflow (`--config electron-builder.release.yml`); electron-builder.yml stays credential-free.
+# Targets are given on the command line, because mac.target here would be appended to the base's `dir`.
+extends: file:electron-builder.yml
+# No certificate means a failed build, never a quietly unsigned release.
+forceCodeSigning: true
+mac:
+  # Overrides the base's ad-hoc "-". Matches the imported certificate by type. Don't write the full
+  # "Developer ID Application: Name (TEAM)" form with a colon: electron-builder refuses names that start that way.
+  identity: Developer ID Application
+  hardenedRuntime: true
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  # Uses APPLE_API_KEY (a path to the .p8 file), APPLE_API_KEY_ID and APPLE_API_ISSUER.
+  notarize: true
+dmg:
+  sign: true

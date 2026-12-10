@@ -196,7 +196,7 @@ pnpm dev
 
 **macOS and Linux (work in progress).** Neither has an installer or a released package; you build from source.
 
-**macOS (from source).** The build is for Apple silicon (arm64) only and is ad-hoc signed, so it runs on the Mac that built it. `pnpm build:stable` builds and installs it under `~/Library/Application Support/Mainbus`, and `pnpm run run:stable` starts it. The `mainbus` CLI launcher is installed in `bin` there (see "Let other agents file tickets"). Run these from your own terminal, not from an agent.
+**macOS (from source).** The build is for Apple silicon (arm64) only and is ad-hoc signed, so it runs on the Mac that built it. `pnpm build:stable` builds and installs it under `~/Library/Application Support/Mainbus`, and `pnpm run run:stable` starts it. The `mainbus` CLI launcher is installed in `bin` there (see "Let other agents file tickets"). Run these from your own terminal, not from an agent. A signed, notarized build is made by the manually started Release (macOS) workflow; see [docs/release-macos.md](docs/release-macos.md).
 
 **Linux (from source).** On Ubuntu 24.04, AppArmor blocks Electron's sandbox when it runs from `node_modules`. Run `sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0`, or `sudo chown root node_modules/electron/dist/chrome-sandbox && sudo chmod 4755 node_modules/electron/dist/chrome-sandbox`. Here closing the window minimizes it while agents are open, so it stays in the taskbar or dock; close it from there again to quit. The launcher badge shows only with a matching `app.mainbus.desktop` file in `~/.local/share/applications`.
 
