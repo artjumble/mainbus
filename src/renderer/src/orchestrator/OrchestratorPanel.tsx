@@ -15,7 +15,7 @@ import { QueuedMessages } from './QueuedMessages'
 import { DEFAULT_PANEL_WIDTH } from './panelState'
 import { useOrchestratorModel } from './useOrchestratorModel'
 import { useOrchestratorThread } from './useOrchestratorThread'
-import { WaitingOnYou } from './WaitingOnYou'
+import { NeedsYouPointer } from './NeedsYouPointer'
 
 /** The aside's width open, and collapsed to its strip. */
 export const PANEL_WIDTH = DEFAULT_PANEL_WIDTH
@@ -163,7 +163,7 @@ export function OrchestratorPanel({ open, onOpenChange }: Props): ReactElement {
       <Text size="xs" c="dimmed" ta="center" py={6} data-fleet>
         {`Fleet: ${fleet.working} working · ${fleet.needYou} need you · ${fleet.idle} idle`}
       </Text>
-      <WaitingOnYou />
+      <NeedsYouPointer />
       {thread === null ? (
         <Center flex={1}>
           <Loader size="sm" />

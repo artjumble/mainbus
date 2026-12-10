@@ -74,7 +74,7 @@ test('after the app is killed mid-run, the working agents resume and a pending q
     await page.getByRole('button', { name: 'Start', exact: true }).click()
     await expect(page.locator('[data-event="decision"]')).toContainText('Where should hello.txt go?')
     await page.getByRole('button', { name: /^← .* board$/ }).click()
-    await expect(page.getByRole('region', { name: 'Needs you' }).getByText('Charlie ticket')).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Needs you' }).locator('[data-needs-card]').getByText('Charlie ticket')).toBeVisible()
 
     // Killed, not closed: nothing shuts down in order.
     await kill(session.app)
@@ -90,7 +90,7 @@ test('after the app is killed mid-run, the working agents resume and a pending q
     }
 
     // The question is still pending, and its answer reaches the agent.
-    await expect(page.getByRole('region', { name: 'Needs you' }).getByText('Charlie ticket')).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Needs you' }).locator('[data-needs-card]').getByText('Charlie ticket')).toBeVisible()
     await page.getByRole('button', { name: 'Charlie ticket', exact: true }).click()
     const question = page.locator('[data-event="decision"]')
     await expect(question).toContainText('Where should hello.txt go?')

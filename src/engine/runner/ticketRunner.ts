@@ -27,6 +27,7 @@ import {
 import { VERDICT_LABEL } from '../../shared/criteria'
 import type { AgentEvent, StoredEvent, ThreadEvent, ThreadRun, UsageEvent } from '../../shared/events'
 import { defaultFor, EFFORTS, EXTRA_INSTRUCTIONS_MAX, modelAllowed, resolveModelEffort } from '../../shared/models'
+import { boardLane } from '../../shared/boardOrder'
 import { agentsMayAct, lanesFor, yoursText } from '../../shared/owner'
 import { applyRunSettings } from '../../shared/runSettings'
 import { clockTime } from '../../shared/waiting'
@@ -1290,9 +1291,10 @@ export class TicketRunner {
         throw new Error(`#${ticket.number} has a run open; stop it before changing who owns it`)
       }
       if (owner === 'human') {
-        // The ticket stays in the lane it is showing.
+        // The ticket stays in the lane it is showing; the board has no Needs you lane for a ticket of the user's, so a
+        // ticket waiting on an agent's request goes to In progress.
         const shown = (await this.inspect(ticketId, false)).state.column
-        return this.repos.tickets.setOwner(ticketId, owner, { column: shown })
+        return this.repos.tickets.setOwner(ticketId, owner, { column: boardLane(shown) })
       }
       // Handing back: In progress, Needs you and Review are the agents' lanes, so the ticket goes to Ready. An earlier
       // run no longer decides its column; a new run does.

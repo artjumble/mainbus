@@ -73,7 +73,8 @@ test('a failed agent gives the orchestrator a turn without a message of the user
     // 1. A scripted agent fails; five seconds later the orchestrator has a turn, and the panel says why under an engine line.
     await addAndStart(page, 'Alpha')
     await page.getByRole('button', { name: /^← .* board$/ }).click()
-    await expect(page.getByRole('region', { name: 'Needs you' }).getByText('Alpha')).toBeVisible()
+    // A failed run is not something the inbox asks about: its ticket is in In progress.
+    await expect(page.getByRole('region', { name: 'In progress' }).getByText('Alpha')).toBeVisible()
     await advance(app, 6)
     let panel = panelOf(page)
     await expect(panel.locator('[data-event="wake"]')).toHaveText('Mainbus: 1 thing to look at')
@@ -85,7 +86,7 @@ test('a failed agent gives the orchestrator a turn without a message of the user
     // 2. A second failure; the orchestrator's turn for it is still under way when the app is closed.
     await addAndStart(page, 'Beta')
     await page.getByRole('button', { name: /^← .* board$/ }).click()
-    await expect(page.getByRole('region', { name: 'Needs you' }).getByText('Beta')).toBeVisible()
+    await expect(page.getByRole('region', { name: 'In progress' }).getByText('Beta')).toBeVisible()
     await advance(app, 6)
     await expect(panel.locator('[data-event="wake"]')).toHaveCount(2)
     await expect(panel.getByText("Beta's Planner failed too; looking at it.")).toBeVisible()

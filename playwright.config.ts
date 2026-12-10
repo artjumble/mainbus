@@ -21,7 +21,6 @@ const SERIAL_SPECS = [
   '**/archive.spec.ts', // opens Done by focus to reach its cards and the Archive button
   '**/workspaceRailExpand.spec.ts', // rail hover and focus expansion
   '**/keyboard.spec.ts', // focus rings and Tab order
-  '**/needsYouColumn.spec.ts', // Done hover, and widths sampled frame by frame
   '**/fieldLabels.spec.ts', // hover and focus tooltips
   '**/a11y.spec.ts', // rail hover, focus and animation timing
   '**/artboards.spec.ts', // hover, and animation timing before screenshots

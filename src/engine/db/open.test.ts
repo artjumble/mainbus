@@ -181,6 +181,27 @@ describe('openDb', () => {
     expect((await db.select().from(tickets)).map((r) => r.owner)).toEqual(['agent'])
   })
 
+  it("moves a ticket of the user's out of the Needs you lane the board no longer has, and leaves an agent's alone", async () => {
+    // The migrations as they were before 0051.
+    const first = await open(firstMigrations(51))
+    await first.db.run(
+      sql`insert into workspaces (id, name, repo_path, base_branch, slug, created_at)
+          values ('w1', 'W', 'repo-path', 'main', 'w', '2026-10-30T00:00:00.000Z')`
+    )
+    for (const [id, number, owner] of [['t1', 1, 'human'], ['t2', 2, 'agent']] as const) {
+      await first.db.run(
+        sql`insert into tickets (id, workspace_id, number, kind, title, intent, spec, labels, manual_column, owner, created_at, updated_at)
+            values (${id}, 'w1', ${number}, 'change', 'T', '[]', '', '[]', 'needs_you', ${owner}, '2026-10-30T00:00:00.000Z', '2026-10-30T00:00:00.000Z')`
+      )
+    }
+    first.close()
+    closers = []
+
+    const { db } = await open()
+    const rows = await db.select().from(tickets)
+    expect(rows.map((r) => [r.number, r.manualColumn]).sort()).toEqual([[1, 'in_progress'], [2, 'needs_you']])
+  })
+
   it("turns each workspace's role into its lineup's Implementer, between the default Planner and Reviewer", async () => {
     // The migrations as they were before lineups: one role per workspace.
     const first = await open(firstMigrations(2))

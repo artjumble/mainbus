@@ -39,14 +39,13 @@ test('Board: workspaces with counts, a card in every column, the Fleet line, a s
     await createTicket(page, { title: 'Migrate dates to Temporal' }) // #7, Backlog, held
     await createTicket(page, { title: 'Fix README links' }) // #8, Done
 
-    // Nothing waits on the person yet: Needs you is a narrow strip with its count, like Done.
-    const needsYouStrip = page.getByRole('region', { name: 'Needs you, no tickets', exact: true })
-    await expect(needsYouStrip).toHaveAttribute('data-collapsed', 'true')
-    await expect(needsYouStrip.getByTestId('column-count')).toHaveText('0')
-    expect((await needsYouStrip.boundingBox())!.width).toBeLessThan(60)
-    // Every lane, the strips too, is full height, a fill with no top or bottom border; the cards keep theirs.
+    // Nothing waits on the person yet: the Needs you inbox is one quiet line above the lanes.
+    const inbox = page.getByRole('region', { name: 'Needs you', exact: true })
+    await expect(inbox.getByText('Nothing needs you')).toBeVisible()
+    expect((await inbox.boundingBox())!.height).toBeLessThan(60)
+    // Every lane, the strip too, is full height, a fill with no top or bottom border; the cards keep theirs.
     await expectFullHeightLanes(page)
-    await shot(page, 'board-needs-you-collapsed')
+    await shot(page, 'board-needs-you-empty')
 
     // Starts, in this order: the nth Planner of the fixture does what its ticket needs.
     for (const title of ['Fix flaky checkout test', 'Webhook retry policy', 'Remove unused flags', 'Health check endpoint']) {
@@ -89,9 +88,10 @@ test('Board: workspaces with counts, a card in every column, the Fleet line, a s
     await expect(column('Backlog').getByText('Held by you')).toBeVisible()
     await expect(column('Ready').getByText('Rate-limit login')).toBeVisible()
     await expect(column('In progress').getByText('Fix flaky checkout test')).toBeVisible()
-    await expect(column('Needs you').getByText('Webhook retry policy')).toBeVisible()
-    await expect(column('Needs you').getByText(/Waiting on you|asking you|Waiting for your permission/)).toBeVisible()
-    await expect(column('Needs you').getByText(/Failed in /)).toBeVisible()
+    // An agent waiting on the person, or a failed one, stays in In progress; the inbox holds what to answer.
+    await expect(column('In progress').getByText('Webhook retry policy')).toBeVisible()
+    await expect(column('In progress').getByText(/Waiting on you|asking you|Waiting for your permission/)).toBeVisible()
+    await expect(column('In progress').getByText(/Failed in /)).toBeVisible()
     await expect(column('Review').getByText('Health check endpoint')).toBeVisible({ timeout: 30_000 })
     // Done is a narrow strip with its count; its cards show while it is hovered, open over Review.
     await expect(column('Done')).toHaveAttribute('data-expanded', 'false')
@@ -106,7 +106,7 @@ test('Board: workspaces with counts, a card in every column, the Fleet line, a s
     await shot(page, 'board-done-expanded')
     await page.mouse.move(700, 2)
     await expect(column('Done')).toHaveAttribute('data-expanded', 'false')
-    // All six columns fit beside the rail and the panel, with no sideways scrolling, and no chip is cut off.
+    // All five columns fit beside the rail and the panel, with no sideways scrolling, and no chip is cut off.
     await expect(column('Done')).toBeInViewport({ ratio: 1 })
     expect(await page.evaluate(() => Array.from(document.querySelectorAll('section[aria-labelledby^="column-"]')).every((c) => c.parentElement!.scrollWidth <= c.parentElement!.clientWidth))).toBe(true)
     expect(
@@ -118,7 +118,8 @@ test('Board: workspaces with counts, a card in every column, the Fleet line, a s
     // The orchestrator panel: Fleet line, the start proposal and the pending decision.
     await expect(panel.getByText(/^Fleet: \d+ working · \d+ need you · \d+ idle$/)).toBeVisible()
     await expect(panel.getByText('All workspaces · focused on web-app')).toBeVisible()
-    await expect(panel.getByRole('region', { name: 'Waiting on you' })).toContainText('Exponential or fixed backoff')
+    await expect(page.getByRole('region', { name: 'Needs you', exact: true })).toContainText('Exponential or fixed backoff')
+    await expect(panel.getByRole('region', { name: 'Waiting on you' })).toHaveCount(0)
     await expect(panel.getByText('PROPOSED ACTION', { exact: false })).toBeVisible()
     await expect(panel.getByLabel('Message the orchestrator')).toHaveAttribute('placeholder', 'Ask for status, create tickets, start or stop agents')
     await shot(page, 'board')
@@ -229,7 +230,7 @@ themedOnly('Orchestrator starts an agent: proposal, Override form, receipt and t
   })
 })
 
-themedOnly('A decision shown in three places: board card, panel card and thread card, and a receipt once answered', async () => {
+themedOnly('A decision in two places: the thread card and the Needs you inbox card, and the empty inbox once answered', async () => {
   await withArtboard({ fixture: 'e2e/fixtures/board-answer-by-role.json', size: SCREEN }, async ({ page }) => {
     await createTicket(page, { title: 'Webhook retry policy', intent: 'Add hello.txt' })
     await openTicket(page, 'Webhook retry policy')
@@ -244,24 +245,19 @@ themedOnly('A decision shown in three places: board card, panel card and thread 
     await shot(page, 'decision-thread')
     await backToBoard(page)
 
-    // 2. The board card in Needs you, and 3. the panel's card, with a link to the ticket.
-    const needsYou = page.getByRole('region', { name: 'Needs you' })
-    await expect(needsYou.getByText('Webhook retry policy')).toBeVisible()
-    await expect(needsYou.getByText('◆ Waiting on you')).toBeVisible()
-    await expect(needsYou.getByRole('button', { name: 'Answer', exact: true })).toBeVisible()
-    const waiting = panelOf(page).getByRole('region', { name: 'Waiting on you' })
-    const card = waiting.locator('[data-event="waiting-decision"]')
-    await expect(card).toContainText('◆ Webhook retry policy · web-app')
-    await expect(card.getByRole('button', { name: 'Open ticket for full context' })).toBeVisible()
-    await shot(page, 'decision-board-and-panel')
+    // 2. The inbox card on the board: the full question, its options and Later, with a link to the ticket.
+    const inbox = page.getByRole('region', { name: 'Needs you', exact: true })
+    const card = inbox.locator('[data-needs-card="question"]')
+    await expect(card).toContainText('QUESTION · #')
+    await expect(card.getByText('Webhook retry policy')).toBeVisible()
+    await expect(card.getByRole('button', { name: /^Open ticket #\d+ Webhook retry policy$/ })).toBeVisible()
+    await expect(card.getByRole('button', { name: 'Later', exact: true })).toBeVisible()
+    await shot(page, 'decision-board')
 
-    // Answered in the panel: the others clear, and the panel says what happened.
-    await card.getByRole('radio', { name: /docs folder/ }).check()
-    await card.getByRole('button', { name: 'Answer', exact: true }).click()
-    await expect(needsYou.getByText('Webhook retry policy')).toHaveCount(0)
-    await expect(panelOf(page).getByText(/^✓ Answered: docs folder\. Webhook retry policy is back in /)).toBeVisible()
-    // With nothing left in it, Needs you is a strip again.
-    await expect(page.getByRole('region', { name: 'Needs you, no tickets', exact: true })).toBeVisible()
+    // Answered from the card: it leaves the inbox, which says nothing needs the person.
+    await card.getByRole('button', { name: /docs folder/ }).click()
+    await expect(card).toHaveCount(0)
+    await expect(inbox.getByText('Nothing needs you')).toBeVisible()
     await shot(page, 'decision-answered')
   })
 })
@@ -353,14 +349,12 @@ test('Empty states: an empty workspace, and a ticket nobody is working on', asyn
     await expect(page.getByRole('button', { name: 'New ticket' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Ask orchestrator to draft tickets' })).toBeVisible()
     await expect(page.getByText(/· just added$/)).toBeVisible()
-    // The six placeholder lanes are all on screen, named, with no sideways scrolling, full height, the message over them.
+    // The five placeholder lanes are all on screen, named, with no sideways scrolling, full height, the message over them.
     await expect(page.getByText('Done', { exact: true })).toBeInViewport({ ratio: 1 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
     const { board } = await expectFullHeightLanes(page)
-    // Needs you is the narrow tinted strip a board with tickets shows while it is empty, not a full lane.
-    const strip = page.locator('[data-lane][data-collapsed]')
-    await expect(strip).toHaveCount(1)
-    expect((await strip.boundingBox())!.width).toBeLessThan(60)
+    // The Needs you inbox isn't drawn on an empty board: there is nothing to wait on.
+    await expect(page.getByRole('region', { name: 'Needs you', exact: true })).toHaveCount(0)
     const message = (await page.getByRole('heading', { name: 'No tickets in web-app yet' }).boundingBox())!
     expect(message.y).toBeGreaterThan(board.top)
     expect(message.y + message.height).toBeLessThan(board.bottom)

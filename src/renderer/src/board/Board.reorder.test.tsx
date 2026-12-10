@@ -10,7 +10,7 @@ import { displayRank, slotCenter, slotIn } from './reorder'
 vi.mock('../api', () => ({ invoke: vi.fn(), onEngineEvent: vi.fn(), openFolder: vi.fn() }))
 
 const initial = useMainbus.getState()
-const COLUMN_IDS = ['backlog', 'ready', 'in_progress', 'needs_you', 'review', 'done']
+const COLUMN_IDS = ['backlog', 'ready', 'in_progress', 'review', 'done']
 
 /** jsdom has no layout: columns side by side, and the cards of each stacked 90 px apart in the order of the DOM. */
 function layOut(): void {

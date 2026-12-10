@@ -15,7 +15,7 @@ function git(cwd: string, ...args: string[]): void {
   })
 }
 
-test('a decision put off with Later… > Tomorrow leaves Needs you, and is back in all three places on its date; answering it reaches the agent', async () => {
+test('a decision put off with Later… > Tomorrow leaves Needs you, and is back in the inbox on its date, or at once with Bring back now; answering it reaches the agent', async () => {
   let tmp: string | null = null
   let app: ElectronApplication | undefined
   try {
@@ -56,42 +56,47 @@ test('a decision put off with Later… > Tomorrow leaves Needs you, and is back 
     await expect(page.locator('[data-event="decision"]')).toContainText('Where should hello.txt go?')
     await page.getByRole('button', { name: /^← .* board$/ }).click()
 
-    const needsYou = page.getByRole('region', { name: 'Needs you' })
+    const inbox = page.getByRole('region', { name: 'Needs you' })
     const inProgress = page.getByRole('region', { name: 'In progress' })
-    const waiting = page.getByRole('region', { name: 'Waiting on you' })
-    await expect(needsYou.getByText('Add hello file')).toBeVisible()
-    await expect(waiting.getByText('Where should hello.txt go?')).toBeVisible()
+    const card = page.locator('[data-event="decision"]')
+    await expect(inbox.locator('[data-needs-card]').getByText('Where should hello.txt go?')).toBeVisible()
 
-    // Answer > Later… > Tomorrow, on the board card's popover.
-    await needsYou.getByRole('button', { name: 'Answer' }).click()
-    const popover = page.getByRole('dialog')
-    await popover.getByRole('button', { name: 'Later…' }).click()
-    await popover.getByRole('menuitem', { name: 'Tomorrow' }).click()
+    // Later > Tomorrow, on the inbox's card.
+    const later = async (): Promise<void> => {
+      await inbox.getByRole('button', { name: 'Later', exact: true }).click()
+      await page.getByRole('menuitem', { name: 'Tomorrow' }).click()
+    }
+    await later()
 
-    // It leaves Needs you; the ticket waits in In progress with the date, and the panel lists it as Deferred.
+    // It leaves the inbox; the ticket waits in In progress with the date.
     const tomorrow = new Date()
     tomorrow.setDate(tomorrow.getDate() + 1)
     const chip = `Waiting on you · until ${tomorrow.toLocaleDateString('en-US', { weekday: 'short' })}`
-    await expect(needsYou.getByText('Add hello file')).toHaveCount(0)
+    await expect(inbox.locator('[data-needs-card]')).toHaveCount(0)
     await expect(inProgress.getByText('Add hello file')).toBeVisible()
     await expect(inProgress.getByText(chip)).toBeVisible()
-    await expect(waiting).toHaveCount(0)
-    await expect(page.getByRole('button', { name: /Deferred \(1\)/ })).toBeVisible()
 
-    // Two days later, in the engine's time: back in Needs you and in the panel's Waiting on you.
+    // The ticket's thread keeps it, with Bring back now: it returns to the inbox at once.
+    await inProgress.getByText('Add hello file').click()
+    await expect(card).toContainText('Deferred until')
+    await card.getByRole('button', { name: 'Bring back now' }).click()
+    await page.getByRole('button', { name: /^← .* board$/ }).click()
+    await expect(inbox.locator('[data-needs-card]').getByText('Where should hello.txt go?')).toBeVisible()
+    await expect(inProgress.getByText(chip)).toHaveCount(0)
+
+    // Put off again; two days later, in the engine's time, it is back in the inbox.
+    await later()
+    await expect(inbox.locator('[data-needs-card]')).toHaveCount(0)
     await app.evaluate(async () => {
       const clock = (globalThis as { __mainbusClock?: { advance(ms: number): Promise<void> } }).__mainbusClock
       if (!clock) throw new Error('The fake clock is not on')
       await clock.advance(2 * 24 * 60 * 60 * 1000)
     })
-    await expect(needsYou.getByText('Add hello file')).toBeVisible()
+    await expect(inbox.locator('[data-needs-card]').getByText('Where should hello.txt go?')).toBeVisible()
     await expect(inProgress.getByText(chip)).toHaveCount(0)
-    await expect(waiting.getByText('Where should hello.txt go?')).toBeVisible()
-    await expect(page.getByRole('button', { name: /Deferred \(/ })).toHaveCount(0)
 
     // And in the thread, with its answer controls and no "Deferred until".
-    await needsYou.getByText('Add hello file').click()
-    const card = page.locator('[data-event="decision"]')
+    await inProgress.getByText('Add hello file').click()
     await expect(card).toContainText('Where should hello.txt go?')
     await expect(card).not.toContainText('Deferred until')
     await card.getByRole('radio', { name: /docs folder/ }).check()

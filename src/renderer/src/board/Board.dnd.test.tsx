@@ -64,7 +64,7 @@ test('a card whose move the engine has not answered cannot be picked up', async 
   expect(await dragBy(/Drag me/)).toBe('')
 })
 
-const COLUMN_IDS = ['backlog', 'ready', 'in_progress', 'needs_you', 'review', 'done']
+const COLUMN_IDS = ['backlog', 'ready', 'in_progress', 'review', 'done']
 
 /**
  * jsdom has no layout: give each column a rectangle, side by side, and every other element none. Done is a
@@ -78,8 +78,6 @@ function layOutColumns(): void {
       return this.dataset.expanded === 'true' ? new DOMRect(at * 240 + 44 - 220, 0, 220, 600) : new DOMRect(at * 240, 0, 44, 600)
     }
     if (at >= 0) return new DOMRect(at * 240, 0, 220, 600)
-    // Needs you with no tickets is a 44 px strip, found by its label.
-    if (this.hasAttribute('data-collapsed')) return new DOMRect(3 * 240, 0, 44, 600)
     // A card sits in its column, 10 px from the left.
     const column = this.closest('section')?.getAttribute('aria-labelledby')
     const inColumn = column ? COLUMN_IDS.indexOf(column.replace('column-', '')) : -1
@@ -194,38 +192,29 @@ describe('moving a card by keyboard', () => {
     expect(proposeStart).not.toHaveBeenCalled()
   })
 
-  test('a card of yours reaches the collapsed Needs you strip, lights it and drops in it', async () => {
-    const { ticket, move } = await carryYours(3)
-    await vi.waitFor(() => expect(announced()).toMatch(/is over Needs you/))
-    expect(document.querySelector<HTMLElement>('[data-collapsed]')!.style.background).toContain('--mantine-color-working-0')
-    await userEvent.keyboard(' ')
-    await vi.waitFor(() => expect(move).toHaveBeenCalledWith(ticket.id, 'needs_you'))
-  })
-
   test('a card of yours is carried to Review and dropped there', async () => {
-    const { ticket, move } = await carryYours(4)
+    const { ticket, move } = await carryYours(3)
     await vi.waitFor(() => expect(announced()).toMatch(/is over Review/))
     await userEvent.keyboard(' ')
     await vi.waitFor(() => expect(move).toHaveBeenCalledWith(ticket.id, 'review'))
   })
 
   test('a card of yours is carried to the Done strip and dropped there', async () => {
-    const { ticket, move } = await carryYours(5)
+    const { ticket, move } = await carryYours(4)
     await vi.waitFor(() => expect(announced()).toMatch(/is over Done/))
     await userEvent.keyboard(' ')
     await vi.waitFor(() => expect(move).toHaveBeenCalledWith(ticket.id, 'done'))
   })
 
-  test('a card of yours goes from Review to Needs you by Arrow Left', async () => {
+  test('a card of yours goes from Review to In progress by Arrow Left', async () => {
     const { ticket, move } = await carryYours(0, 'review')
-    // From Review, one step left is Needs you's strip.
     await userEvent.keyboard('{ArrowLeft}')
-    await vi.waitFor(() => expect(announced()).toMatch(/is over Needs you/))
+    await vi.waitFor(() => expect(announced()).toMatch(/is over In progress/))
     await userEvent.keyboard(' ')
-    await vi.waitFor(() => expect(move).toHaveBeenCalledWith(ticket.id, 'needs_you'))
+    await vi.waitFor(() => expect(move).toHaveBeenCalledWith(ticket.id, 'in_progress'))
   })
 
-  test('an agent card carried right skips Needs you and Review', async () => {
+  test('an agent card carried right skips Review', async () => {
     const ticket = makeTicket({ title: 'Drag me' }, { column: 'in_progress', phase: 'implementing', agentStatus: 'working' })
     const other = makeTicket({ title: 'Other' }, { column: 'ready' })
     useMainbus.setState({ ...initial, workspace, workspaceLoaded: true, boardLoaded: true, tickets: [ticket, other] }, true)
@@ -235,7 +224,7 @@ describe('moving a card by keyboard', () => {
     await userEvent.keyboard(' ')
     await userEvent.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}')
     await vi.waitFor(() => expect(announced()).toMatch(/is over Done/))
-    expect(announced()).not.toMatch(/Needs you|Review/)
+    expect(announced()).not.toMatch(/Review/)
   })
 
   test('a card of yours in In progress can be picked up by keyboard and carried out', async () => {
@@ -258,10 +247,11 @@ describe('moving a card by keyboard', () => {
     useMainbus.setState({ ...initial, workspace, workspaceLoaded: true, boardLoaded: true, tickets: [ticket, other] }, true)
     renderWithMantine(<Board />)
     fireEvent.contextMenu(screen.getByRole('button', { name: /Mine/ }))
-    for (const lane of ['Backlog', 'In progress', 'Needs you', 'Review', 'Done']) {
+    for (const lane of ['Backlog', 'In progress', 'Review', 'Done']) {
       expect(await screen.findByRole('menuitem', { name: `Move to ${lane}` })).toBeInTheDocument()
     }
     expect(screen.queryByRole('menuitem', { name: 'Move to In progress…' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Move to Needs you' })).not.toBeInTheDocument()
   })
 
   test('the card menu of an agent ticket still offers Backlog, Done and the proposal, and no Needs you or Review', async () => {
