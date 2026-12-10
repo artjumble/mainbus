@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { replyBox } from './ticketPage'
 import { expectNoAxeViolations } from './axe'
 import { useTheme } from './artboardHelpers'
 import { openSettings, type SettingsSection } from './settings'
@@ -102,10 +103,10 @@ test('Settings: opens from Ctrl+, and the rail, saves on change with no Save but
     await page.getByLabel('In your words').fill('Add hello.txt')
     await page.getByRole('button', { name: 'Create', exact: true }).click()
     await page.getByRole('button', { name: /Add hello file/ }).click()
-    await page.getByLabel('First message (starts the lineup)').fill('Please add hello.txt')
+    await replyBox(page).fill('Please add hello.txt')
     await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
-    await expect(page.getByLabel('Message the Implementer')).toHaveValue('')
-    await page.getByLabel('Message the Implementer').fill('Go ahead')
+    await expect(replyBox(page)).toHaveValue('')
+    await replyBox(page).fill('Go ahead')
     await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
     const question = page.locator('[data-event="decision"]')
     await question.getByRole('radio').first().check()

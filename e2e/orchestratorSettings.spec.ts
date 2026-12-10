@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
-import { openSettings } from './settings'
+import { closeSettings, openSettings } from './settings'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -75,12 +75,12 @@ test('the orchestrator settings: switching to Sonnet at high effort applies from
     await expect(webSwitch(page)).not.toBeChecked()
     await model.selectOption('sonnet')
     await effort.selectOption('high')
-    await page.keyboard.press('Escape')
+    await closeSettings(page)
     await expect(panel.getByText('Sonnet 5.5 · High effort')).toBeVisible()
     await openOrchestratorSettings(page)
     await expect(webSwitch(page)).toBeEnabled()
     await expect(webSwitch(page)).not.toBeChecked()
-    await page.keyboard.press('Escape')
+    await closeSettings(page)
 
     // The fake runtime checks the model and effort of the turn; a mismatch would end its run with an error.
     await box.fill('And now?')
@@ -97,7 +97,7 @@ test('the orchestrator settings: switching to Sonnet at high effort applies from
     await openOrchestratorSettings(page)
     await expect(webSwitch(page)).toBeEnabled()
     await expect(webSwitch(page)).not.toBeChecked()
-    await page.keyboard.press('Escape')
+    await closeSettings(page)
   } finally {
     await app?.close()
     fs.rmSync(tmp, { recursive: true, force: true })
