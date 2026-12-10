@@ -5,7 +5,7 @@ import { WRAPPING_CHIP } from './chipStyles'
 
 /**
  * "⊘ Won't do": marks a ticket in Done that was dropped, not finished. The symbol and the words carry it, not the color;
- * it stands where a finished ticket shows "✓ Done". Shared by the board card, the ticket view and the Archive.
+ * it stands where a finished ticket shows "✓ Done". Shared by the board card, the ticket view and Finished tickets.
  */
 export function WontDoBadge(): ReactElement {
   return (

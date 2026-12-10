@@ -1,7 +1,7 @@
 import { AppShell, Button, Center, Loader, Stack, Text, Title, VisuallyHidden } from '@mantine/core'
 import { useEffect, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { Announcer } from './Announcer'
-import { ArchiveView } from './archive/ArchiveView'
+import { FinishedView } from './finished/FinishedView'
 import { ApprovalsView } from './approvals/ApprovalsView'
 import { InsightsView } from './insights/InsightsView'
 import { Board } from './board/Board'
@@ -42,7 +42,7 @@ export function App(): ReactElement {
   const loadError = useMainbus((s) => s.loadError)
   const load = useMainbus((s) => s.load)
   const currentTicketId = useMainbus((s) => s.currentTicketId)
-  const archiveOpen = useMainbus((s) => s.archiveOpen)
+  const finishedOpen = useMainbus((s) => s.finishedOpen)
   const insightsOpen = useMainbus((s) => s.insightsOpen)
   const approvalsOpen = useMainbus((s) => s.approvalsOpen)
   const [panelOpen, setPanelOpen] = useState(readPanelOpen)
@@ -181,7 +181,7 @@ export function App(): ReactElement {
     if (currentTicketId) return <TicketView />
     if (approvalsOpen) return <ApprovalsView />
     if (insightsOpen) return <InsightsView />
-    if (archiveOpen) return <ArchiveView />
+    if (finishedOpen) return <FinishedView />
     return <Board />
   }
 }

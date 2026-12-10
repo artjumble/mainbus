@@ -87,11 +87,11 @@ describe("closing a ticket as Won't do", () => {
 
     await engine.invoke('ticket.archive', [a.id])
     await engine.invoke('ticket.wontDo', a.id, { reason: 'three' })
-    const archived = await engine.invoke('archive.list', {})
+    const archived = await engine.invoke('finished.list', { scope: 'archived' })
     expect(archived.tickets).toEqual([expect.objectContaining({ id: a.id, outcome: expect.objectContaining({ reason: 'three' }) })])
-    // The Archive's search finds it by the words and by the reason.
-    expect((await engine.invoke('archive.list', { query: "won't do" })).total).toBe(1)
-    expect((await engine.invoke('archive.list', { query: 'THREE' })).total).toBe(1)
+    // The Finished view's search finds it by the words and by the reason.
+    expect((await engine.invoke('finished.list', { query: "won't do" })).total).toBe(1)
+    expect((await engine.invoke('finished.list', { query: 'THREE' })).total).toBe(1)
   })
 
   test('moving it out of Done clears the outcome, and a plain move to Done does not bring it back', async () => {

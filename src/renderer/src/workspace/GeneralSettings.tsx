@@ -82,7 +82,7 @@ export function GeneralSettings({ opened }: { opened: boolean }): ReactElement {
         styles={{ wrapper: { width: 160 } }}
       />
       <Select
-        {...fieldInfo("Archive Done tickets after", "Done tickets leave the board this long after they reached Done, and stay in the Archive. A ticket you restore starts its time again. Off keeps every Done ticket on the board.")}
+        {...fieldInfo("Archive Done tickets after", "Done tickets leave the board this long after they reached Done, and stay in Finished tickets. A ticket you restore starts its time again. Off keeps every Done ticket on the board.")}
         data={[{ value: 'off', label: 'Off' }, ...ARCHIVE_AGE_DAYS.map((d) => ({ value: String(d), label: `${d} days` }))]}
         value={workspace?.autoArchiveDays == null ? 'off' : String(workspace.autoArchiveDays)}
         allowDeselect={false}

@@ -10,6 +10,7 @@ import { displayRank } from './board/reorder'
 import { errorMessage } from './notify'
 import type { SettingsPage } from './settings/pages'
 import type { TicketTab } from './ticket/ticketTabs'
+import { NO_FINISHED_FILTERS, type FinishedFilters } from './finished/finishedRange'
 
 export type { BoardTicket }
 
@@ -50,8 +51,8 @@ interface MainbusState {
   archivedCount: number
   /** The newest sweep or bulk archive whose notice is still open ("Restore all archived by this"); null when none. */
   archiveNotice: ArchiveBatch | null
-  /** The Archive view is showing (instead of the board). */
-  archiveOpen: boolean
+  /** The Finished tickets view is showing (instead of the board). */
+  finishedOpen: boolean
   /** The Insights screen is showing. */
   insightsOpen: boolean
   /** The log of what Unattended approved is showing (and stays set while a ticket opened from it is). */
@@ -60,8 +61,12 @@ interface MainbusState {
   openedTab: TicketTab | null
   /** What Unattended allowed on its own: the times of the last hour's approvals and how many there are in all. */
   approved: { recent: string[]; total: number }
-  /** What the Archive's search box starts with: the board's search when "N more in the Archive" opened it. */
-  archiveQuery: string
+  /** The Finished view's tab, kept here so coming back from a ticket finds it as it was. */
+  finishedTab: FinishedTab
+  /** What the Finished view's search box holds: the board's search when "N more in Finished tickets" opened it. */
+  finishedQuery: string
+  /** The Finished view's filters. */
+  finishedFilters: FinishedFilters
   /** A sentence for screen readers (archived, restored); `n` counts them so the same one is read again. */
   announcement: { text: string; n: number } | null
   /** Unattended mode, as the engine last reported it. */
@@ -90,8 +95,10 @@ interface MainbusState {
   modelOptions: ModelOption[]
 
   setSearch(query: string): void
-  openArchive(query?: string): void
-  closeArchive(): void
+  openFinished(opts?: { tab?: FinishedTab; query?: string }): void
+  /** Changes the Finished view's tab, search or filters while it is open. */
+  setFinished(patch: { tab?: FinishedTab; query?: string; filters?: FinishedFilters }): void
+  closeFinished(): void
   openInsights(): void
   openApprovals(): void
   closeApprovals(): void
@@ -251,6 +258,12 @@ async function followOffBoardTicket(board: BoardTicket[]): Promise<void> {
   }
 }
 
+/** Which Done tickets the Finished view lists: those on the board, the archived ones, or both. */
+export type FinishedTab = 'board' | 'archived' | 'all'
+
+/** The Finished view closed, with its tab, search and filters forgotten. */
+const CLOSED_FINISHED = { finishedOpen: false, finishedTab: 'board' as FinishedTab, finishedQuery: '', finishedFilters: NO_FINISHED_FILTERS }
+
 export const useMainbus = create<MainbusState>()((set, get) => ({
   setup: null,
   workspace: null,
@@ -268,12 +281,14 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
   offBoardLoading: false,
   archivedCount: 0,
   archiveNotice: null,
-  archiveOpen: false,
+  finishedOpen: false,
   insightsOpen: false,
   approvalsOpen: false,
   openedTab: null,
   approved: { recent: [], total: 0 },
-  archiveQuery: '',
+  finishedTab: 'board',
+  finishedQuery: '',
+  finishedFilters: NO_FINISHED_FILTERS,
   announcement: null,
   unattended: UNATTENDED_OFF,
   usage: { kind: 'ok' },
@@ -286,12 +301,30 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
   modelOptions: modelOptions(),
 
   setSearch: (search) => set({ search }),
-  openArchive: (query = '') => set({ archiveOpen: true, archiveQuery: query, insightsOpen: false, approvalsOpen: false }),
-  openInsights: () => set({ insightsOpen: true, currentTicketId: null, offBoardTicket: null, archiveOpen: false, archiveQuery: '', approvalsOpen: false }),
-  openApprovals: () => set({ approvalsOpen: true, currentTicketId: null, offBoardTicket: null, openedTab: null, insightsOpen: false, archiveOpen: false, archiveQuery: '' }),
+  openFinished: (opts) => {
+    // Opened from the Done link: the board's Done tickets, or the archive when none are left there.
+    const s = get()
+    const onBoard = s.tickets.filter((t) => t.state.column === 'done').length
+    set({
+      finishedOpen: true,
+      finishedTab: opts?.tab ?? (onBoard > 0 ? 'board' : 'archived'),
+      finishedQuery: opts?.query ?? '',
+      finishedFilters: NO_FINISHED_FILTERS,
+      insightsOpen: false,
+      approvalsOpen: false
+    })
+  },
+  setFinished: (patch) =>
+    set((s) => ({
+      finishedTab: patch.tab ?? s.finishedTab,
+      finishedQuery: patch.query ?? s.finishedQuery,
+      finishedFilters: patch.filters ?? s.finishedFilters
+    })),
+  openInsights: () => set({ insightsOpen: true, currentTicketId: null, offBoardTicket: null, ...CLOSED_FINISHED, approvalsOpen: false }),
+  openApprovals: () => set({ approvalsOpen: true, currentTicketId: null, offBoardTicket: null, openedTab: null, insightsOpen: false, ...CLOSED_FINISHED }),
   closeApprovals: () => set({ approvalsOpen: false }),
   closeInsights: () => set({ insightsOpen: false }),
-  closeArchive: () => set({ archiveOpen: false, archiveQuery: '' }),
+  closeFinished: () => set({ ...CLOSED_FINISHED }),
   announce: (text) => set((s) => ({ announcement: { text, n: (s.announcement?.n ?? 0) + 1 } })),
   setModelOptions: (options) => {
     setModelOptions(options)
@@ -359,7 +392,7 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
   async reloadFocused() {
     const workspace = await invoke('workspace.get')
     const changed = workspace?.id !== get().workspace?.id
-    set({ workspace, workspaceLoaded: true, ...(changed ? { currentTicketId: null, offBoardTicket: null, archivedCount: 0, archiveNotice: null, archiveOpen: false, archiveQuery: '', insightsOpen: false, approvalsOpen: false, openedTab: null, approved: { recent: [], total: 0 }, tickets: [], needsYou: [], boardLoaded: false, search: '', recentlyChanged: {} } : {})
+    set({ workspace, workspaceLoaded: true, ...(changed ? { currentTicketId: null, offBoardTicket: null, archivedCount: 0, archiveNotice: null, ...CLOSED_FINISHED, insightsOpen: false, approvalsOpen: false, openedTab: null, approved: { recent: [], total: 0 }, tickets: [], needsYou: [], boardLoaded: false, search: '', recentlyChanged: {} } : {})
     })
     if (!workspace) return
     await get().refreshBoard()

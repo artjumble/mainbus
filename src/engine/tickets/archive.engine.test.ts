@@ -143,31 +143,44 @@ describe('archiving a Done ticket', () => {
   })
 })
 
-describe('the app reading the Archive', () => {
-  test('board.get counts the archived tickets; archive.list pages them newest first with a total', async () => {
+describe('the app reading Finished tickets', () => {
+  test('board.get counts the archived tickets; finished.list pages them newest first with a total and the labels', async () => {
     const { engine } = await makeEngine()
     const a = await done(engine, 'Login page')
     const b = await done(engine, 'Logout page')
     const c = await done(engine, 'Settings')
     expect((await engine.invoke('board.get')).archived).toBe(0)
     await engine.invoke('ticket.archive', [a.id, b.id])
-    await engine.invoke('ticket.archive', [c.id])
-    expect((await engine.invoke('board.get')).archived).toBe(3)
+    expect((await engine.invoke('board.get')).archived).toBe(2)
 
-    const all = await engine.invoke('archive.list', {})
+    const all = await engine.invoke('finished.list', {})
     expect(all.total).toBe(3)
     expect(all.tickets.map((t) => t.title)).toEqual(['Settings', 'Logout page', 'Login page'])
-    expect(all.tickets[0]!.archivedAt).toEqual(expect.any(String))
+    expect(all.tickets[0]).toMatchObject({ id: c.id, archivedAt: null, owner: 'agent', pr: null, finishedAt: expect.any(String) })
+    expect(all.tickets[1]!.archivedAt).toEqual(expect.any(String))
+    expect(all.labels).toEqual(expect.any(Array))
 
-    const first = await engine.invoke('archive.list', { limit: 2 })
+    const archived = await engine.invoke('finished.list', { scope: 'archived' })
+    expect(archived.tickets.map((t) => t.title)).toEqual(['Logout page', 'Login page'])
+    expect((await engine.invoke('finished.list', { scope: 'board' })).tickets.map((t) => t.title)).toEqual(['Settings'])
+
+    const first = await engine.invoke('finished.list', { limit: 2 })
     expect(first.tickets).toHaveLength(2)
     expect(first.total).toBe(3)
     const last = first.tickets[1]!
-    const rest = await engine.invoke('archive.list', { limit: 2, before: { archivedAt: last.archivedAt, number: last.number } })
+    const rest = await engine.invoke('finished.list', { limit: 2, before: { finishedAt: last.finishedAt, number: last.number } })
     expect(rest.tickets.map((t) => t.title)).toEqual(['Login page'])
 
-    expect((await engine.invoke('archive.list', { query: 'log' })).total).toBe(2)
-    expect((await engine.invoke('archive.list', { query: `#${c.number}`, limit: 1 })).tickets.map((t) => t.title)).toEqual(['Settings'])
+    expect((await engine.invoke('finished.list', { query: 'log' })).total).toBe(2)
+    expect((await engine.invoke('finished.list', { query: `#${c.number}`, limit: 1 })).tickets.map((t) => t.title)).toEqual(['Settings'])
+    expect((await engine.invoke('finished.list', { owner: 'mine' })).total).toBe(0)
+  })
+
+  test('finished.list refuses input it does not know', async () => {
+    const { engine } = await makeEngine()
+    await expect(engine.invoke('finished.list', { scope: 'everything' } as never)).rejects.toThrow()
+    await expect(engine.invoke('finished.list', { limit: 0 })).rejects.toThrow()
+    await expect(engine.invoke('finished.list', { extra: 1 } as never)).rejects.toThrow()
   })
 
   test('ticket.view opens an archived ticket with its blockers, and Blocker.archived follows the archive', async () => {

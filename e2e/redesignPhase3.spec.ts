@@ -130,7 +130,7 @@ for (const size of SIZES) {
         await expect(column('Backlog').getByRole('button', { name: 'Show 2 more' })).toBeVisible()
         await page.screenshot({ path: test.info().outputPath(`board-${size.name}-${theme}.png`) })
 
-        // Move to Review, then to Done, by the card menu: the link reads Done 1 · Archive 0 and opens the Archive.
+        // Move to Review, then to Done, by the card menu: the link reads Done 1 · Archive 0 and opens Finished tickets.
         await column('Ready').getByRole('button', { name: /Mine to finish/ }).click({ button: 'right' })
         await page.getByRole('menuitem', { name: 'Move to Review', exact: true }).click()
         await expect(column('Review').getByText('Mine to finish')).toBeVisible()
@@ -152,7 +152,7 @@ for (const size of SIZES) {
         await page.getByRole('button', { name: /^← .* board$/ }).click()
         await page.getByRole('button', { name: 'Clear search' }).click()
         await doneLink(page).click()
-        await expect(page.getByRole('heading', { name: 'Archive', level: 2 })).toBeVisible()
+        await expect(page.getByRole('heading', { name: 'Finished tickets', level: 2 })).toBeVisible()
         await page.getByRole('button', { name: /^← .* board$/ }).click()
 
         // The rail: 64 px, 40 px tiles, a ring on the selected one, and an orange count after a permission prompt.

@@ -11,7 +11,7 @@ import type {
   Blocker,
   DeletePreview,
   LeftoverFound,
-  ArchivedTicket,
+  FinishedTicket,
   TicketRef,
   DependencyNote,
   OwnerChange,
@@ -43,6 +43,7 @@ import type {
   StuckEpisode,
   Column,
   Ticket,
+  TicketKind,
   TicketEdit,
   TicketEditNote,
   TicketPatch,
@@ -347,13 +348,27 @@ export interface EngineCommands {
   /** One ticket as the board shows it, archived or not: how the app opens a ticket that isn't on the board. */
   'ticket.view'(id: string): BoardTicket
   /**
-   * The workspace's archived tickets, newest archived first, `limit` at a time (default 50). `before` is the last row
-   * of the previous page. `total` counts every match of `query`, paging ignored. Renderer only.
+   * The workspace's Done tickets, on the board or archived (`scope`, default both), newest finished first, `limit` at a
+   * time (default 50). `before` is the last row of the previous page. `total` counts every match, paging ignored;
+   * `labels` are the distinct labels of the workspace's Done tickets, whatever the filters. Renderer only.
    */
-  'archive.list'(
-    opts: { query?: string; before?: { archivedAt: string; number: number }; limit?: number },
+  'finished.list'(
+    opts: {
+      scope?: 'board' | 'archived' | 'all'
+      query?: string
+      owner?: 'mine' | 'agents'
+      outcome?: 'done' | 'wont_do'
+      kind?: TicketKind
+      label?: string
+      /** ISO time, inclusive. */
+      finishedFrom?: string
+      /** ISO time, exclusive. */
+      finishedTo?: string
+      before?: { finishedAt: string; number: number }
+      limit?: number
+    },
     workspaceId?: string
-  ): { tickets: ArchivedTicket[]; total: number }
+  ): { tickets: FinishedTicket[]; total: number; labels: string[] }
   /**
    * The user's own ticket: a source can only come in through agent intake. `attachments` are images to attach to it,
    * checked before the ticket is created: one that can't be attached creates nothing.

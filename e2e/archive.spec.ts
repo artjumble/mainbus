@@ -18,7 +18,7 @@ function git(cwd: string, ...args: string[]): void {
 }
 
 /**
- * A Done ticket is archived from its view, found again through the Archive view, the board search (`#1`) and a blocker
+ * A Done ticket is archived from its view, found again through Finished tickets, the board search (`#1`) and a blocker
  * link, and restored to Done. FakeRuntime, a temporary MAINBUS_HOME and a throwaway repo.
  */
 test('archive a Done ticket, find it three ways, and restore it to Done', async () => {
@@ -56,13 +56,16 @@ test('archive a Done ticket, find it three ways, and restore it to Done', async 
     await page.getByRole('menuitem', { name: 'Move to Done' }).click()
     await expect(doneLink(page)).toHaveText('Done 1 · Archive 0')
 
-    await page.getByRole('button', { name: 'New ticket' }).click()
-    await page.getByLabel('Title').fill('Second job')
-    await page.getByLabel('In your words').fill('Second job')
-    await page.getByRole('button', { name: 'More options', exact: true }).click()
-    await page.getByRole('combobox', { name: /Blocked by/ }).click()
-    await page.getByRole('option', { name: '#1 Old job (Done)' }).click()
-    await page.getByRole('button', { name: 'Create', exact: true }).click()
+    // Created through the API: the blocker picker is not what this test is about.
+    const oldJob = await page.evaluate(async () => {
+      const api = (globalThis as unknown as { mainbus: { invoke: (c: string, ...a: unknown[]) => Promise<{ id: string; number: number; title: string }[]> } }).mainbus
+      return (await api.invoke('board.get') as unknown as { tickets: { id: string; title: string }[] }).tickets.find((t) => t.title === 'Old job')!.id
+    })
+    await page.evaluate(async (blocker) => {
+      const api = (globalThis as unknown as { mainbus: { invoke: (c: string, ...a: unknown[]) => Promise<{ id: string }> } }).mainbus
+      const second = await api.invoke('ticket.create', { title: 'Second job', intent: 'Second job', spec: '', criteria: [], labels: [], column: 'backlog' })
+      await api.invoke('ticket.setBlockedBy', second.id, [blocker])
+    }, oldJob)
     await expect(column('Backlog').getByText('Second job')).toBeVisible()
 
     // Archive #1 from its own view: it leaves the board, and its view says so.
@@ -73,11 +76,19 @@ test('archive a Done ticket, find it three ways, and restore it to Done', async 
     await backAndClearSearch(page)
     await expect(doneLink(page)).toHaveText('Done 0 · Archive 1')
 
-    // Found through the Archive view, under a month heading.
+    // Found through Finished tickets (on the Archived tab, as nothing is left on the board), under a month heading.
     await doneLink(page).click()
-    await expect(page.getByRole('heading', { name: 'Archive', level: 2 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Finished tickets', level: 2 })).toBeVisible()
     await expect(page.getByRole('heading', { level: 3 })).toHaveCount(1)
+    await expect(page.getByRole('heading', { level: 3 })).toHaveText(/^Finished in /)
+    await expect(page.getByRole('tab', { name: 'Archived 1' })).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByRole('button', { name: '#1 Old job', exact: true })).toBeVisible()
+    // Restore shows when the row is hovered.
+    const restoreOne = page.getByRole('button', { name: 'Restore #1 Old job' })
+    await page.mouse.move(0, 0)
+    await expect(restoreOne).toHaveCSS('opacity', '0')
+    await page.getByRole('button', { name: '#1 Old job', exact: true }).hover()
+    await expect(restoreOne).toHaveCSS('opacity', '1')
     await backToBoard()
 
     // Found through the board search: #1 offers to open it, and Enter does.
@@ -97,12 +108,23 @@ test('archive a Done ticket, find it three ways, and restore it to Done', async 
     await expect(page.getByText('Archived', { exact: true })).toBeVisible()
     await backToBoard()
 
-    // Restore it from the Archive view with the bulk control: back in Done.
+    // The ticket's back link returns to Finished tickets, on the same tab.
     await doneLink(page).click()
+    await page.getByRole('button', { name: '#1 Old job', exact: true }).click()
+    await page.getByRole('button', { name: '← Finished tickets' }).click()
+    await expect(page.getByRole('tab', { name: 'Archived 1' })).toHaveAttribute('aria-selected', 'true')
+
+    // Restore it with the selection bar: back on the board.
     await page.getByRole('checkbox', { name: 'Select #1 Old job' }).check()
-    await page.getByRole('button', { name: 'Restore selected (1)' }).click()
+    await expect(page.getByText('1 selected')).toBeVisible()
+    await page.getByRole('button', { name: 'Restore to board' }).click()
     await expect(page.getByText('Nothing is archived yet.')).toBeVisible()
-    await expect(page.getByRole('textbox', { name: 'Search the archive' })).toBeFocused()
+    await expect(page.getByRole('textbox', { name: 'Search finished tickets' })).toBeFocused()
+    // On the All tab it is there, on the board: selecting it offers no Restore.
+    await page.getByRole('tab', { name: 'All' }).click()
+    await page.getByRole('checkbox', { name: 'Select #1 Old job' }).check()
+    await expect(page.getByText('1 selected')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Restore to board' })).toHaveCount(0)
     await backToBoard()
     await expect(doneLink(page)).toHaveText('Done 1 · Archive 0')
   } finally {

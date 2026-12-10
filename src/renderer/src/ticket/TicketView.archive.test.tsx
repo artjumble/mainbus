@@ -49,13 +49,13 @@ test('while the archived ticket is read, a spinner shows; if it cannot be read, 
   expect(screen.getByText('This ticket is no longer on the board.')).toBeInTheDocument()
 })
 
-test('opened from the Archive, the back link says Archive and returns to it', async () => {
+test('opened from Finished tickets, the back link says so and returns to it', async () => {
   const t = archivedTicket()
-  useMainbus.setState({ workspace, tickets: [], offBoardTicket: t, currentTicketId: t.id, archiveOpen: true })
+  useMainbus.setState({ workspace, tickets: [], offBoardTicket: t, currentTicketId: t.id, finishedOpen: true })
   renderWithMantine(<TicketView />)
-  await userEvent.click(await screen.findByRole('button', { name: '← Archive' }))
+  await userEvent.click(await screen.findByRole('button', { name: '← Finished tickets' }))
   expect(useMainbus.getState().currentTicketId).toBeNull()
-  expect(useMainbus.getState().archiveOpen).toBe(true)
+  expect(useMainbus.getState().finishedOpen).toBe(true)
 })
 
 test('Restore puts it back in Done, announces it, and refreshes the board', async () => {

@@ -50,7 +50,7 @@ import {
 import { baseBranchWarning } from '../../../shared/baseBranch'
 import { boardLane, compareRank, isRanked } from '../../../shared/boardOrder'
 import { agentsMayAct, canDropOn, lanesFor } from '../../../shared/owner'
-import type { ArchivedTicket, Column } from '../../../shared/domain'
+import type { Column, FinishedTicket } from '../../../shared/domain'
 import { invoke } from '../api'
 import { useWorkspaceBranches } from '../workspace/useWorkspaceBranches'
 import { showError } from '../notify'
@@ -219,19 +219,19 @@ function LaneTitle({ id, children }: { id: string; children: ReactNode }): React
 }
 
 /**
- * What the Archive holds for the board's search: how many archived tickets match, and the one a `#N` search names.
+ * What the archive holds for the board's search: how many archived tickets match, and the one a `#N` search names.
  * Read a moment after typing stops; null when nothing is searched or nothing is archived.
  */
-function useArchiveHint(search: string, archivedCount: number): { total: number; exact: ArchivedTicket | null } | null {
+function useArchiveHint(search: string, archivedCount: number): { total: number; exact: FinishedTicket | null } | null {
   const [debounced] = useDebouncedValue(search.trim(), 250)
-  const [hint, setHint] = useState<{ query: string; total: number; exact: ArchivedTicket | null } | null>(null)
+  const [hint, setHint] = useState<{ query: string; total: number; exact: FinishedTicket | null } | null>(null)
   useEffect(() => {
     if (debounced === '' || archivedCount === 0) {
       setHint(null)
       return
     }
     let stale = false
-    invoke('archive.list', { query: debounced, limit: 1 })
+    invoke('finished.list', { scope: 'archived', query: debounced, limit: 1 })
       .then((r) => {
         if (stale) return
         const exact = /^#\d+$/.test(debounced) && r.total === 1 ? (r.tickets[0] ?? null) : null
@@ -290,7 +290,7 @@ export function Board(): ReactElement {
   const recentlyChanged = useMainbus((s) => s.recentlyChanged)
   const askOrchestrator = useMainbus((s) => s.askOrchestrator)
   const archivedCount = useMainbus((s) => s.archivedCount)
-  const openArchive = useMainbus((s) => s.openArchive)
+  const openFinished = useMainbus((s) => s.openFinished)
   const archiveHint = useArchiveHint(search, archivedCount)
   const workspaces = useMainbus((s) => s.workspaces)
   const fleet = fleetCounts(workspaces)
@@ -699,8 +699,8 @@ export function Board(): ReactElement {
                     </Anchor>
                   </>
                 ) : archiveHint && archiveHint.total > 0 ? (
-                  <Anchor component="button" type="button" size="xs" onClick={() => openArchive(search.trim())}>
-                    {archiveHint.total} more in the Archive
+                  <Anchor component="button" type="button" size="xs" onClick={() => openFinished({ tab: 'archived', query: search.trim() })}>
+                    {archiveHint.total} more in Finished tickets
                   </Anchor>
                 ) : null}
               </Text>
@@ -781,7 +781,7 @@ export function Board(): ReactElement {
                         count={doneTickets.length}
                         archived={archivedCount}
                         cleaningUp={doneTickets.some((t) => pendingMoves[t.id] === 'done')}
-                        onOpen={() => openArchive()}
+                        onOpen={() => openFinished()}
                       />
                     ) : undefined
                   }
@@ -835,7 +835,7 @@ interface ColumnProps {
   onDelete: (ticket: BoardTicket) => void
 }
 
-/** The link under Review's cards: how many tickets are Done and how many are archived. It opens the Archive. */
+/** The link under Review's cards: how many tickets are Done and how many are archived. It opens Finished tickets. */
 function DoneLink({ count, archived, cleaningUp, onOpen }: { count: number; archived: number; cleaningUp: boolean; onOpen: () => void }): ReactElement | null {
   if (count === 0 && archived === 0) return null
   return (

@@ -1,10 +1,12 @@
-import type { ArchivedTicket } from '../../../shared/domain'
+import type { FinishedTicket } from '../../../shared/domain'
 import { groupByMonth } from './groupByMonth'
 
 // Mid-month, mid-day dates: no time zone moves them into another month.
-const at = (n: number, archivedAt: string): ArchivedTicket => ({ id: `t${n}`, number: n, title: `T${n}`, labels: [], kind: 'change', doneAt: null, outcome: null, archivedAt })
+const at = (n: number, finishedAt: string): FinishedTicket => ({
+  id: `t${n}`, number: n, title: `T${n}`, labels: [], kind: 'change', outcome: null, owner: 'agent', pr: null, finishedAt, archivedAt: null
+})
 
-test('groups newest-first tickets by the month they were archived, keeping the order', () => {
+test('groups newest-first tickets by the month they finished, keeping the order', () => {
   const groups = groupByMonth(
     [at(5, '2026-11-15T12:00:00.000Z'), at(4, '2026-11-14T12:00:00.000Z'), at(3, '2026-10-15T12:00:00.000Z'), at(2, '2025-10-15T12:00:00.000Z')],
     'en-US'
