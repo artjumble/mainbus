@@ -5,6 +5,7 @@ import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
 import { WINDOW_SIZES, openDetailsIfNarrow, sizeEnv, sizeSuffix } from './windowSize'
+import { replyBox } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -53,7 +54,7 @@ for (const size of WINDOW_SIZES) {
       await page.getByLabel('In your words').fill('Fix the flaky test')
       await page.getByRole('button', { name: 'Create' }).click()
       await page.getByRole('button', { name: /Alpha/ }).click()
-      await page.getByLabel('First message (starts the lineup)').fill('Please fix the flaky test')
+      await replyBox(page).fill('Please fix the flaky test')
       await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
       await expect(page.getByText('Error: test timed out after 5000ms').first()).toBeVisible()
 

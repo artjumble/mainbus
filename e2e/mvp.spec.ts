@@ -5,6 +5,7 @@ import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
 import { WINDOW_SIZES, sizeEnv, sizeSuffix } from './windowSize'
+import { replyBox } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -65,14 +66,14 @@ for (const size of WINDOW_SIZES) {
       // 2. Open it, send a first message. The scripted Planner hands off on it; the Implementer then waits for a
       //    second message, so "Add hello file is implementing" holds steadily until we send it.
       await page.getByRole('button', { name: /Add hello file/ }).click()
-      await page.getByLabel('First message (starts the lineup)').fill('Please add hello.txt')
+      await replyBox(page).fill('Please add hello.txt')
       await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
       await expect(page.getByRole('heading', { name: 'Add hello file' })).toBeVisible()
       await expect(page.getByText('Implementing', { exact: true })).toBeVisible()
       await expect(page.getByText('Looking at the repo before I add hello.txt.')).toBeVisible()
       // The composer clears only once the first send has gone through; filling before then would lose the text.
-      await expect(page.getByLabel('Message the Implementer')).toHaveValue('')
-      await page.getByLabel('Message the Implementer').fill('Go ahead')
+      await expect(replyBox(page)).toHaveValue('')
+      await replyBox(page).fill('Go ahead')
       await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
 
       // 3. Answer the question with option 1.

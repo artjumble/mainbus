@@ -8,6 +8,7 @@ import { addWorkspace } from './addWorkspace'
 import { expectNoAxeViolations } from './axe'
 import { animationsSettled, boxStable, keyboardDragReady } from './waits'
 import { THEME_IDS, makeRepo, useTheme, type ThemeId } from './artboardHelpers'
+import { replyBox } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -178,11 +179,11 @@ async function createTicket(page: Page, title: string, column?: 'ready'): Promis
 /** Gets the ticket to its question and permission card, as mvp.spec does. */
 async function askAndRequest(page: Page): Promise<void> {
   await page.getByRole('button', { name: /Add hello file/ }).click()
-  await page.getByLabel('First message (starts the lineup)').fill('Please add hello.txt')
+  await replyBox(page).fill('Please add hello.txt')
   await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
   await expect(page.getByText('Looking at the repo before I add hello.txt.')).toBeVisible()
-  await expect(page.getByLabel('Message the Implementer')).toHaveValue('')
-  await page.getByLabel('Message the Implementer').fill('Go ahead')
+  await expect(replyBox(page)).toHaveValue('')
+  await replyBox(page).fill('Go ahead')
   await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
   await expect(page.locator('[data-event="decision"]')).toBeVisible()
 }

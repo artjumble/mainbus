@@ -119,7 +119,7 @@ for (const size of WINDOW_SIZES) {
       await expect(previous.getByText('Error: test timed out after 5000ms')).toHaveCount(10)
       await expect(previous.locator('[data-event="redirected"]')).toBeVisible()
       await expect(previous.getByText('Picked up from the handoff; fixing the fixtures.')).toHaveCount(0)
-      await expect(page.getByRole('main').getByRole('textbox', { name: /^Message/ })).toHaveCount(0)
+      await expect(page.getByRole('main').getByRole('textbox', { name: /^(Message|Reply to) / })).toHaveCount(0)
       await page.getByRole('button', { name: '← Back to the live thread' }).click()
       await expect(page.getByText('Picked up from the handoff; fixing the fixtures.')).toBeVisible()
       await expect(previous).toHaveCount(0)

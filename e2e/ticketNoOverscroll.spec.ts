@@ -5,6 +5,7 @@ import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
 import { openDetailsIfNarrow, sizeEnv, sizeSuffix, WINDOW_SIZES } from './windowSize'
+import { openTab } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -63,7 +64,7 @@ for (const size of WINDOW_SIZES) {
       expect(created).toBeTruthy()
       await page.getByRole('button', { name: /A long ticket/ }).first().click()
       await openDetailsIfNarrow(page)
-      if (size === null) await expect(page.getByRole('separator', { name: 'Resize ticket details' })).toBeVisible()
+      if (size === null) await expect(page.getByRole('separator', { name: 'Resize ticket summary' })).toBeVisible()
 
       const measure = (): Promise<{ main: number; column: number }> =>
         page.evaluate(() => {
@@ -86,7 +87,7 @@ for (const size of WINDOW_SIZES) {
           })
         for (const key of widths) {
           if (key) {
-            await page.getByRole('separator', { name: 'Resize ticket details' }).focus()
+            await page.getByRole('separator', { name: 'Resize ticket summary' }).focus()
             await page.keyboard.press(key)
           }
           await column.evaluate((el) => (el.scrollTop = el.scrollHeight))
@@ -102,6 +103,17 @@ for (const size of WINDOW_SIZES) {
             }
           }
         }
+      }
+
+      // Every tab: no side scroll in the page or in the tab's panel, whatever long text it holds.
+      for (const name of ['Brief', 'Usage and time', 'Outcome', 'Conversation'] as const) {
+        await openTab(page, name)
+        const over = await page.evaluate(() => {
+          const main = document.querySelector('[data-testid="main-scroll"]') as HTMLElement
+          const panel = document.querySelector('[role="tabpanel"]') as HTMLElement
+          return { main: main.scrollHeight - main.clientHeight, mainX: main.scrollWidth - main.clientWidth, panelX: panel.scrollWidth - panel.clientWidth }
+        })
+        expect(over, name).toEqual({ main: 0, mainX: 0, panelX: 0 })
       }
     } finally {
       await app?.close()

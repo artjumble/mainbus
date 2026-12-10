@@ -5,6 +5,7 @@ import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
 import { chooseFromMore } from './ticketActions'
+import { replyBox } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -44,7 +45,7 @@ test('the user replaces the working agent from the ticket view: the card opens, 
     await page.getByLabel('In your words').fill('Fix the flaky test')
     await page.getByRole('button', { name: 'Create' }).click()
     await page.getByRole('button', { name: /Alpha/ }).click()
-    await page.getByLabel('First message (starts the lineup)').fill('Please fix the flaky test')
+    await replyBox(page).fill('Please fix the flaky test')
     await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
     await expect(page.getByText('Planner at work on the flaky test.')).toHaveCount(1)
 
