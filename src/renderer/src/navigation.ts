@@ -6,7 +6,7 @@ import { useMainbus } from './store'
 /** Shows what the main process asked for: a ticket, or the board's Needs you inbox, in the right workspace. */
 export async function navigateTo(nav: AppNavigation): Promise<void> {
   if (nav.to === 'appSettings') {
-    useMainbus.getState().openAppSettings()
+    useMainbus.getState().openSettings('appearance')
     return
   }
   const store = useMainbus.getState()

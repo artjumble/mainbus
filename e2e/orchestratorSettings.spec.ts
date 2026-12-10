@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { openSettings } from './settings'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -23,13 +24,13 @@ async function launch(home: string, repo: string): Promise<{ app: ElectronApplic
   return { app, page: await app.firstWindow() }
 }
 
-async function openSettings(page: Page): Promise<void> {
-  await page.getByRole('navigation', { name: 'Workspaces' }).getByRole('button', { name: 'Mainbus settings' }).click()
-  await expect(page.getByRole('dialog', { name: 'Mainbus settings' }).getByRole('region', { name: 'Orchestrator', exact: true })).toBeVisible()
+async function openOrchestratorSettings(page: Page): Promise<void> {
+  const dialog = await openSettings(page, 'Orchestrator')
+  await expect(dialog.getByRole('region', { name: 'Orchestrator', exact: true })).toBeVisible()
 }
 
 const webSwitch = (page: Page) =>
-  page.getByRole('dialog', { name: 'Mainbus settings' }).getByRole('switch', { name: /^Let the orchestrator read web pages/ })
+  page.getByRole('dialog', { name: 'Settings' }).getByRole('switch', { name: /^Let the orchestrator read web pages/ })
 
 test('the orchestrator settings: switching to Sonnet at high effort applies from its next turn; the web access setting turns off; both are remembered; web tool calls are summarised in the panel', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mainbus-orchestrator-model-'))
@@ -58,8 +59,8 @@ test('the orchestrator settings: switching to Sonnet at high effort applies from
     await expect(panel.getByRole('button', { name: /Read docs.waveshare.com, searched the web/ })).toBeVisible()
 
     // The Orchestrator section offers the latest of each family, with versions, and every effort.
-    await openSettings(page)
-    const section = page.getByRole('dialog', { name: 'Mainbus settings' }).getByRole('region', { name: 'Orchestrator', exact: true })
+    await openOrchestratorSettings(page)
+    const section = page.getByRole('dialog', { name: 'Settings' }).getByRole('region', { name: 'Orchestrator', exact: true })
     const model = section.getByRole('combobox', { name: 'Model' })
     const effort = section.getByRole('combobox', { name: 'Effort' })
     await expect(model).toBeEnabled()
@@ -76,7 +77,7 @@ test('the orchestrator settings: switching to Sonnet at high effort applies from
     await effort.selectOption('high')
     await page.keyboard.press('Escape')
     await expect(panel.getByText('Sonnet 5.5 · High effort')).toBeVisible()
-    await openSettings(page)
+    await openOrchestratorSettings(page)
     await expect(webSwitch(page)).toBeEnabled()
     await expect(webSwitch(page)).not.toBeChecked()
     await page.keyboard.press('Escape')
@@ -93,7 +94,7 @@ test('the orchestrator settings: switching to Sonnet at high effort applies from
     app = undefined
     ;({ app, page } = await launch(home, repo))
     await expect(page.getByRole('complementary', { name: 'Orchestrator' }).getByText('Sonnet 5.5 · High effort')).toBeVisible()
-    await openSettings(page)
+    await openOrchestratorSettings(page)
     await expect(webSwitch(page)).toBeEnabled()
     await expect(webSwitch(page)).not.toBeChecked()
     await page.keyboard.press('Escape')

@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { openSettings } from './settings'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -71,14 +72,16 @@ test('the base branch tests record a failing test, and a started role is told it
     const page = await app.firstWindow()
     await addWorkspace(page)
 
-    await page.getByRole('button', { name: 'Workspace settings' }).click()
+    const dialog = await openSettings(page, 'Setup and tests')
     const section = page.getByRole('region', { name: 'Base branch tests' })
     await section.getByRole('button', { name: 'Add test command' }).click()
-    await section.getByRole('textbox', { name: 'Test command 1 name' }).fill('Unit')
-    await section.getByRole('textbox', { name: 'Test command 1 command' }).fill(`node "${script.replaceAll(path.sep, '/')}" <results>`)
     await section.getByRole('combobox', { name: 'Test command 1 result format' }).selectOption('junit-xml')
-    await section.getByRole('button', { name: 'Save test commands' }).click()
-    await expect(section.getByRole('button', { name: 'Save test commands' })).toBeDisabled()
+    await section.getByRole('textbox', { name: 'Test command 1 name' }).fill('Unit')
+    // The list saves when the command field loses focus: there is no Save button.
+    await section.getByRole('textbox', { name: 'Test command 1 command' }).fill(`node "${script.replaceAll(path.sep, '/')}" <results>`)
+    await section.getByRole('textbox', { name: 'Test command 1 command' }).press('Tab')
+    await expect(dialog.getByRole('status')).toHaveText('Saved')
+    await expect(section.getByRole('button', { name: /^Save/ })).toHaveCount(0)
 
     await section.getByRole('button', { name: 'Run base tests now' }).click()
     await expect(section.getByText('Unit: math > divides')).toBeVisible({ timeout: 60_000 })

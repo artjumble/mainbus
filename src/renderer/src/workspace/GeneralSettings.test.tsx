@@ -34,76 +34,16 @@ beforeEach(() => {
   })
 })
 
-const field = (): Promise<HTMLElement> => screen.findByRole('textbox', { name: 'Agents running at once' })
-
-test('shows the number of agents allowed at once, three by default', async () => {
-  renderWithMantine(<GeneralSettings opened />)
-  const input = await field()
-  await vi.waitFor(() => expect(input).toHaveValue('3'))
-  expect(screen.getByRole('heading', { name: 'General' })).toBeInTheDocument()
-})
-
-test('changing it saves the new number', async () => {
-  renderWithMantine(<GeneralSettings opened />)
-  const input = await field()
-  await vi.waitFor(() => expect(input).toBeEnabled())
-  await userEvent.clear(input)
-  expect(mockInvoke).not.toHaveBeenCalledWith('settings.setMaxAgents', expect.anything())
-  await userEvent.type(input, '5')
-  await vi.waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('settings.setMaxAgents', 5))
-  expect(stored).toBe(5)
-})
-
-test('a number above ten is not accepted', async () => {
-  renderWithMantine(<GeneralSettings opened />)
-  const input = await field()
-  await vi.waitFor(() => expect(input).toBeEnabled())
-  await userEvent.clear(input)
-  await userEvent.type(input, '11')
-  expect(mockInvoke).not.toHaveBeenCalledWith('settings.setMaxAgents', 11)
-  expect(stored).not.toBe(11)
-})
-
 test('does not load anything while the settings are closed', () => {
   renderWithMantine(<GeneralSettings opened={false} />)
   expect(mockInvoke).not.toHaveBeenCalled()
 })
 
-test('closing the window keeps running in the tray by default, and Always quit saves', async () => {
+test('the theme, the agent limit and the close behavior are not here: they are Mainbus settings', async () => {
   renderWithMantine(<GeneralSettings opened />)
-  const tray = await screen.findByRole('radio', { name: 'Keep running in the tray while agents work' })
-  await vi.waitFor(() => expect(tray).toBeChecked())
-  await userEvent.click(screen.getByRole('radio', { name: 'Always quit' }))
-  await vi.waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('settings.setWhenClosed', 'quit'))
-  expect(storedClose).toBe('quit')
-  expect(screen.getByRole('radio', { name: 'Always quit' })).toBeChecked()
-})
-
-test('on Linux the keep-running choice says the window is minimized', async () => {
-  const win = window as unknown as { mainbus?: { platform: string } }
-  win.mainbus = { platform: 'linux' }
-  try {
-    renderWithMantine(<GeneralSettings opened />)
-    expect(await screen.findByRole('radio', { name: 'Keep running, minimized, while agents work' })).toBeInTheDocument()
-  } finally {
-    delete win.mainbus
-  }
-})
-
-test('on macOS the keep-running choice says the Dock', async () => {
-  const win = window as unknown as { mainbus?: { platform: string } }
-  win.mainbus = { platform: 'darwin' }
-  try {
-    renderWithMantine(<GeneralSettings opened />)
-    expect(await screen.findByRole('radio', { name: 'Keep running in the Dock' })).toBeInTheDocument()
-  } finally {
-    delete win.mainbus
-  }
-})
-
-test('the theme is not here: it is in the Mainbus settings', async () => {
-  renderWithMantine(<GeneralSettings opened />)
-  await vi.waitFor(async () => expect(await field()).toHaveValue('3'))
+  await atOnceField()
+  expect(screen.queryByRole('textbox', { name: 'Agents running at once' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('radio', { name: 'Always quit' })).not.toBeInTheDocument()
   expect(screen.queryByRole('combobox', { name: 'Theme' })).not.toBeInTheDocument()
   expect(screen.queryByRole('radiogroup', { name: 'Theme' })).not.toBeInTheDocument()
   expect(screen.queryByText(/Sarah Drasner/)).not.toBeInTheDocument()
@@ -111,7 +51,7 @@ test('the theme is not here: it is in the Mainbus settings', async () => {
 
 test('the general settings have no axe violations', async () => {
   renderWithMantine(<GeneralSettings opened />)
-  await field()
+  await atOnceField()
   await expectNoAxeViolations()
 })
 

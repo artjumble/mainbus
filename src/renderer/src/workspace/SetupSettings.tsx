@@ -1,7 +1,9 @@
-import { Button, Group, NumberInput, Stack, Text, TextInput, Title } from '@mantine/core'
+import { NumberInput, Stack, TextInput, Title } from '@mantine/core'
 import { useEffect, useState, type ReactElement } from 'react'
 import { checkSetupCommand, checkSetupTimeout, SETUP_TIMEOUT_MAX, SETUP_TIMEOUT_MIN } from '../../../shared/domain'
+import { fieldInfo } from '../FieldLabel'
 import { invoke } from '../api'
+import { useMarkSaved } from '../settings/SettingsSaved'
 import { showError } from '../notify'
 import { useMainbus } from '../store'
 
@@ -13,6 +15,7 @@ export function SetupSettings({ opened }: { opened: boolean }): ReactElement {
   const savedTimeout = workspace?.setupTimeoutMinutes ?? 15
   const [command, setCommand] = useState(savedCommand)
   const [timeout, setTimeoutMinutes] = useState<number | string>(savedTimeout)
+  const markSaved = useMarkSaved()
   const [saving, setSaving] = useState(false)
 
   // Each opening starts from what is saved.
@@ -25,16 +28,26 @@ export function SetupSettings({ opened }: { opened: boolean }): ReactElement {
 
   const checkedCommand = checkSetupCommand(command)
   const checkedTimeout = checkSetupTimeout(typeof timeout === 'number' ? timeout : Number.NaN)
-  const changed = workspace !== null && ((checkedCommand.ok && checkedCommand.command !== savedCommand) || (checkedTimeout.ok && checkedTimeout.minutes !== savedTimeout))
 
-  async function save(): Promise<void> {
-    if (!checkedCommand.ok || !checkedTimeout.ok) return
+  /** Saves when the edited field changed and is valid; the other field is sent as it was saved. */
+  async function save(field: 'command' | 'timeout'): Promise<void> {
+    if (workspace === null || saving) return
+    const next =
+      field === 'command'
+        ? checkedCommand.ok && checkedCommand.command !== savedCommand
+          ? { command: checkedCommand.command, timeoutMinutes: savedTimeout }
+          : null
+        : checkedTimeout.ok && checkedTimeout.minutes !== savedTimeout
+          ? { command: savedCommand, timeoutMinutes: checkedTimeout.minutes }
+          : null
+    if (next === null) return
     setSaving(true)
     try {
-      const ws = await invoke('workspace.setSetupSettings', { command: checkedCommand.command, timeoutMinutes: checkedTimeout.minutes })
+      const ws = await invoke('workspace.setSetupSettings', next)
       setCommand(ws.setupCommand)
       setTimeoutMinutes(ws.setupTimeoutMinutes)
       useMainbus.setState({ workspace: ws })
+      markSaved()
     } catch (err) {
       showError(err, 'Could not save the settings')
     } finally {
@@ -47,22 +60,22 @@ export function SetupSettings({ opened }: { opened: boolean }): ReactElement {
       <Title order={3} size="h4">
         Ticket folder setup
       </Title>
-      <Text size="sm" c="dimmed">
-        Mainbus runs this command itself in each new ticket folder, before the first role starts, so agents don't install dependencies themselves. It
-        doesn't run again when a folder is reused. Leave it empty to run nothing.
-      </Text>
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          if (changed) void save()
+          void save('command')
         }}
       >
         <Stack gap="xs">
           <TextInput
-            label="Setup command for new ticket folders"
+            {...fieldInfo(
+              'Setup command for new ticket folders',
+              "Mainbus runs this command itself in each new ticket folder, before the first role starts, so agents don't install dependencies themselves. It doesn't run again when a folder is reused. Leave it empty to run nothing."
+            )}
             placeholder="e.g. pnpm install --frozen-lockfile"
             value={command}
             onChange={(e) => setCommand(e.currentTarget.value)}
+            onBlur={() => void save('command')}
             error={workspace !== null && !checkedCommand.ok ? checkedCommand.reason : undefined}
             disabled={workspace === null}
             styles={{ input: { fontFamily: 'var(--mantine-font-family-monospace)' } }}
@@ -71,6 +84,7 @@ export function SetupSettings({ opened }: { opened: boolean }): ReactElement {
             label="Timeout (minutes)"
             value={timeout}
             onChange={setTimeoutMinutes}
+            onBlur={() => void save('timeout')}
             min={SETUP_TIMEOUT_MIN}
             max={SETUP_TIMEOUT_MAX}
             allowDecimal={false}
@@ -80,11 +94,6 @@ export function SetupSettings({ opened }: { opened: boolean }): ReactElement {
             disabled={workspace === null}
             w={160}
           />
-          <Group>
-            <Button type="submit" variant="default" size="compact-sm" loading={saving} disabled={!checkedCommand.ok || !checkedTimeout.ok || !changed}>
-              Save setup
-            </Button>
-          </Group>
         </Stack>
       </form>
     </Stack>

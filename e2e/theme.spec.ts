@@ -6,6 +6,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Loc
 import { addWorkspace } from './addWorkspace'
 import { GROUND } from '../src/shared/domain'
 import { makeRepo } from './artboardHelpers'
+import { openSettings } from './settings'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -34,10 +35,10 @@ const pageScheme = (page: Page): Promise<string | null> => page.locator('html').
 const pageGround = (page: Page): Promise<string> => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
 const rgb = (hex: string): string => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`
 
-/** Opens the Mainbus settings from the rail's button; the Theme is under Appearance. */
-async function openSettings(page: Page): Promise<void> {
-  await page.getByRole('navigation', { name: 'Workspaces' }).getByRole('button', { name: 'Mainbus settings' }).click()
-  const appearance = page.getByRole('dialog', { name: 'Mainbus settings' }).getByRole('region', { name: 'Appearance' })
+/** Opens the Settings window from the rail's button; the Theme is under Appearance. */
+async function openAppearance(page: Page): Promise<void> {
+  const dialog = await openSettings(page, 'Appearance')
+  const appearance = dialog.getByRole('region', { name: 'Appearance' })
   await expect(appearance.getByRole('combobox', { name: 'Theme', exact: true })).toBeVisible()
 }
 
@@ -62,7 +63,7 @@ test('the Theme setting switches between Light, Dark, Night Owl and Light Owl wi
     expect(await pageGround(page)).toBe(rgb(GROUND.light))
     expect(await windowTheme(app)).toEqual({ source: 'light', background: GROUND.light.toUpperCase() })
 
-    await openSettings(page)
+    await openAppearance(page)
     await expect(page.getByRole('radiogroup')).toHaveCount(0)
     await expect(page.getByText('Match Windows')).toHaveCount(0)
     const theme = page.getByRole('combobox', { name: 'Theme', exact: true })
@@ -112,7 +113,7 @@ test('the Theme setting switches between Light, Dark, Night Owl and Light Owl wi
     expect(await pageScheme(page)).toBe('dark')
     await expect(page.locator('html')).toHaveAttribute('data-mainbus-theme', 'night-owl')
     expect(await pageGround(page)).toBe(rgb(GROUND['night-owl']))
-    await openSettings(page)
+    await openAppearance(page)
     await expect(page.getByRole('combobox', { name: 'Theme', exact: true })).toHaveValue('Night Owl')
   } finally {
     await app?.close().catch(() => {})
@@ -137,9 +138,9 @@ test('the Theme is in the Mainbus settings before any workspace, and is the same
 
     // The first launch: no workspace yet, and the rail's button is there all the same.
     await expect(page.getByRole('heading', { name: 'Welcome to Mainbus' })).toBeVisible()
-    const button = page.getByRole('navigation', { name: 'Workspaces' }).getByRole('button', { name: 'Mainbus settings' })
+    const button = page.getByRole('navigation', { name: 'Workspaces' }).getByRole('button', { name: 'Settings' })
     await button.click()
-    const drawer = page.getByRole('dialog', { name: 'Mainbus settings' })
+    const drawer = page.getByRole('dialog', { name: 'Settings' })
     await pickTheme(drawer, 'Theme', 'Night Owl')
     await expect(page.locator('html')).toHaveAttribute('data-mainbus-theme', 'night-owl')
     await expect.poll(() => pageGround(page)).toBe(rgb(GROUND['night-owl']))
@@ -172,12 +173,10 @@ test('the Theme is in the Mainbus settings before any workspace, and is the same
     await page.keyboard.press('Escape')
     await expect(drawer).toBeHidden()
 
-    // The Workspace settings no longer show the Theme; General keeps its two settings.
-    await page.getByRole('button', { name: 'Workspace settings' }).click()
-    const workspaceSettings = page.getByRole('dialog', { name: 'Workspace settings' })
+    // The workspace's General page doesn't show the Theme; it is on Mainbus > Appearance.
+    const workspaceSettings = await openSettings(page, 'General')
     const general = workspaceSettings.getByRole('region', { name: 'General' })
-    await expect(general.getByRole('textbox', { name: 'Agents running at once' })).toBeVisible()
-    await expect(general.getByRole('radiogroup', { name: 'When I close the window' })).toBeVisible()
+    await expect(general.getByRole('textbox', { name: 'Unattended: tickets at once' })).toBeVisible()
     await expect(workspaceSettings.getByRole('combobox', { name: 'Theme', exact: true })).toHaveCount(0)
   } finally {
     await app?.close().catch(() => {})

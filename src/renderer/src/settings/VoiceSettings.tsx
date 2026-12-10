@@ -1,4 +1,5 @@
 import { Button, Group, NativeSelect, Progress, Stack, Switch, Text } from '@mantine/core'
+import { useMarkSaved } from './SettingsSaved'
 import { useEffect, useState, type ReactElement } from 'react'
 import { fieldInfo } from '../FieldLabel'
 import {
@@ -45,6 +46,7 @@ function useMicrophones(opened: boolean): { id: string; label: string }[] {
 
 /** "Voice input": on or off, the model (downloaded on request), the language and the microphone. */
 export function VoiceSettings({ opened }: { opened: boolean }): ReactElement {
+  const markSaved = useMarkSaved()
   const [voice, setVoice] = useState<VoiceSettingsValue>(VOICE_DEFAULTS)
   const [models, setModels] = useState<VoiceModelStatus[]>([])
   const microphones = useMicrophones(opened)
@@ -72,6 +74,7 @@ export function VoiceSettings({ opened }: { opened: boolean }): ReactElement {
     try {
       const settings = await invoke('settings.setVoice', patch)
       if (settings?.voice) setVoice(settings.voice)
+      markSaved()
     } catch (err) {
       showError(err, 'Could not save the settings')
     }

@@ -5,6 +5,7 @@ import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
 import { switchOn } from './switches'
+import { openSettings } from './settings'
 import { openTab } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -85,7 +86,7 @@ test("an Investigate ticket's report is committed on its branch as docs/investig
     ;({ app, page } = await launch(made.home, repo))
 
     // Saving reports is on by default; switch PRs on.
-    await page.getByRole('button', { name: 'Workspace settings' }).click()
+    await openSettings(page, 'General')
     await expect(page.getByRole('switch', { name: /^Save investigation reports in the repo/ })).toBeChecked()
     await expect(page.getByRole('textbox', { name: /^Reports folder/ })).toHaveValue('docs/investigations')
     await switchOn(page.getByRole('switch', { name: /^Open a PR when a ticket reaches Review/ }))

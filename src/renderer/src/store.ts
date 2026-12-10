@@ -8,6 +8,7 @@ import { compareRank } from '../../shared/boardOrder'
 import { asOwnChange, isOwnChange } from './board/ownChanges'
 import { displayRank } from './board/reorder'
 import { errorMessage } from './notify'
+import type { SettingsPage } from './settings/pages'
 
 export type { BoardTicket }
 
@@ -22,10 +23,10 @@ interface MainbusState {
   workspaceLoaded: boolean
   /** Every open workspace with its rail counts, oldest first; empty until the first read. */
   workspaces: WorkspaceSummary[]
-  /** The workspace settings drawer (it shows the focused workspace). */
-  settingsOpen: boolean
-  /** The Mainbus settings drawer: what applies to the whole app, whichever workspace is focused. */
-  appSettingsOpen: boolean
+  /** The page the Settings window shows; null while it is closed. */
+  settingsPage: SettingsPage | null
+  /** The page the window showed last, which it reopens on. */
+  lastSettingsPage: SettingsPage
   tickets: BoardTicket[]
   /** What agents of the focused workspace wait on the user for, oldest first: the Needs you inbox's cards. */
   needsYou: NeedsYouItem[]
@@ -100,10 +101,9 @@ interface MainbusState {
   focusWorkspace(id: string): Promise<void>
   /** Removes the workspace from Mainbus (never its repo); rejects with the engine's refusal. Returns the ticket folders it kept. */
   removeWorkspace(id: string): Promise<{ keptFolders: string[] }>
-  openSettings(): void
+  /** Opens the Settings window on a page, or on the one it showed last. */
+  openSettings(page?: SettingsPage): void
   closeSettings(): void
-  openAppSettings(): void
-  closeAppSettings(): void
   /** Reads the board. Runs one at a time: a call made meanwhile waits and reads once more afterwards. */
   refreshBoard(): Promise<void>
   /** Re-reads the focused workspace, its board and its unattended state, after focus moved or a workspace opened or was removed. */
@@ -243,8 +243,8 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
   workspace: null,
   workspaceLoaded: false,
   workspaces: [],
-  settingsOpen: false,
-  appSettingsOpen: false,
+  settingsPage: null,
+  lastSettingsPage: 'appearance',
   tickets: [],
   needsYou: [],
   deletedTickets: {},
@@ -332,10 +332,8 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
     return result
   },
 
-  openSettings: () => set({ settingsOpen: true }),
-  closeSettings: () => set({ settingsOpen: false }),
-  openAppSettings: () => set({ appSettingsOpen: true }),
-  closeAppSettings: () => set({ appSettingsOpen: false }),
+  openSettings: (page) => set((s) => ({ settingsPage: page ?? s.lastSettingsPage, lastSettingsPage: page ?? s.lastSettingsPage })),
+  closeSettings: () => set({ settingsPage: null }),
 
   async reloadFocused() {
     const workspace = await invoke('workspace.get')

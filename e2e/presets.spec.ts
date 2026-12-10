@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { openSettings } from './settings'
 import { openTab } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -53,7 +54,7 @@ test('a ticket created with the Docs preset starts with only the Implementer, on
     await addWorkspace(page)
 
     // The workspace's presets are listed in its settings.
-    await page.getByRole('button', { name: 'Workspace settings' }).click()
+    await openSettings(page, 'Lineup')
     const presets = page.getByRole('list', { name: 'Presets' })
     await expect(presets.getByRole('listitem')).toHaveCount(3)
     await expect(presets.getByRole('button', { name: 'Edit Docs' })).toBeVisible()

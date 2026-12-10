@@ -32,6 +32,7 @@ import { useModelOptions } from '../useModelOptions'
 import { phaseLabel } from '../board/TicketCard'
 import { withCurrent } from '../ticket/RoleChoice'
 import { errorMessage, showError } from '../notify'
+import { useMarkSaved } from '../settings/SettingsSaved'
 import { PresetSettings } from './PresetSettings'
 import { moveRole, newRole, removeRole, sameLineup, toDraft, type DraftRole } from './lineupDraft'
 
@@ -107,14 +108,22 @@ export function LineupSettings({ opened }: Props): ReactElement {
   )
 }
 
-/** One lineup: the roles that work a ticket of that kind in turn. One Save writes the whole lineup. */
+/** One lineup: the roles that work a ticket of that kind in turn. Each change writes the whole lineup (text fields on blur). */
 export function LineupEditor({ opened, lineup: kind, onSaved }: Props & { lineup: Lineup; onSaved?: () => void }): ReactElement {
-  // The saved lineup is what Save compares against, and what stays on screen after a save.
-  const [saved, setSaved] = useState<DraftRole[] | null>(null)
+  // The saved lineup (in savedRef) is what a change is compared against; the draft stays on screen after a save.
   const [roles, setRoles] = useState<DraftRole[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const markSaved = useMarkSaved()
+  // Saves run one at a time; edits made meanwhile are saved once more afterwards, from the latest roles.
+  const latest = useRef<DraftRole[]>([])
+  const selectedRef = useRef<string | null>(null)
+  const inFlight = useRef(false)
+  const again = useRef(false)
+  const savedRef = useRef<DraftRole[] | null>(null)
+  // A new role gets its real id when saved; its React key stays the one it started with, so the open form isn't remounted mid-typing.
+  const keys = useRef(new Map<string, string>())
+  const keyOf = (id: string): string => keys.current.get(id) ?? id
   const listRef = useRef<HTMLDivElement>(null)
   // Moving a row moves its buttons in the DOM, which drops focus; this puts it back after Move up/down.
   const [refocus, setRefocus] = useState<{ id: string; direction: 'up' | 'down' } | null>(null)
@@ -122,7 +131,8 @@ export function LineupEditor({ opened, lineup: kind, onSaved }: Props & { lineup
 
   function adopt(lineup: LineupRole[], selectIndex = 0): void {
     const drafts = lineup.map(toDraft)
-    setSaved(drafts)
+    savedRef.current = drafts
+    latest.current = drafts
     setRoles(drafts)
     setSelectedId(drafts[Math.min(selectIndex, drafts.length - 1)]?.id ?? null)
   }
@@ -153,16 +163,25 @@ export function LineupEditor({ opened, lineup: kind, onSaved }: Props & { lineup
     ;(button(refocus.direction) ?? button(refocus.direction === 'up' ? 'down' : 'up'))?.focus()
   }, [refocus])
 
-  function change(next: DraftRole[]): void {
-    setRoles(next)
-    setError(null)
+  function select(id: string | null): void {
+    selectedRef.current = id
+    setSelectedId(id)
   }
 
-  function update(id: string, patch: Partial<DraftRole>): void {
-    change(roles.map((r) => (r.id === id ? { ...r, ...patch } : r)))
+  /** Shows the edit; with `now` it is saved too, otherwise it waits for the field's blur. */
+  function change(next: DraftRole[], now = true): void {
+    latest.current = next
+    setRoles(next)
+    setError(null)
+    if (now) void save()
+  }
+
+  function update(id: string, patch: Partial<DraftRole>, now = true): void {
+    change(latest.current.map((r) => (r.id === id ? { ...r, ...patch } : r)), now)
   }
 
   function move(index: number, to: number): void {
+    const roles = latest.current
     const next = moveRole(roles, index, to)
     if (next === roles) return
     change(next)
@@ -170,39 +189,71 @@ export function LineupEditor({ opened, lineup: kind, onSaved }: Props & { lineup
   }
 
   function remove(id: string): void {
+    const roles = latest.current
+    const selectedId = selectedRef.current
     const index = roles.findIndex((r) => r.id === id)
     const next = removeRole(roles, id)
+    if (selectedId === id) select(next[Math.min(index, next.length - 1)]?.id ?? null)
     change(next)
-    if (selectedId === id) setSelectedId(next[Math.min(index, next.length - 1)]?.id ?? null)
   }
 
   function add(): void {
+    const roles = latest.current
     const role = newRole(roles)
+    select(role.id)
     change([...roles, role])
-    setSelectedId(role.id)
   }
 
   function onDragEnd({ active, over }: DragEndEvent): void {
+    const roles = latest.current
     if (!over) return
     const from = roles.findIndex((r) => r.id === active.id)
     const to = roles.findIndex((r) => r.id === over.id)
     if (from >= 0 && to >= 0) change(moveRole(roles, from, to))
   }
 
-  const dirty = saved !== null && !sameLineup(roles, saved)
+  selectedRef.current = selectedId
 
+  /** Writes the whole lineup when it differs from what is saved. A rejected save keeps the draft and shows why. */
   async function save(): Promise<void> {
-    if (!dirty || saving) return
-    setSaving(true)
-    setError(null)
+    if (inFlight.current) {
+      again.current = true
+      return
+    }
+    if (savedRef.current === null || sameLineup(latest.current, savedRef.current)) return
+    inFlight.current = true
     try {
-      const selectedIndex = Math.max(0, roles.findIndex((r) => r.id === selectedId))
-      adopt(await invoke('lineup.save', roles, kind), selectedIndex)
-      onSaved?.()
+      for (;;) {
+        again.current = false
+        const sent = latest.current
+        const selectedIndex = Math.max(0, sent.findIndex((r) => r.id === selectedRef.current))
+        const result = await invoke('lineup.save', sent, kind)
+        markSaved()
+        onSaved?.()
+        const realIds = new Map<string, string>()
+        sent.forEach((role, i) => {
+          const real = result[i]?.id
+          if (role.id !== real && real !== undefined) {
+            realIds.set(role.id, real)
+            keys.current.set(real, keyOf(role.id))
+          }
+        })
+        if (latest.current === sent) {
+          adopt(result, selectedIndex)
+          break
+        }
+        // Edited meanwhile: keep the draft on screen with the new roles' real ids, and save it next if that edit asked for a save.
+        const next = latest.current.map((role) => ({ ...role, id: realIds.get(role.id) ?? role.id, handBackTo: role.handBackTo === null ? null : (realIds.get(role.handBackTo) ?? role.handBackTo) }))
+        latest.current = next
+        setRoles(next)
+        if (selectedRef.current !== null && realIds.has(selectedRef.current)) setSelectedId(realIds.get(selectedRef.current)!)
+        savedRef.current = result.map(toDraft)
+        if (!again.current || sameLineup(latest.current, savedRef.current)) break
+      }
     } catch (err) {
       setError(errorMessage(err))
     } finally {
-      setSaving(false)
+      inFlight.current = false
     }
   }
 
@@ -225,7 +276,7 @@ export function LineupEditor({ opened, lineup: kind, onSaved }: Props & { lineup
             <Stack component="ol" gap={6} ref={listRef} style={{ listStyle: 'none', margin: 0, padding: 0 }} aria-label="Roles">
               {roles.map((role, i) => (
                 <RoleRow
-                  key={role.id}
+                  key={keyOf(role.id)}
                   role={role}
                   index={i}
                   count={roles.length}
@@ -250,13 +301,14 @@ export function LineupEditor({ opened, lineup: kind, onSaved }: Props & { lineup
 
         {selected && (
           <RoleForm
-            key={selected.id}
+            key={keyOf(selected.id)}
             role={selected}
             index={selectedIndex}
             earlier={roles.slice(0, selectedIndex)}
             canRemove={roles.length > 1}
             onRemove={() => remove(selected.id)}
-            onChange={(patch) => update(selected.id, patch)}
+            onChange={(patch, now) => update(selected.id, patch, now)}
+            onCommit={() => void save()}
           />
         )}
       </SimpleGrid>
@@ -266,11 +318,6 @@ export function LineupEditor({ opened, lineup: kind, onSaved }: Props & { lineup
           {error}
         </Alert>
       )}
-      <Group justify="flex-end">
-        <Button onClick={() => void save()} disabled={!dirty} loading={saving}>
-          Save lineup
-        </Button>
-      </Group>
     </Stack>
   )
 }
@@ -366,14 +413,16 @@ interface FormProps {
   earlier: DraftRole[]
   canRemove: boolean
   onRemove: () => void
-  onChange: (patch: Partial<DraftRole>) => void
+  /** `now` false: the edit is a text field's, saved when the field loses focus. */
+  onChange: (patch: Partial<DraftRole>, now?: boolean) => void
+  onCommit: () => void
 }
 
 /** "If it finds problems": Ask me, the previous role (the default), or any earlier role. */
 const ASK_ME = 'ask_me'
 const PREVIOUS = 'previous'
 
-function RoleForm({ role, index, earlier, canRemove, onRemove, onChange }: FormProps): ReactElement {
+function RoleForm({ role, index, earlier, canRemove, onRemove, onChange, onCommit }: FormProps): ReactElement {
   const [modelsOpen, setModelsOpen] = useState(false)
   const offered = useModelOptions()
   const models = [{ value: DEFAULT, label: 'Orchestrator decides' }, ...offered]
@@ -394,14 +443,20 @@ function RoleForm({ role, index, earlier, canRemove, onRemove, onChange }: FormP
     <Paper withBorder p="md" radius="md" component="section" aria-label={`${displayName(role, index)} settings`}>
       <Stack gap="sm" h="100%">
         <Title order={4}>{displayName(role, index)}</Title>
-        <TextInput label="Role name" value={role.name} onChange={(e) => onChange({ name: e.currentTarget.value })} />
+        <TextInput
+          label="Role name"
+          value={role.name}
+          onChange={(e) => onChange({ name: e.currentTarget.value }, false)}
+          onBlur={onCommit}
+        />
         <Textarea
           label="Instructions"
           autosize
           minRows={5}
           maxRows={14}
           value={role.instructions}
-          onChange={(e) => onChange({ instructions: e.currentTarget.value })}
+          onChange={(e) => onChange({ instructions: e.currentTarget.value }, false)}
+          onBlur={onCommit}
         />
         <NativeSelect
           label="Ticket phase while this role works"

@@ -44,3 +44,10 @@
 .info.info {
   z-index: 3;
 }
+
+/* A short description under its label: small and muted, on the lines of the field it belongs to. */
+.shortDescription {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--mainbus-text-muted, var(--mantine-color-dimmed));
+}

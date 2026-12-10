@@ -22,7 +22,7 @@ export function FieldLabel({ label, info, textId }: { label: ReactNode; info: st
 
   function onKeyDown(e: KeyboardEvent): void {
     if (e.key === 'Escape' && opened) {
-      // Close the tooltip only, not the drawer around the field.
+      // Close the tooltip only, not the window around the field.
       e.stopPropagation()
       e.nativeEvent.stopImmediatePropagation()
       close()
@@ -67,16 +67,23 @@ export function FieldLabel({ label, info, textId }: { label: ReactNode; info: st
   )
 }
 
+/** A description up to this many characters shows under the label; a longer one goes behind the info button. */
+export const SHORT_DESCRIPTION_MAX = 80
+
 /**
- * The props that give a Mantine input a one-line label with an info button, and keep its description for screen
- * readers: it stays the input's description (aria-describedby) but is hidden visually.
+ * The props that give a Mantine input its label and description. A short description shows under the label. A longer
+ * one sits behind a small info button beside the label, and stays the input's description (aria-describedby) for
+ * screen readers, hidden visually. Either way the input's name is the label text alone.
  */
 export function fieldInfo(label: string, info: string): {
-  label: ReactElement
+  label: ReactNode
   description: string
-  classNames: { label: string; description: string }
-  'aria-labelledby': string
+  classNames: { label?: string; description: string }
+  'aria-labelledby'?: string
 } {
+  if (info.length <= SHORT_DESCRIPTION_MAX) {
+    return { label, description: info, classNames: { description: styles.shortDescription } }
+  }
   // The info button sits inside the label element, so point the input's name at the label text alone.
   const textId = `field-label-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
   return {

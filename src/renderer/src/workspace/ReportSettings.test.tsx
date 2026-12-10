@@ -50,18 +50,17 @@ test('is on by default with docs/investigations, and switching it off saves it f
 test('saves a custom folder, and refuses one that leaves the repo before saving it', async () => {
   renderWithMantine(<ReportSettings opened />)
   await vi.waitFor(() => expect(folder()).toHaveValue('docs/investigations'))
-  const save = screen.getByRole('button', { name: 'Save folder' })
-  expect(save).toBeDisabled()
+  expect(screen.queryByRole('button', { name: /^Save folder/ })).not.toBeInTheDocument()
 
   await userEvent.clear(folder())
   await userEvent.type(folder(), '../outside')
   expect(screen.getByText('The folder must stay inside the repository: ".." leaves it')).toBeInTheDocument()
-  expect(save).toBeDisabled()
+  await userEvent.tab()
+  expect(mockInvoke).not.toHaveBeenCalledWith('workspace.setReportSettings', expect.anything())
 
   await userEvent.clear(folder())
   await userEvent.type(folder(), 'notes\\research')
-  expect(save).toBeEnabled()
-  await userEvent.click(save)
+  await userEvent.tab()
   expect(mockInvoke).toHaveBeenCalledWith('workspace.setReportSettings', { reportsFolder: 'notes\\research' })
   await vi.waitFor(() => expect(folder()).toHaveValue('notes/research'))
   expect(useMainbus.getState().workspace?.reportsFolder).toBe('notes/research')

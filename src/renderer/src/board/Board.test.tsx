@@ -3,7 +3,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { invoke } from '../api'
 import { useMainbus } from '../store'
-import { expectNoAxeViolations, makeLineup, makeTicket, renderWithMantine, workspace } from '../test-utils'
+import { expectNoAxeViolations, makeTicket, renderWithMantine, workspace } from '../test-utils'
 import type { NeedsYouItem } from '../../../shared/needsYou'
 import { Board, gridStyle } from './Board'
 
@@ -377,18 +377,10 @@ describe('moving a card without dragging', () => {
   })
 })
 
-test('the settings button in the header asks for the workspace settings', async () => {
-  mockInvoke.mockImplementation(async (command: string) => {
-    if (command === 'lineup.get') return makeLineup()
-    if (command === 'allowRules.list') return []
-    if (command === 'agents.launcher') return null
-    return { tickets: [] }
-  })
+test('the header has no settings button: the rail opens the Settings window', () => {
   showBoard()
-  // The drawer itself lives in the app shell, so Settings also works from the ticket view.
   renderWithMantine(<Board />)
-  await userEvent.click(screen.getByRole('button', { name: 'Workspace settings' }))
-  expect(useMainbus.getState().settingsOpen).toBe(true)
+  expect(screen.queryByRole('button', { name: 'Workspace settings' })).not.toBeInTheDocument()
 })
 
 function searchBox(): HTMLElement {

@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { openSettings } from './settings'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -53,7 +54,7 @@ async function expectOneLineLabels(page: Page, dialogName: string): Promise<numb
   return rows.length
 }
 
-test('settings labels stay on one line; descriptions sit behind a (?) button', async () => {
+test('settings labels stay on one line; long descriptions sit behind a (?) button, short ones under the label', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mainbus-e2e-'))
   let app: ElectronApplication | undefined
   try {
@@ -69,26 +70,27 @@ test('settings labels stay on one line; descriptions sit behind a (?) button', a
     ;({ app, page } = await launch(home, repo))
     await addWorkspace(page)
 
-    await page.getByRole('button', { name: 'Workspace settings' }).click()
-    const dialog = page.getByRole('dialog', { name: 'Workspace settings' })
+    const dialog = await openSettings(page, 'Agents')
     await expect(dialog.getByRole('textbox', { name: /Agents running at once/ })).toBeVisible()
-    // Visually hidden (a 1 px box): read by screen readers as the input's description, not shown.
+    // A long description is visually hidden (a 1 px box): read by screen readers as the input's description, not shown.
     const box = await dialog.getByText('Lowering it stops no running agent.').boundingBox()
     expect(box?.width ?? 0).toBeLessThanOrEqual(1)
-    expect(await expectOneLineLabels(page, 'Workspace settings')).toBeGreaterThanOrEqual(5)
+
+    await openSettings(page, 'General')
+    expect(await expectOneLineLabels(page, 'Settings')).toBeGreaterThanOrEqual(3)
 
     const info = dialog.getByRole('button', { name: 'About Unattended: tickets at once' })
     await info.focus()
     await expect(page.getByRole('tooltip')).toContainText('Lowering it stops no ticket.')
+    // The first Escape closes the tooltip only; the second closes the window.
     await page.keyboard.press('Escape')
     await expect(page.getByRole('tooltip')).toBeHidden()
     await expect(dialog).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
 
-    await page.getByRole('navigation', { name: 'Workspaces' }).getByRole('button', { name: 'Mainbus settings' }).click()
-    await expect(page.getByRole('dialog', { name: 'Mainbus settings' })).toBeVisible()
-    await expectOneLineLabels(page, 'Mainbus settings')
+    await openSettings(page, 'Orchestrator')
+    await expectOneLineLabels(page, 'Settings')
   } finally {
     await app?.close().catch(() => undefined)
     fs.rmSync(tmp, { recursive: true, force: true })

@@ -83,14 +83,14 @@ test('a custom label and color show in the rail, and clearing them goes back to 
   expect(automaticLabel).toBe('MA')
 
   await user.type(screen.getByRole('textbox', { name: 'Short label' }), '🚀')
-  await user.click(screen.getByRole('button', { name: 'Save label' }))
+  await user.tab()
   await user.click(screen.getByRole('combobox', { name: 'Color' }))
   await user.click(await screen.findByRole('option', { name: 'Pink' }))
   await vi.waitFor(() => expect(tile(/^mainbus/)).toHaveAttribute('data-initials', '🚀'))
   await vi.waitFor(() => expect(tile(/^mainbus/)).toHaveAttribute('data-rail-color', 'pink'))
 
   await user.clear(screen.getByRole('textbox', { name: 'Short label' }))
-  await user.click(screen.getByRole('button', { name: 'Save label' }))
+  await user.tab()
   await vi.waitFor(() => expect(screen.getByRole('combobox', { name: 'Color' })).toBeEnabled())
   await user.click(screen.getByRole('combobox', { name: 'Color' }))
   await user.click(await screen.findByRole('option', { name: /^Automatic/ }))
@@ -125,16 +125,19 @@ test("a label another workspace shows is refused on the spot, whatever its case,
   // hunter's automatic label is HU.
   await user.type(screen.getByRole('textbox', { name: 'Short label' }), 'hu')
   expect(await screen.findByText(/hunter already shows HU/)).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Save label' })).toBeDisabled()
+  await user.tab()
+  expect(screen.queryByRole('button', { name: /^Save/ })).not.toBeInTheDocument()
   expect(saved()).toEqual([])
 })
 
 test('a label of four characters is refused', async () => {
   engine()
   show()
-  await userEvent.setup().type(screen.getByRole('textbox', { name: 'Short label' }), 'abcd')
+  const user = userEvent.setup()
+  await user.type(screen.getByRole('textbox', { name: 'Short label' }), 'abcd')
   expect(await screen.findByText(/at most 3 characters/)).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Save label' })).toBeDisabled()
+  await user.tab()
+  expect(saved()).toEqual([])
 })
 
 test("the engine's refusal is shown", async () => {
@@ -142,7 +145,7 @@ test("the engine's refusal is shown", async () => {
   show()
   const user = userEvent.setup()
   await user.type(screen.getByRole('textbox', { name: 'Short label' }), 'ZZ')
-  await user.click(screen.getByRole('button', { name: 'Save label' }))
+  await user.keyboard('{Enter}')
   expect(await screen.findByText('Too many rockets.')).toBeInTheDocument()
 })
 

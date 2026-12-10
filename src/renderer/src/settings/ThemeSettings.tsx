@@ -1,4 +1,5 @@
 import { Stack, Text } from '@mantine/core'
+import { useMarkSaved } from './SettingsSaved'
 import { useEffect, useState, type ReactElement } from 'react'
 import { isThemeId, type ThemeId } from '../../../shared/domain'
 import { invoke } from '../api'
@@ -7,6 +8,7 @@ import { ThemePicker } from './ThemePicker'
 
 /** The Theme setting: one searchable theme picker. */
 export function ThemeSettings({ opened }: { opened: boolean }): ReactElement {
+  const markSaved = useMarkSaved()
   const [theme, setTheme] = useState<ThemeId | null>(null)
 
   useEffect(() => {
@@ -33,6 +35,7 @@ export function ThemeSettings({ opened }: { opened: boolean }): ReactElement {
     try {
       const settings = await invoke('settings.setTheme', value)
       setTheme(settings.theme)
+      markSaved()
     } catch (err) {
       setTheme(previous)
       showError(err, 'Could not save the settings')

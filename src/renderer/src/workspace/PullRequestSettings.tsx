@@ -4,11 +4,13 @@ import { fieldInfo } from '../FieldLabel'
 import type { GhStatus, Workspace } from '../../../shared/domain'
 import { MERGE_METHOD_LABELS, MERGE_METHODS, type MergeMethod } from '../../../shared/merge'
 import { invoke } from '../api'
+import { useMarkSaved } from '../settings/SettingsSaved'
 import { showError } from '../notify'
 import { useMainbus } from '../store'
 
 /** Settings section: the switch that has Mainbus push a handed-off ticket's branch and open its PR. */
 export function PullRequestSettings({ opened }: { opened: boolean }): ReactElement {
+  const markSaved = useMarkSaved()
   const [workspace, setWorkspace] = useState<Workspace | null>(null)
   const [saving, setSaving] = useState(false)
   const [gh, setGh] = useState<GhStatus | null>(null)
@@ -50,6 +52,7 @@ export function PullRequestSettings({ opened }: { opened: boolean }): ReactEleme
       const ws = await invoke('workspace.setOpenPrOnReview', next)
       setWorkspace(ws)
       useMainbus.setState({ workspace: ws })
+      markSaved()
     } catch (err) {
       showError(err, 'Could not save the settings')
     } finally {
@@ -63,6 +66,7 @@ export function PullRequestSettings({ opened }: { opened: boolean }): ReactEleme
       const ws = await invoke('workspace.setMergeMethod', method)
       setWorkspace(ws)
       useMainbus.setState({ workspace: ws })
+      markSaved()
     } catch (err) {
       showError(err, 'Could not save the settings')
     } finally {
