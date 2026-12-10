@@ -41,7 +41,15 @@ export async function openSettings(page: Page, section?: SettingsSection): Promi
 export async function showSettingsPage(page: Page, section: SettingsSection): Promise<Locator> {
   const dialog = page.getByRole('dialog', { name: 'Settings' })
   await dialog.waitFor()
+  // A click while the window is still fading in can land on a moving or covered button.
+  await expect(dialog).toHaveCSS('opacity', '1')
   await dialog.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: section, exact: true }).click()
   await dialog.getByRole('heading', { level: 2, name: section, exact: true }).waitFor()
   return dialog
+}
+
+/** Closes the Settings window with Escape and waits until it is gone, so that opening it again starts from a closed window. */
+export async function closeSettings(page: Page): Promise<void> {
+  await page.keyboard.press('Escape')
+  await page.getByRole('dialog', { name: 'Settings' }).waitFor({ state: 'hidden' })
 }
