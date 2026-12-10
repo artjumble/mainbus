@@ -63,8 +63,9 @@ test('a plain folder is set up with one commit, its .env left out, and no remote
     await page.getByRole('button', { name: 'New ticket' }).click()
     await page.getByLabel('Title').fill('Look at the files')
     await page.getByLabel('In your words').fill('Look at the files')
+    await page.getByRole('button', { name: 'More options', exact: true }).click()
     await page.getByLabel('Column').selectOption('ready')
-    await page.getByRole('button', { name: 'Create' }).click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
     await page.getByRole('region', { name: 'Ready' }).getByText('Look at the files').click()
     await page.getByRole('button', { name: 'Start', exact: true }).click()
     // The fake agent's first step fails the run unless README.md was in its folder.

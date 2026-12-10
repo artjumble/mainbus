@@ -75,8 +75,10 @@ test('a pasted screenshot reaches every role without a card, one attached mid-ru
     await words.fill('It looks like this')
     await pasteImage(words, 'image.png')
     const dialog = page.getByRole('dialog', { name: 'New ticket' })
+    await expect(dialog.getByRole('button', { name: 'Images: 1' })).toBeVisible()
+    await dialog.getByRole('button', { name: 'More options', exact: true }).click()
     await expect(dialog.getByRole('img', { name: 'image.png' })).toBeVisible()
-    await page.getByRole('button', { name: 'Create' }).click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
     await expect(dialog).toBeHidden()
 
     await page.getByRole('button', { name: /Fix the login page/ }).click()

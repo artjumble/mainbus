@@ -46,7 +46,7 @@ test('a decision shows in two places, the Needs you inbox on the board and the t
       await page.getByRole('button', { name: 'New ticket' }).click()
       await page.getByLabel('Title').fill(title)
       await page.getByLabel('In your words').fill('Add hello.txt')
-      await page.getByRole('button', { name: 'Create' }).click()
+      await page.getByRole('button', { name: 'Create', exact: true }).click()
       await page.getByRole('button', { name: new RegExp(title) }).click()
       await replyBox(page).fill('Please add hello.txt')
       await page.getByRole('main').getByRole('button', { name: 'Send' }).click()

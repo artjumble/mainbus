@@ -100,6 +100,7 @@ test('New ticket has the mic in "In your words" and "Spec", Esc while recording 
     ;({ app, page } = await launch(home, repo))
     await page.getByRole('button', { name: 'New ticket' }).click()
     const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'More options', exact: true }).click()
     await expect(dialog.getByRole('button', { name: 'Dictate' }).first()).toBeVisible()
     await expect(dialog.getByRole('button', { name: 'Dictate' }).nth(1)).toBeVisible()
     await expect(dialog.getByRole('button', { name: 'Dictate' })).toHaveCount(2)

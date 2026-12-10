@@ -28,8 +28,9 @@ async function createReadyTicket(page: Page, title: string): Promise<void> {
   await page.getByRole('button', { name: 'New ticket' }).click()
   await page.getByLabel('Title').fill(title)
   await page.getByLabel('In your words').fill(title)
+  await page.getByRole('button', { name: 'More options', exact: true }).click()
   await page.getByLabel('Column').selectOption('ready')
-  await page.getByRole('button', { name: 'Create' }).click()
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(page.getByRole('region', { name: 'Ready' }).getByText(title)).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
 }

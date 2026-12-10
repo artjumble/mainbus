@@ -53,10 +53,10 @@ test("an Investigate ticket's report is promoted into a Change ticket in Ready w
     let page: Page
     ;({ app, page } = await launch(home, repo, 'e2e/fixtures/investigate-by-role.json'))
     await page.getByRole('button', { name: 'New ticket' }).click()
-    await page.getByRole('radio', { name: /^Investigate/ }).check()
+    await page.getByRole('dialog', { name: /New ticket/ }).getByText('Investigate', { exact: true }).click()
     await page.getByLabel('Title').fill('Why is login slow')
     await page.getByLabel('In your words').fill('Find out why login is slow')
-    await page.getByRole('button', { name: 'Create' }).click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
 
     // The new ticket shows its Investigate badge in Backlog.
     await expect(page.getByRole('region', { name: 'Backlog' }).getByText(/· Investigate$/)).toBeVisible()

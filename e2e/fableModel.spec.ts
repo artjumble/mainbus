@@ -49,7 +49,7 @@ test('the Implementer set to Fable in Run settings runs on the latest Fable when
     await page.getByRole('button', { name: 'New ticket' }).click()
     await page.getByLabel('Title').fill('Add hello file')
     await page.getByLabel('In your words').fill('Add hello.txt')
-    await page.getByRole('button', { name: 'Create' }).click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
     await page.getByRole('region', { name: 'Backlog' }).getByText('Add hello file').click()
 
     // Run settings offer Fable beside Opus, Sonnet and Haiku, each with its version.

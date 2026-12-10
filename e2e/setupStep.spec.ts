@@ -78,8 +78,9 @@ test('the setup command runs in a new ticket folder before the first role starts
     await page.getByRole('button', { name: 'New ticket' }).click()
     await page.getByLabel('Title').fill('Add the file')
     await page.getByLabel('In your words').fill('Add the file')
+    await page.getByRole('button', { name: 'More options', exact: true }).click()
     await page.getByLabel('Column').selectOption('ready')
-    await page.getByRole('button', { name: 'Create' }).click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
     await page.getByRole('region', { name: 'Ready' }).getByText('Add the file').click()
     await page.getByRole('button', { name: 'Start', exact: true }).click()
 

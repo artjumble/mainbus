@@ -49,11 +49,12 @@ test('Delete permanently: two steps, a choice about dependents, and the number i
       await page.getByLabel('Title').fill(title)
       await page.getByLabel('In your words').fill(title)
       if (blockedBy) {
+        await page.getByRole('button', { name: 'More options', exact: true }).click()
         await page.getByLabel('Column').selectOption('ready')
         await page.getByRole('combobox', { name: /Blocked by/ }).click()
         await page.getByRole('option', { name: blockedBy }).click()
       }
-      await page.getByRole('button', { name: 'Create' }).click()
+      await page.getByRole('button', { name: 'Create', exact: true }).click()
     }
     await create('Old plan')
     await create('Follow-up', '#1 Old plan')

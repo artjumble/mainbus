@@ -29,8 +29,13 @@ beforeEach(() => {
   })
 })
 
-const create = (): HTMLElement => screen.getByRole('button', { name: 'Create ticket' })
-const presetSelect = (): Promise<HTMLElement> => screen.findByLabelText('Preset')
+const create = (): HTMLElement => screen.getByRole('button', { name: 'Create' })
+const presetSelect = async (): Promise<HTMLElement> => {
+  const select = await screen.findByLabelText('Preset')
+  const toggle = screen.getByRole('button', { name: 'More options' })
+  if (toggle.getAttribute('aria-expanded') === 'false') await userEvent.click(toggle)
+  return select
+}
 
 async function fill(): Promise<void> {
   await userEvent.type(screen.getByLabelText(/Title/), 'Document the API')
@@ -39,7 +44,8 @@ async function fill(): Promise<void> {
 
 test('offers the lineup defaults and the workspace presets', async () => {
   renderWithMantine(<NewTicketModal opened onClose={() => {}} />)
-  expect(optionLabels(await presetSelect())).toEqual(['Lineup defaults', 'Full', 'Docs', 'Old'])
+  const select = await presetSelect()
+  await vi.waitFor(() => expect(optionLabels(select)).toEqual(['Lineup defaults', 'Full', 'Docs', 'Old']))
   expect(await presetSelect()).toHaveValue('')
 })
 

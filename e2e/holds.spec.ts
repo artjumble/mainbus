@@ -50,8 +50,9 @@ test('a Ready ticket held until tomorrow is released when the fake clock passes 
     await page.getByRole('button', { name: 'New ticket' }).click()
     await page.getByLabel('Title').fill('Wait for the API')
     await page.getByLabel('In your words').fill('Build it once the API lands')
+    await page.getByRole('button', { name: 'More options', exact: true }).click()
     await page.getByLabel('Column').selectOption('ready')
-    await page.getByRole('button', { name: 'Create' }).click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
     const ready = page.getByRole('region', { name: 'Ready' })
     await expect(ready.getByText('Wait for the API')).toBeVisible()
 

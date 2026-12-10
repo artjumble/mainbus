@@ -64,8 +64,9 @@ test('a ticket created with the Docs preset starts with only the Implementer, on
     await page.getByRole('button', { name: 'New ticket' }).click()
     await page.getByLabel('Title').fill('Document hello')
     await page.getByLabel('In your words').fill('Document hello.txt')
+    await page.getByRole('button', { name: 'More options', exact: true }).click()
     await page.getByLabel('Preset').selectOption('Docs')
-    await page.getByRole('button', { name: 'Create' }).click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
     const backlog = page.getByRole('region', { name: 'Backlog' })
     await backlog.getByText('Document hello').click()
     // The header names the preset the settings came from.

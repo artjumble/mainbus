@@ -94,8 +94,9 @@ test('the base branch tests record a failing test, and a started role is told it
     await page.getByRole('button', { name: 'New ticket' }).click()
     await page.getByLabel('Title').fill('Check the known failure')
     await page.getByLabel('In your words').fill('Check the known failure')
+    await page.getByRole('button', { name: 'More options', exact: true }).click()
     await page.getByLabel('Column').selectOption('ready')
-    await page.getByRole('button', { name: 'Create' }).click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
     await page.getByRole('region', { name: 'Ready' }).getByText('Check the known failure').click()
     await page.getByRole('button', { name: 'Start', exact: true }).click()
 

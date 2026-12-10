@@ -47,7 +47,7 @@ test('a text field has the spelling and edit menu, and a board card keeps its ow
     await page.getByRole('button', { name: 'New ticket' }).click()
     await page.getByLabel('Title').fill('Fix the thing')
     await page.getByLabel('In your words').fill('Words')
-    await page.getByRole('button', { name: 'Create' }).click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
     const card = page.getByRole('button', { name: /Fix the thing/ })
     await expect(card).toBeVisible()
 

@@ -45,7 +45,9 @@ describe('where the mic button is', () => {
   test('New ticket: "In your words" and "Spec", but not Title, Acceptance criteria or Labels', async () => {
     renderWithVoice(<NewTicketModal opened onClose={() => {}} />, { respond })
     await settled()
-    expect(mics()).toEqual(['Into: In your words', 'Into: Spec'])
+    await userEvent.click(screen.getByRole('button', { name: 'More options' }))
+    await settled()
+    await vi.waitFor(() => expect(mics()).toEqual(['Into: In your words', 'Into: Spec']))
   })
 
   test('a ticket\'s context: "Add to your words" and the Spec; a Done ticket has neither (it is read-only)', async () => {

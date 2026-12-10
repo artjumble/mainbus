@@ -54,7 +54,7 @@ test('the orchestrator panel answers from the board and keeps its thread in the 
     await page.getByRole('button', { name: 'New ticket' }).click()
     await page.getByLabel('Title').fill('Add hello file')
     await page.getByLabel('In your words').fill('Add hello.txt')
-    await page.getByRole('button', { name: 'Create' }).click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
     await expect(page.getByRole('button', { name: /Add hello file/ })).toBeVisible()
 
     // Ask from the board; Enter sends.

@@ -51,7 +51,7 @@ test('archive a Done ticket, find it three ways, and restore it to Done', async 
     await page.getByRole('button', { name: 'New ticket' }).click()
     await page.getByLabel('Title').fill('Old job')
     await page.getByLabel('In your words').fill('Old job')
-    await page.getByRole('button', { name: 'Create' }).click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
     await page.getByRole('button', { name: /Old job/ }).click({ button: 'right' })
     await page.getByRole('menuitem', { name: 'Move to Done' }).click()
     await expect(doneLink(page)).toHaveText('Done 1 · Archive 0')
@@ -59,9 +59,10 @@ test('archive a Done ticket, find it three ways, and restore it to Done', async 
     await page.getByRole('button', { name: 'New ticket' }).click()
     await page.getByLabel('Title').fill('Second job')
     await page.getByLabel('In your words').fill('Second job')
+    await page.getByRole('button', { name: 'More options', exact: true }).click()
     await page.getByRole('combobox', { name: /Blocked by/ }).click()
     await page.getByRole('option', { name: '#1 Old job (Done)' }).click()
-    await page.getByRole('button', { name: 'Create' }).click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
     await expect(column('Backlog').getByText('Second job')).toBeVisible()
 
     // Archive #1 from its own view: it leaves the board, and its view says so.
