@@ -5,6 +5,7 @@ import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
 import { switchOn } from './switches'
+import { openTab } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -102,6 +103,8 @@ test('a ticket that clashes with a merged migration shows Conflicts with main, a
     const review = page.getByRole('region', { name: 'Review' })
     await expect(review.getByText('Conflicts with main')).toBeVisible()
     await review.getByText('Add migration B').click()
+    // The conflicting files are on the Brief tab.
+    await openTab(page, 'Brief')
     await expect(page.getByText('1 commit behind origin/main.')).toBeVisible()
     await expect(page.getByText('migrations/journal.txt')).toBeVisible()
 

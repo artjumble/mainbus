@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { openTab } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -61,6 +62,9 @@ test("an Investigate ticket's report is promoted into a Change ticket in Ready w
     await page.getByRole('button', { name: /Why is login slow/ }).click()
     await page.getByRole('button', { name: 'Start', exact: true }).click()
     await expect(page.getByText('Ready for review', { exact: true })).toBeVisible()
+    // A handed-off ticket opens on Outcome, which holds the report; the thread, with the report under it, is on Conversation.
+    await expect(page.getByRole('region', { name: /^Hand-off from the/ }).getByRole('heading', { name: 'Findings' })).toBeVisible()
+    await openTab(page, 'Conversation')
     await expect(page.getByRole('region', { name: 'Report' }).getByRole('heading', { name: 'Findings' })).toBeVisible()
     // The thread is still there above the report.
     await expect(page.getByText('Investigator: reading the code.')).toBeVisible()

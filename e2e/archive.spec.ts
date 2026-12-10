@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { openTab } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -92,6 +93,7 @@ test('archive a Done ticket, find it three ways, and restore it to Done', async 
 
     // Found through a blocker link on #2.
     await page.getByRole('button', { name: /Second job/ }).click()
+    await openTab(page, 'Brief')
     await page.getByRole('list', { name: 'Blockers' }).getByRole('button', { name: '#1 Old job', exact: true }).click()
     await expect(ticketHeading('Old job')).toBeVisible()
     await expect(page.getByText('Archived', { exact: true })).toBeVisible()

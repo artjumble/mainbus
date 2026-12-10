@@ -9,6 +9,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
 import { intakeEndpoint } from '../src/engine/intake/endpoint'
+import { openTab } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 const bundle = path.join(root, 'out', 'cli', 'mainbus.cjs')
@@ -145,6 +146,7 @@ test('agents file tickets through the CLI and the MCP server, and the board show
 
     // The ticket view keeps the agent's words apart from the user's.
     await backlog.getByText('Parser drops tabs').click()
+    await openTab(page, 'Brief')
     const fromAgent = page.getByRole('region', { name: 'From an agent' })
     await expect(fromAgent.getByText('Keep tabs.')).toBeVisible()
     await expect(fromAgent.getByText('from e2e-agent (reported)')).toBeVisible()

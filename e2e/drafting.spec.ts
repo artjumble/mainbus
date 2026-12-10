@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { openTab } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -82,8 +83,9 @@ test('the orchestrator drafts two tickets; the user edits one title in Override 
     // Its intent is the user's message, verbatim; the orchestrator's drafting is in the spec.
     await receipt.getByRole('button', { name: '#1' }).click()
     await expect(page.getByRole('heading', { name: 'Add a sign-in page' })).toBeVisible()
+    await openTab(page, 'Brief')
     await expect(page.getByRole('region', { name: 'Your words' }).getByText(ASK, { exact: true })).toBeVisible()
-    await expect(page.getByRole('textbox', { name: 'Spec' })).toHaveValue(
+    await expect(page.locator('[data-spec-read]')).toHaveText(
       'Drafted by the orchestrator: a form at /login that posts to the session endpoint.'
     )
   } finally {
