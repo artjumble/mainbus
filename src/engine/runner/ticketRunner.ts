@@ -290,7 +290,6 @@ const SHUTTING_DOWN = 'Mainbus is shutting down'
 export const USAGE_RESUME_TEXT = 'The usage limit has reset; continue where you left off.'
 const PAUSED_BY_LIMIT = 'Paused by the usage limit: use Resume to continue it now'
 const USAGE_PAUSED_FALLBACK = USAGE_PAUSED_PREFIX + ' resuming'
-
 const PR_FAILED = "Couldn't open a PR"
 const PR_SETTING_OFF = 'Turn on "Open a PR when a ticket reaches Review" in the workspace settings first'
 const PR_NOT_IN_REVIEW = 'Only a ticket in Review can be pushed'

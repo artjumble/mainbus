@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { openTab } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -75,6 +76,8 @@ test('a ticket created with the Docs preset starts with only the Implementer, on
     const review = page.getByRole('region', { name: 'Review' })
     await expect(review.getByText('Document hello')).toBeVisible({ timeout: 30_000 })
     await review.getByText('Document hello').click()
+    // A ticket in Review opens on Outcome; the lineup and thread are on Conversation.
+    await openTab(page, 'Conversation')
     const lineup = page.getByRole('list', { name: 'Lineup' })
     await expect(lineup.getByRole('listitem')).toHaveCount(1)
     await expect(lineup.getByText('Implementer')).toBeVisible()

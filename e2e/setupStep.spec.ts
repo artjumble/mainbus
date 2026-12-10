@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { openTab } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -87,6 +88,7 @@ test('the setup command runs in a new ticket folder before the first role starts
     expect(marker.filter((m) => fs.existsSync(m))).toHaveLength(1)
 
     // The thread has a collapsed Setup entry, with its output a click away.
+    await openTab(page, 'Conversation')
     const entry = page.locator('[data-event="setup"]')
     await expect(entry).toHaveCount(1)
     await expect(entry).toContainText('exited 0')

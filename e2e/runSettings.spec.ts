@@ -6,6 +6,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 import { keyboardDragReady } from './waits'
 import { addWorkspace } from './addWorkspace'
 import { chooseFromMore } from './ticketActions'
+import { openTab } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -98,6 +99,7 @@ test("a Backlog ticket's saved run settings are what unattended mode starts it w
     const review = page.getByRole('region', { name: 'Review' })
     await expect(review.getByText('Add hello file')).toBeVisible({ timeout: 30_000 })
     await review.getByText('Add hello file').click()
+    await openTab(page, 'Conversation')
     const lineup = page.getByRole('list', { name: 'Lineup' })
     await expect(lineup.getByRole('listitem')).toHaveCount(2)
     await expect(lineup.getByText('Implementer')).toBeVisible()
