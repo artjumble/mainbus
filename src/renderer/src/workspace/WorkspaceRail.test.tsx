@@ -286,46 +286,45 @@ test('the engine refusal to remove is shown and the dialog stays', async () => {
   expect(screen.getByRole('dialog')).toBeInTheDocument()
 })
 
-test('Settings focuses the workspace first, then opens the drawer', async () => {
+test('Settings focuses the workspace first, then opens the window on General', async () => {
   engine()
   renderWithMantine(<WorkspaceRail />)
   await expand()
   await userEvent.click(screen.getByRole('button', { name: 'Options for bravo' }))
   await userEvent.click(await screen.findByRole('menuitem', { name: 'Settings' }))
-  await vi.waitFor(() => expect(useMainbus.getState().settingsOpen).toBe(true))
+  await vi.waitFor(() => expect(useMainbus.getState().settingsPage).toBe('general'))
   expect(mockInvoke).toHaveBeenCalledWith('workspace.focus', 'b')
   expect(useMainbus.getState().workspace?.id).toBe('b')
 })
 
-test('the Mainbus settings button opens the Mainbus settings, collapsed and expanded, and is the same button', async () => {
+test('the Settings button opens the Settings window, collapsed and expanded, and is the same button', async () => {
   engine()
   renderWithMantine(<WorkspaceRail />)
   const nav = screen.getByRole('navigation', { name: 'Workspaces' })
   expect(nav).toHaveAttribute('data-expanded', 'false')
-  const button = within(nav).getByRole('button', { name: 'Mainbus settings' })
+  const button = within(nav).getByRole('button', { name: 'Settings' })
   await userEvent.click(button)
-  expect(useMainbus.getState().appSettingsOpen).toBe(true)
-  // Not the workspace's settings, and no workspace focus moved.
-  expect(useMainbus.getState().settingsOpen).toBe(false)
+  expect(useMainbus.getState().settingsPage).toBe('appearance')
+  // No workspace focus moved.
   expect(mockInvoke).not.toHaveBeenCalledWith('workspace.focus', expect.anything())
 
-  useMainbus.getState().closeAppSettings()
+  useMainbus.getState().closeSettings()
   await expand()
   // The same element, so focus can come back to it whichever way the rail is.
-  expect(within(nav).getByRole('button', { name: 'Mainbus settings' })).toBe(button)
-  expect(button).toHaveTextContent('Mainbus settings')
+  expect(within(nav).getByRole('button', { name: 'Settings' })).toBe(button)
+  expect(button).toHaveTextContent('Settings')
   await userEvent.click(button)
-  expect(useMainbus.getState().appSettingsOpen).toBe(true)
+  expect(useMainbus.getState().settingsPage).not.toBeNull()
 })
 
-test('Add workspace and Mainbus settings match, and the hint is gone', async () => {
+test('Add workspace and Settings match, and the hint is gone', async () => {
   engine()
   renderWithMantine(<WorkspaceRail />)
   const nav = screen.getByRole('navigation', { name: 'Workspaces' })
   for (const expanded of [false, true]) {
     if (expanded) await expand()
     const add = within(nav).getByRole('button', { name: 'Add workspace' })
-    const settings = within(nav).getByRole('button', { name: 'Mainbus settings' })
+    const settings = within(nav).getByRole('button', { name: 'Settings' })
     for (const attr of ['data-variant', 'data-size', 'data-block', 'class']) {
       expect(add.getAttribute(attr)).toBe(settings.getAttribute(attr))
     }
@@ -335,14 +334,14 @@ test('Add workspace and Mainbus settings match, and the hint is gone', async () 
   }
 })
 
-test('with no workspace yet, the rail has the Mainbus settings button and leaves Add workspace to the welcome screen', async () => {
+test('with no workspace yet, the rail has the Settings button and leaves Add workspace to the welcome screen', async () => {
   mockInvoke.mockImplementation(async () => [])
   useMainbus.setState({ workspace: null, workspaces: [], currentTicketId: null })
   renderWithMantine(<WorkspaceRail />)
   const nav = screen.getByRole('navigation', { name: 'Workspaces' })
   expect(within(nav).queryByRole('button', { name: 'Add workspace' })).not.toBeInTheDocument()
-  await userEvent.click(within(nav).getByRole('button', { name: 'Mainbus settings' }))
-  expect(useMainbus.getState().appSettingsOpen).toBe(true)
+  await userEvent.click(within(nav).getByRole('button', { name: 'Settings' }))
+  expect(useMainbus.getState().settingsPage).not.toBeNull()
   await expectNoAxeViolations()
 })
 

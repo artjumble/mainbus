@@ -8,7 +8,9 @@ import {
   type TestCommand,
   type TestResultFormat
 } from '../../../shared/domain'
+import { FieldLabel } from '../FieldLabel'
 import { invoke, onEngineEvent } from '../api'
+import { useMarkSaved } from '../settings/SettingsSaved'
 import { showError } from '../notify'
 import { useMainbus } from '../store'
 
@@ -38,7 +40,7 @@ export function BaseTestsSettings({ opened }: { opened: boolean }): ReactElement
   const workspaceId = workspace?.id ?? null
   const saved = workspace?.testCommands ?? []
   const [rows, setRows] = useState<TestCommand[]>(saved)
-  const [saving, setSaving] = useState(false)
+  const markSaved = useMarkSaved()
   const [view, setView] = useState<BaseTestsView | null>(null)
   const [starting, setStarting] = useState(false)
 
@@ -66,24 +68,26 @@ export function BaseTestsSettings({ opened }: { opened: boolean }): ReactElement
     }
   }, [opened, workspaceId])
 
-  const checked = checkTestCommands(rows)
-  const changed = checked.ok ? !sameCommands(checked.commands, saved) : !sameCommands(rows, saved)
+  // A row left fully blank (a fresh "Add test command") isn't a command yet, so it neither blocks nor is saved.
+  const filled = (list: TestCommand[]): TestCommand[] => list.filter((r) => r.name.trim() !== '' || r.command.trim() !== '')
+  const checked = checkTestCommands(filled(rows))
 
   function update(i: number, patch: Partial<TestCommand>): void {
     setRows((current) => current.map((r, j) => (j === i ? { ...r, ...patch } : r)))
   }
 
-  async function save(): Promise<void> {
-    if (!checked.ok) return
-    setSaving(true)
+  /** Saves the list when it is valid and differs from what is saved; otherwise the reason shows and the draft stays. */
+  async function save(list: TestCommand[] = rows): Promise<void> {
+    const check = checkTestCommands(filled(list))
+    if (!check.ok || sameCommands(check.commands, saved)) return
     try {
-      const ws = await invoke('workspace.setTestCommands', checked.commands, workspaceId ?? undefined)
-      setRows(ws.testCommands)
+      const ws = await invoke('workspace.setTestCommands', check.commands, workspaceId ?? undefined)
+      // Rows still being filled in stay as they are; the saved ones follow what the engine kept.
+      setRows((current) => (current.some((r) => r.name.trim() === '' && r.command.trim() === '') ? [...ws.testCommands, ...current.filter((r) => r.name.trim() === '' && r.command.trim() === '')] : ws.testCommands))
       useMainbus.setState({ workspace: ws })
+      markSaved()
     } catch (err) {
       showError(err, 'Could not save the test commands')
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -106,18 +110,17 @@ export function BaseTestsSettings({ opened }: { opened: boolean }): ReactElement
       <Title order={3} size="h4">
         Base branch tests
       </Title>
-      <Text size="sm" c="dimmed">
-        Mainbus runs these commands itself on the newest base branch, in a folder of its own, whenever the base moves and no agent is working. Roles
-        are then told which failures were already there. In a command, {RESULTS_PLACEHOLDER} becomes the path of a results file in Mainbus's data
-        folder. Leave the list empty to turn this off.
-      </Text>
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          if (changed && checked.ok) void save()
+          void save()
         }}
       >
         <Stack gap="xs">
+          <FieldLabel
+            label="Test commands"
+            info={`Mainbus runs these commands itself on the newest base branch, in a folder of its own, whenever the base moves and no agent is working. Roles are then told which failures were already there. In a command, ${RESULTS_PLACEHOLDER} becomes the path of a results file in Mainbus's data folder. Leave the list empty to turn this off.`}
+          />
           {rows.map((row, i) => (
             <Group key={i} gap="xs" align="flex-start" wrap="nowrap">
               <TextInput
@@ -125,6 +128,7 @@ export function BaseTestsSettings({ opened }: { opened: boolean }): ReactElement
                 placeholder="Name, e.g. Unit"
                 value={row.name}
                 onChange={(e) => update(i, { name: e.currentTarget.value })}
+                onBlur={() => void save()}
                 w={120}
                 disabled={workspace === null}
               />
@@ -133,6 +137,7 @@ export function BaseTestsSettings({ opened }: { opened: boolean }): ReactElement
                 placeholder={`e.g. npx vitest run --reporter=json --outputFile=${RESULTS_PLACEHOLDER}`}
                 value={row.command}
                 onChange={(e) => update(i, { command: e.currentTarget.value })}
+                onBlur={() => void save()}
                 flex={1}
                 disabled={workspace === null}
                 styles={{ input: { fontFamily: 'var(--mantine-font-family-monospace)' } }}
@@ -141,14 +146,22 @@ export function BaseTestsSettings({ opened }: { opened: boolean }): ReactElement
                 aria-label={`Test command ${i + 1} result format`}
                 data={FORMATS}
                 value={row.format}
-                onChange={(e) => update(i, { format: e.currentTarget.value as TestResultFormat })}
+                onChange={(e) => {
+                  const next = rows.map((r, j) => (j === i ? { ...r, format: e.currentTarget.value as TestResultFormat } : r))
+                  setRows(next)
+                  void save(next)
+                }}
                 disabled={workspace === null}
               />
               <ActionIcon
                 variant="subtle"
                 color="gray"
                 aria-label={`Remove test command ${i + 1}`}
-                onClick={() => setRows((current) => current.filter((_, j) => j !== i))}
+                onClick={() => {
+                  const next = rows.filter((_, j) => j !== i)
+                  setRows(next)
+                  void save(next)
+                }}
               >
                 <span aria-hidden>×</span>
               </ActionIcon>
@@ -167,9 +180,6 @@ export function BaseTestsSettings({ opened }: { opened: boolean }): ReactElement
               onClick={() => setRows((current) => [...current, { name: '', command: '', format: 'plain' }])}
             >
               Add test command
-            </Button>
-            <Button type="submit" variant="default" size="compact-sm" loading={saving} disabled={!checked.ok || !changed}>
-              Save test commands
             </Button>
           </Group>
         </Stack>

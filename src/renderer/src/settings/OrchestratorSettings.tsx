@@ -1,4 +1,5 @@
 import { Group, NativeSelect, NumberInput, Stack, Switch, Text } from '@mantine/core'
+import { useMarkSaved } from './SettingsSaved'
 import { useEffect, useState, type ReactElement } from 'react'
 import { fieldInfo } from '../FieldLabel'
 import { isReviewWait, REVIEW_DONE_WAIT_DEFAULT, REVIEW_DONE_WAIT_MAX, REVIEW_DONE_WAIT_MIN, type Effort } from '../../../shared/domain'
@@ -15,6 +16,7 @@ const EFFORT_CHOICES = EFFORTS.map((e) => ({ value: e, label: effortLabel(e) }))
  * applies from its next turn; the engine's event brings the new state back.
  */
 function OrchestratorModelSettings(): ReactElement {
+  const markSaved = useMarkSaved()
   const state = useOrchestratorModel()
 
   async function save(change: { model: OrchestratorFamily } | { effort: Effort }): Promise<void> {
@@ -22,6 +24,7 @@ function OrchestratorModelSettings(): ReactElement {
       await ('model' in change
         ? invoke('settings.setOrchestratorModel', change.model)
         : invoke('settings.setOrchestratorEffort', change.effort))
+      markSaved()
     } catch (err) {
       showError(err, 'Could not save the settings')
     }
@@ -61,6 +64,7 @@ function OrchestratorModelSettings(): ReactElement {
 
 /** The orchestrator's model and effort, and "Let the orchestrator read web pages". */
 export function OrchestratorSettings({ opened }: { opened: boolean }): ReactElement {
+  const markSaved = useMarkSaved()
   const [webAccess, setWebAccess] = useState<boolean | null>(null)
   const [review, setReview] = useState<{ on: boolean; waitMinutes: number } | null>(null)
 
@@ -87,6 +91,7 @@ export function OrchestratorSettings({ opened }: { opened: boolean }): ReactElem
     try {
       const settings = await invoke('settings.setOrchestratorWebAccess', on)
       setWebAccess(settings.orchestratorWebAccess)
+      markSaved()
     } catch (err) {
       setWebAccess(previous)
       showError(err, 'Could not save the settings')
@@ -99,6 +104,7 @@ export function OrchestratorSettings({ opened }: { opened: boolean }): ReactElem
     try {
       const settings = await invoke('settings.setReviewDone', change)
       setReview({ on: settings.reviewDoneTickets, waitMinutes: settings.reviewDoneWaitMinutes })
+      markSaved()
     } catch (err) {
       setReview(previous)
       showError(err, 'Could not save the settings')

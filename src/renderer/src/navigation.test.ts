@@ -38,7 +38,7 @@ test('a ticket in another workspace focuses it first, then opens after the reloa
 test('the application menu opens the app settings', async () => {
   await navigateTo({ to: 'appSettings' })
   expect(mockInvoke).not.toHaveBeenCalled()
-  expect(useMainbus.getState().appSettingsOpen).toBe(true)
+  expect(useMainbus.getState().settingsPage).toBe('appearance')
 })
 
 test('Needs you closes an open ticket to show the board', async () => {

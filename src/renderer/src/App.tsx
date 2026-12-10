@@ -16,13 +16,12 @@ import {
   writePanelOpen,
   writePanelWidth
 } from './orchestrator/panelState'
-import { AppSettings } from './settings/AppSettings'
+import { SettingsWindow } from './settings/SettingsWindow'
 import { SetupScreen } from './setup/SetupScreen'
 import { startSync, useMainbus } from './store'
 import { TicketView } from './ticket/TicketView'
 import { OpenWorkspace } from './workspace/OpenWorkspace'
 import { RAIL_WIDTH, WorkspaceRail } from './workspace/WorkspaceRail'
-import { WorkspaceSettings } from './workspace/WorkspaceSettings'
 import { UsageBanner } from './UsageBanner'
 
 function subscribeToResize(notify: () => void): () => void {
@@ -51,25 +50,21 @@ export function App(): ReactElement {
   const shownWidth = clampPanelWidth(panelWidth, windowWidth)
 
   const revealedProposal = useMainbus((s) => s.revealedProposal)
-  const settingsOpen = useMainbus((s) => s.settingsOpen)
-  const closeSettings = useMainbus((s) => s.closeSettings)
-  const appSettingsOpen = useMainbus((s) => s.appSettingsOpen)
-  const openAppSettings = useMainbus((s) => s.openAppSettings)
-  const closeAppSettings = useMainbus((s) => s.closeAppSettings)
+  const openSettings = useMainbus((s) => s.openSettings)
 
   useEffect(() => startSync((err) => showError(err, 'Could not load Mainbus')), [])
   useEffect(() => startNavigation(), [])
 
-  // Ctrl+, (⌘+, on macOS) opens the Mainbus settings from anywhere, a text field too, unless whatever has focus took the keys itself.
+  // Ctrl+, (⌘+, on macOS) opens the Settings window from anywhere, a text field too, unless whatever has focus took the keys itself.
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent): void {
       if (e.defaultPrevented || e.key !== ',' || !hasMod(e) || e.altKey || e.shiftKey) return
       e.preventDefault()
-      openAppSettings()
+      openSettings()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [openAppSettings])
+  }, [openSettings])
 
   // The orchestrator sits beside the board and the ticket view; it stays mounted between them, so its thread is kept.
   const withPanel = !loadError && setup?.ok === true && workspaceLoaded && workspace !== null
@@ -134,10 +129,8 @@ export function App(): ReactElement {
         </VisuallyHidden>
         {withPanel && <UsageBanner />}
         {screen()}
-        {/* Outside screen(), so Settings from the rail works from the ticket view too. */}
-        {withPanel && <WorkspaceSettings opened={settingsOpen} onClose={closeSettings} />}
-        {/* Always there, so Ctrl+, (⌘+, on macOS) works on every screen. */}
-        <AppSettings opened={appSettingsOpen} onClose={closeAppSettings} />
+        {/* Outside screen() and always there, so the rail's Settings and Ctrl+, (⌘+, on macOS) work on every screen. */}
+        <SettingsWindow />
       </AppShell.Main>
       {withPanel && (
         <AppShell.Aside aria-label="Orchestrator" style={{ display: 'flex', flexDirection: 'row' }}>

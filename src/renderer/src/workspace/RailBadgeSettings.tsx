@@ -1,4 +1,4 @@
-import { Button, ColorSwatch, Group, Select, Stack, Text, TextInput } from '@mantine/core'
+import { ColorSwatch, Group, Select, Stack, Text, TextInput } from '@mantine/core'
 import { useEffect, useMemo, useState, type ReactElement } from 'react'
 import { fieldInfo } from '../FieldLabel'
 import {
@@ -14,7 +14,7 @@ import { invoke } from '../api'
 import { errorMessage, showError } from '../notify'
 import { useMainbus } from '../store'
 import { RailTile } from './RailTile'
-import { SettingRow } from './SettingRow'
+import { useMarkSaved } from '../settings/SettingsSaved'
 import { RAIL_TILES } from '../theme'
 
 const AUTOMATIC = 'automatic'
@@ -23,6 +23,7 @@ const AUTOMATIC = 'automatic'
 export function RailBadgeSettings({ opened }: { opened: boolean }): ReactElement | null {
   const workspace = useMainbus((s) => s.workspace)
   const workspaces = useMainbus((s) => s.workspaces)
+  const markSaved = useMarkSaved()
   const [text, setText] = useState('')
   const [saving, setSaving] = useState(false)
   const [rejected, setRejected] = useState<string | null>(null)
@@ -61,6 +62,7 @@ export function RailBadgeSettings({ opened }: { opened: boolean }): ReactElement
       const ws = await invoke('workspace.setRailBadge', badge)
       useMainbus.setState({ workspace: ws })
       await useMainbus.getState().refreshWorkspaces()
+      markSaved()
     } catch (err) {
       if (badge.label !== undefined) setRejected(errorMessage(err))
       else showError(err, 'Could not save the color')
@@ -69,21 +71,14 @@ export function RailBadgeSettings({ opened }: { opened: boolean }): ReactElement
     }
   }
 
+  /** Saves the label when it changed and is valid; an invalid draft just stays, with its error showing. */
+  function commitLabel(): void {
+    if (problem !== null || trimmed === custom || saving) return
+    void save({ label: trimmed === '' ? null : trimmed })
+  }
+
   return (
     <Stack gap="xs" aria-label="Rail badge">
-      <SettingRow
-        save={
-          <Button
-            fullWidth
-            h={44}
-            onClick={() => void save({ label: trimmed === '' ? null : trimmed })}
-            loading={saving}
-            disabled={problem !== null || trimmed === custom}
-          >
-            Save label
-          </Button>
-        }
-      >
         <TextInput
           {...fieldInfo("Short label", `1 to 3 characters; emoji work too. Leave it empty to use the automatic label, ${automatic.label}.`)}
           placeholder={automatic.label}
@@ -92,18 +87,20 @@ export function RailBadgeSettings({ opened }: { opened: boolean }): ReactElement
             setText(e.currentTarget.value)
             setRejected(null)
           }}
+          onBlur={commitLabel}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') commitLabel()
+          }}
           error={error !== null}
           leftSection={<RailTile label={shown.label} color={shown.color} />}
           leftSectionWidth={48}
           leftSectionPointerEvents="none"
         />
-      </SettingRow>
       {error !== null && (
         <Text size="sm" c="red" role="alert">
           {error}
         </Text>
       )}
-      <SettingRow>
       <Select
         label="Color"
         value={workspace.railColor ?? AUTOMATIC}
@@ -128,7 +125,6 @@ export function RailBadgeSettings({ opened }: { opened: boolean }): ReactElement
         }}
         onChange={(value) => void save({ color: value !== null && isRailColor(value) ? value : null })}
       />
-      </SettingRow>
     </Stack>
   )
 }

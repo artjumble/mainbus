@@ -1,8 +1,9 @@
-import { Button, Group, Stack, Switch, TextInput, Title } from '@mantine/core'
+import { Stack, Switch, TextInput, Title } from '@mantine/core'
 import { useEffect, useState, type ReactElement } from 'react'
 import { fieldInfo } from '../FieldLabel'
 import { checkReportsFolder, type ReportSettingsInput } from '../../../shared/domain'
 import { invoke } from '../api'
+import { useMarkSaved } from '../settings/SettingsSaved'
 import { showError } from '../notify'
 import { useMainbus } from '../store'
 
@@ -12,6 +13,7 @@ export function ReportSettings({ opened }: { opened: boolean }): ReactElement {
   const workspace = useMainbus((s) => s.workspace)
   const saved = workspace?.reportsFolder ?? ''
   const [folder, setFolder] = useState(saved)
+  const markSaved = useMarkSaved()
   const [saving, setSaving] = useState(false)
   const on = workspace?.saveReports === true
 
@@ -24,11 +26,13 @@ export function ReportSettings({ opened }: { opened: boolean }): ReactElement {
   const changed = workspace !== null && folder.trim() !== workspace.reportsFolder
 
   async function save(settings: ReportSettingsInput): Promise<void> {
+    if (saving) return
     setSaving(true)
     try {
       const ws = await invoke('workspace.setReportSettings', settings)
       setFolder(ws.reportsFolder)
       useMainbus.setState({ workspace: ws })
+      markSaved()
     } catch (err) {
       showError(err, 'Could not save the settings')
     } finally {
@@ -58,15 +62,13 @@ export function ReportSettings({ opened }: { opened: boolean }): ReactElement {
             {...fieldInfo("Reports folder", "Relative to the repository. Each report is saved as <date>-<ticket number>-<title>.md in it.")}
             value={folder}
             onChange={(e) => setFolder(e.currentTarget.value)}
+            onBlur={() => {
+              if (checked.ok && changed) void save({ reportsFolder: folder })
+            }}
             error={workspace !== null && !checked.ok ? checked.reason : undefined}
             disabled={workspace === null || !on}
             styles={{ input: { fontFamily: 'var(--mantine-font-family-monospace)' } }}
           />
-          <Group>
-            <Button type="submit" variant="default" size="compact-sm" loading={saving} disabled={!on || !checked.ok || !changed}>
-              Save folder
-            </Button>
-          </Group>
         </Stack>
       </form>
     </Stack>

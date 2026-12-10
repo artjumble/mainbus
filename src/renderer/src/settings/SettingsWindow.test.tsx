@@ -1,0 +1,157 @@
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { invoke } from '../api'
+import { useMainbus } from '../store'
+import { expectNoAxeViolations, makeLineup, renderWithMantine, workspace } from '../test-utils'
+import { workspaceTimeReport } from '../../../shared/timeBreakdown'
+import { SettingsWindow } from './SettingsWindow'
+
+vi.mock('../api', () => ({ invoke: vi.fn(), onEngineEvent: vi.fn(() => () => {}), openFolder: vi.fn(), isSetupRequired: () => false }))
+vi.mock('../notify', () => ({ showError: vi.fn(), errorMessage: (e: unknown) => String(e) }))
+
+const mockInvoke = invoke as unknown as ReturnType<typeof vi.fn>
+const initial = useMainbus.getState()
+
+beforeEach(() => {
+  mockInvoke.mockReset()
+  useMainbus.setState(initial, true)
+  useMainbus.setState({ workspace, workspaces: [] })
+  mockInvoke.mockImplementation(async (command: string, ...args: unknown[]) => {
+    switch (command) {
+      case 'settings.get':
+        return { maxAgents: 3, whenClosed: 'tray', theme: 'light', orchestratorWebAccess: true, ticketFoldersLocation: null }
+      case 'settings.setWhenClosed':
+        return { maxAgents: 3, whenClosed: args[0], theme: 'light', orchestratorWebAccess: true }
+      case 'lineup.get':
+        return makeLineup()
+      case 'allowRules.list':
+        return [{ id: '1', workspaceId: 'w1', toolName: 'Bash', pattern: 'git status' }]
+      case 'agents.launcher':
+        return null
+      case 'workspace.baseTests':
+        return { summary: null, results: [], runs: 0, running: null, waitingForAgents: false }
+      case 'workspace.branches':
+        return { baseBranch: 'main', branches: [{ name: 'main', onRemote: true }], defaultBranch: 'main', hasRemote: true, baseOnRemote: true }
+      case 'orchestrator.usage':
+        return null
+      case 'workspace.timeReport':
+        return workspaceTimeReport([])
+      default:
+        return undefined
+    }
+  })
+})
+
+const menu = (): HTMLElement => screen.getByRole('navigation', { name: 'Settings sections' })
+const pageLinks = (): string[] => within(menu()).getAllByRole('button').map((b) => b.textContent!)
+
+test('is closed until opened, and is one dialog named Settings', async () => {
+  renderWithMantine(<SettingsWindow />)
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  useMainbus.getState().openSettings()
+  expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeInTheDocument()
+})
+
+test('the menu has the Mainbus pages, then the workspace pages, with Agents after Orchestrator', async () => {
+  useMainbus.getState().openSettings('appearance')
+  renderWithMantine(<SettingsWindow />)
+  await screen.findByRole('dialog', { name: 'Settings' })
+  expect(pageLinks()).toEqual([
+    'Appearance',
+    'Orchestrator',
+    'Agents',
+    'Voice input',
+    'Ticket folders',
+    'Window and tray',
+    'General',
+    'Lineup',
+    'Setup and tests',
+    'Permissions',
+    'Usage and time'
+  ])
+  expect(within(menu()).getByText('Mainbus')).toBeInTheDocument()
+  expect(within(menu()).getByText(`This workspace · ${workspace.name}`)).toBeInTheDocument()
+  expect(within(menu()).getByRole('button', { name: 'Appearance' })).toHaveAttribute('aria-current', 'page')
+})
+
+test('with no workspace open the This workspace pages are not offered', async () => {
+  useMainbus.setState({ workspace: null })
+  useMainbus.getState().openSettings('general')
+  renderWithMantine(<SettingsWindow />)
+  await screen.findByRole('dialog', { name: 'Settings' })
+  expect(pageLinks()).toEqual(['Appearance', 'Orchestrator', 'Agents', 'Voice input', 'Ticket folders', 'Window and tray'])
+  expect(screen.getByRole('heading', { level: 2, name: 'Appearance' })).toBeInTheDocument()
+})
+
+test('opens on the page asked for, and switching pages shows the page and says whom it applies to', async () => {
+  useMainbus.getState().openSettings('permissions')
+  renderWithMantine(<SettingsWindow />)
+  expect(await screen.findByRole('heading', { level: 2, name: 'Permissions' })).toBeInTheDocument()
+  expect(await screen.findByText('Bash · 1')).toBeInTheDocument()
+  expect(screen.getByText(new RegExp(`Applies to the ${workspace.name} workspace only`))).toBeInTheDocument()
+
+  await userEvent.click(within(menu()).getByRole('button', { name: 'Voice input' }))
+  expect(screen.getByRole('heading', { level: 2, name: 'Voice input' })).toBeInTheDocument()
+  expect(screen.getByText(/Applies to every workspace/)).toBeInTheDocument()
+  expect(useMainbus.getState().settingsPage).toBe('voice')
+})
+
+test('Agents running at once and Connect agents are on Agents; When I close the window is on Window and tray, not General', async () => {
+  useMainbus.getState().openSettings('agents')
+  renderWithMantine(<SettingsWindow />)
+  expect(await screen.findByRole('textbox', { name: 'Agents running at once' })).toBeInTheDocument()
+  expect(screen.getByRole('region', { name: 'Connect agents' })).toBeInTheDocument()
+
+  await userEvent.click(within(menu()).getByRole('button', { name: 'Window and tray' }))
+  expect(await screen.findByRole('radio', { name: 'Always quit' })).toBeInTheDocument()
+
+  await userEvent.click(within(menu()).getByRole('button', { name: 'General' }))
+  await screen.findByRole('textbox', { name: 'Unattended: tickets at once' })
+  expect(screen.queryByRole('radio', { name: 'Always quit' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('textbox', { name: 'Agents running at once' })).not.toBeInTheDocument()
+})
+
+test('Saved appears after a change saves, and clears on the next page', async () => {
+  useMainbus.getState().openSettings('windowTray')
+  renderWithMantine(<SettingsWindow />)
+  await screen.findByRole('radio', { name: 'Always quit' })
+  expect(screen.queryByText('Saved')).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('radio', { name: 'Always quit' }))
+  expect(await screen.findByRole('status')).toHaveTextContent('Saved')
+
+  await userEvent.click(within(menu()).getByRole('button', { name: 'Appearance' }))
+  await vi.waitFor(() => expect(screen.queryByText('Saved')).not.toBeInTheDocument())
+})
+
+test('no page has a Save button', async () => {
+  useMainbus.getState().openSettings('appearance')
+  renderWithMantine(<SettingsWindow />)
+  await screen.findByRole('dialog', { name: 'Settings' })
+  for (const name of pageLinks()) {
+    await userEvent.click(within(menu()).getByRole('button', { name }))
+    await screen.findByRole('heading', { level: 2, name })
+    expect(screen.queryByRole('button', { name: /^Save/ })).not.toBeInTheDocument()
+  }
+})
+
+test('usage and time stay reachable until Insights', async () => {
+  useMainbus.getState().openSettings('usage')
+  renderWithMantine(<SettingsWindow />)
+  expect(await screen.findByRole('region', { name: 'Orchestrator usage' })).toBeInTheDocument()
+  expect(screen.getByRole('region', { name: 'Where time goes' })).toBeInTheDocument()
+})
+
+test('Escape closes the window', async () => {
+  useMainbus.getState().openSettings('appearance')
+  renderWithMantine(<SettingsWindow />)
+  await screen.findByRole('dialog', { name: 'Settings' })
+  await userEvent.keyboard('{Escape}')
+  await vi.waitFor(() => expect(useMainbus.getState().settingsPage).toBeNull())
+})
+
+test('has no axe violations', async () => {
+  useMainbus.getState().openSettings('general')
+  renderWithMantine(<SettingsWindow />)
+  await screen.findByRole('textbox', { name: 'Unattended: tickets at once' })
+  await expectNoAxeViolations(document.body)
+})

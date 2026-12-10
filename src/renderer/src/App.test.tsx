@@ -131,8 +131,8 @@ describe('Mainbus settings', () => {
     const rail = screen.getByRole('navigation', { name: 'Workspaces' })
     // One Add workspace: the welcome screen's.
     expect(screen.getAllByRole('button', { name: 'Add workspace' })).toHaveLength(1)
-    await userEvent.click(within(rail).getByRole('button', { name: 'Mainbus settings' }))
-    const drawer = await screen.findByRole('dialog', { name: 'Mainbus settings' })
+    await userEvent.click(within(rail).getByRole('button', { name: 'Settings' }))
+    const drawer = await screen.findByRole('dialog', { name: 'Settings' })
     const appearance = within(drawer).getByRole('region', { name: 'Appearance' })
     await vi.waitFor(() => expect(within(appearance).getByRole('combobox', { name: 'Theme' })).toHaveValue('Light'))
   })
@@ -140,12 +140,12 @@ describe('Mainbus settings', () => {
   test('Esc closes it and focus goes back to the rail button', async () => {
     answer({ ok: true, path: 'claude', version: '2' }, workspace)
     renderWithMantine(<App />)
-    const button = within(await screen.findByRole('navigation', { name: 'Workspaces' })).getByRole('button', { name: 'Mainbus settings' })
+    const button = within(await screen.findByRole('navigation', { name: 'Workspaces' })).getByRole('button', { name: 'Settings' })
     await userEvent.click(button)
-    await screen.findByRole('dialog', { name: 'Mainbus settings' })
+    await screen.findByRole('dialog', { name: 'Settings' })
     await vi.waitFor(() => expect(button).not.toHaveFocus())
     await userEvent.keyboard('{Escape}')
-    await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'Mainbus settings' })).not.toBeInTheDocument())
+    await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'Settings' })).not.toBeInTheDocument())
     await vi.waitFor(() => expect(button).toHaveFocus())
   })
 
@@ -155,18 +155,18 @@ describe('Mainbus settings', () => {
     const box = await screen.findByRole('textbox', { name: 'Message the orchestrator' })
 
     ctrlComma(box, true)
-    expect(useMainbus.getState().appSettingsOpen).toBe(false)
+    expect(useMainbus.getState().settingsPage).toBeNull()
 
     box.focus()
     await userEvent.keyboard('{Control>},{/Control}')
-    expect(await screen.findByRole('dialog', { name: 'Mainbus settings' })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeInTheDocument()
     expect(box).toHaveValue('')
     await userEvent.keyboard('{Escape}')
-    await vi.waitFor(() => expect(useMainbus.getState().appSettingsOpen).toBe(false))
+    await vi.waitFor(() => expect(useMainbus.getState().settingsPage).toBeNull())
     await vi.waitFor(() => expect(box).toHaveFocus())
 
     ctrlComma(document.body)
-    expect(await screen.findByRole('dialog', { name: 'Mainbus settings' })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeInTheDocument()
   })
 
   test('on a Mac, ⌘+, opens it and Ctrl+, does not', async () => {
@@ -176,11 +176,11 @@ describe('Mainbus settings', () => {
       renderWithMantine(<App />)
       await screen.findByRole('textbox', { name: 'Message the orchestrator' })
       ctrlComma(document.body)
-      expect(useMainbus.getState().appSettingsOpen).toBe(false)
+      expect(useMainbus.getState().settingsPage).toBeNull()
       act(() => {
         document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true, cancelable: true }))
       })
-      expect(await screen.findByRole('dialog', { name: 'Mainbus settings' })).toBeInTheDocument()
+      expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeInTheDocument()
     } finally {
       vi.unstubAllGlobals()
     }
@@ -191,7 +191,7 @@ describe('Mainbus settings', () => {
     renderWithMantine(<App />)
     await screen.findByText(/Claude Code isn't installed/)
     ctrlComma(document.body)
-    expect(await screen.findByRole('dialog', { name: 'Mainbus settings' })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeInTheDocument()
   })
 })
 

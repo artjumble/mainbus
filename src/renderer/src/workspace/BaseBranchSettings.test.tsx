@@ -44,18 +44,16 @@ test('shows the current base, marks branches on origin, and says existing ticket
   await vi.waitFor(() => expect(input).toBeEnabled())
   expect(input).toHaveValue('main · on origin')
   expect(screen.getByText(/Existing tickets keep their branches, and their open pull requests aren't retargeted/)).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Save base branch' })).toBeDisabled()
+  expect(screen.queryByRole('button', { name: /^Save/ })).not.toBeInTheDocument()
   expect(screen.queryByText(/Pull requests will fail/)).not.toBeInTheDocument()
 })
 
-test('choosing another branch and saving changes the workspace base', async () => {
+test('choosing another branch saves it at once and changes the workspace base', async () => {
   renderWithMantine(<BaseBranchSettings opened />)
   const input = await select()
   await vi.waitFor(() => expect(input).toBeEnabled())
   await userEvent.click(input)
   await userEvent.click(await screen.findByRole('option', { name: 'develop' }))
-  await userEvent.click(screen.getByRole('button', { name: 'Save base branch' }))
-
   expect(mockInvoke).toHaveBeenCalledWith('workspace.setBaseBranch', 'develop')
   await vi.waitFor(() => expect(useMainbus.getState().workspace?.baseBranch).toBe('develop'))
   expect(await screen.findByText("Pull requests will fail: develop isn't on origin")).toBeInTheDocument()

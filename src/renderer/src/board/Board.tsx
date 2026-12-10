@@ -331,7 +331,7 @@ const DIRTY_MESSAGE = 'This ticket has uncommitted changes in its folder. Ask th
 
 export function Board(): ReactElement {
   const workspace = useMainbus((s) => s.workspace)
-  const settingsOpen = useMainbus((s) => s.settingsOpen)
+  const settingsOpen = useMainbus((s) => s.settingsPage !== null)
   const branches = useWorkspaceBranches(workspace?.id, workspace?.baseBranch, settingsOpen)
   const baseWarning = branches ? baseBranchWarning(branches) : null
   const tickets = useMainbus((s) => s.tickets)
@@ -359,7 +359,6 @@ export function Board(): ReactElement {
   // "Archive all Done older than…" is open. Held here, not in the Done strip, which closes when focus leaves it.
   const [archiveOlderOpen, setArchiveOlderOpen] = useState(false)
   const openArchiveOlder = useCallback(() => setArchiveOlderOpen(true), [])
-  const openSettings = useMainbus((s) => s.openSettings)
   const [ownerFilter, setOwnerFilterState] = useState<OwnerFilter>(() => readOwnerFilter(workspace?.id))
   const [filterWorkspaceId, setFilterWorkspaceId] = useState(workspace?.id)
   // Another workspace has its own remembered filter.
@@ -731,9 +730,6 @@ export function Board(): ReactElement {
             </Stack>
           )}
           <UnattendedSwitch />
-          <ActionIcon variant="default" size="lg" aria-label="Workspace settings" onClick={openSettings}>
-            <span aria-hidden>⚙</span>
-          </ActionIcon>
           {/* The empty board offers its own New ticket button. */}
           {!empty && (
             <Button ref={newTicketRef} onClick={() => setCreating(true)}>

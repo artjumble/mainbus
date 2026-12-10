@@ -2,9 +2,11 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Switch, TextInput } from '@mantine/core'
 import { renderWithMantine } from './test-utils'
-import { fieldInfo } from './FieldLabel'
+import { fieldInfo, SHORT_DESCRIPTION_MAX } from './FieldLabel'
 
-const INFO = 'Lowering it stops no running agent.'
+const INFO =
+  "More than this wait as Queued and start first in, first out as others finish. Lowering it stops no running agent."
+const SHORT = 'One line under the label.'
 
 function renderField(): void {
   renderWithMantine(
@@ -56,4 +58,13 @@ test('a switch is named by its label text alone too', () => {
   renderWithMantine(<Switch {...fieldInfo('Voice input', INFO)} />)
   const sw = screen.getByRole('switch', { name: 'Voice input' })
   expect(sw).toHaveAccessibleDescription(INFO)
+})
+
+test('a short description shows under the label, with no info button, and the name stays the label', () => {
+  expect(SHORT.length).toBeLessThanOrEqual(SHORT_DESCRIPTION_MAX)
+  expect(INFO.length).toBeGreaterThan(SHORT_DESCRIPTION_MAX)
+  renderWithMantine(<TextInput {...fieldInfo('Short label', SHORT)} />)
+  expect(screen.getByText(SHORT)).toBeVisible()
+  expect(screen.queryByRole('button', { name: /^About / })).toBeNull()
+  expect(screen.getByRole('textbox', { name: 'Short label' })).toHaveAccessibleDescription(SHORT)
 })

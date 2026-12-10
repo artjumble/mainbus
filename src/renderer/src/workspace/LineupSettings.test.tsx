@@ -30,7 +30,9 @@ beforeEach(() => {
   })
 })
 
-const saveButton = (): HTMLElement => screen.getByRole('button', { name: 'Save lineup' })
+const noSaveButton = (): void => void expect(screen.queryByRole('button', { name: /^Save/ })).not.toBeInTheDocument()
+/** The number of lineup.save calls so far. */
+const saves = (): number => mockInvoke.mock.calls.filter((c) => c[0] === 'lineup.save').length
 const roleNames = (): string[] =>
   within(screen.getByRole('list', { name: 'Roles' }))
     .getAllByRole('button', { name: /^Edit / })
@@ -84,7 +86,7 @@ test('shows the lineup in order, with the first role open for editing', async ()
         'Planner Opus, high effort; Reviewer Opus, medium effort; Implementer Sonnet, medium effort; any other role Sonnet, medium effort.'
     )
   ).toBeInTheDocument()
-  expect(saveButton()).toBeDisabled()
+  noSaveButton()
 })
 
 test("offers Fable with its version once the engine has read the user's claude, and saves it as the role's model", async () => {
@@ -94,14 +96,14 @@ test("offers Fable with its version once the engine has read the user's claude, 
     await openModels()
     expect(optionLabels(screen.getByLabelText('Model'))).toEqual(['Orchestrator decides', 'Fable 5.2', 'Opus 5.5', 'Sonnet 5.5', 'Haiku 5.5'])
     await userEvent.selectOptions(screen.getByLabelText('Model'), 'Fable 5.2')
-    await userEvent.click(saveButton())
+    await vi.waitFor(() => expect(lastSaved()[0]).toMatchObject({ name: 'Planner', model: 'claude-fable-5-2' }))
     expect(lastSaved()[0]).toMatchObject({ name: 'Planner', model: 'claude-fable-5-2' })
   } finally {
     useMainbus.getState().setModelOptions([])
   }
 })
 
-test('edits a role and saves the whole lineup', async () => {
+test('edits a role: text fields save on blur, the other fields at once, and each save writes the whole lineup', async () => {
   await renderLoaded()
   await userEvent.click(screen.getByRole('button', { name: 'Edit Implementer' }))
   const name = screen.getByLabelText('Role name')
@@ -109,16 +111,16 @@ test('edits a role and saves the whole lineup', async () => {
   await userEvent.type(name, 'Builder')
   await userEvent.clear(screen.getByLabelText('Instructions'))
   await userEvent.type(screen.getByLabelText('Instructions'), 'Build it.')
+  await userEvent.tab()
   await userEvent.selectOptions(screen.getByLabelText('Ticket phase while this role works'), 'Testing')
   await userEvent.selectOptions(screen.getByLabelText('Tool profile'), 'Read only (no file edits)')
   await openModels()
   await userEvent.selectOptions(screen.getByLabelText('Model'), 'Opus')
   await userEvent.selectOptions(screen.getByLabelText('Effort'), 'High')
   expect(roleNames()).toEqual(['Planner', 'Builder', 'Reviewer'])
-  expect(saveButton()).toBeEnabled()
+  noSaveButton()
 
-  await userEvent.click(saveButton())
-  await vi.waitFor(() => expect(saveButton()).toBeDisabled())
+  await vi.waitFor(() => expect(lastSaved()[1]).toMatchObject({ model: 'opus', effort: 'high' }))
   const [planner, implementer, reviewer] = makeLineup()
   const strip = ({ workspaceId: _w, lineup: _l, position: _p, ...rest }: LineupRole): LineupRoleInput => rest
   expect(lastSaved()).toEqual([
@@ -132,7 +134,6 @@ test('edits a role and saves the whole lineup', async () => {
   // Choosing "Orchestrator decides" again saves null.
   await userEvent.selectOptions(screen.getByLabelText('Model'), 'Orchestrator decides')
   await userEvent.selectOptions(screen.getByLabelText('Effort'), 'Orchestrator decides')
-  await userEvent.click(saveButton())
   await vi.waitFor(() => expect(lastSaved()[1]).toMatchObject({ model: null, effort: null }))
 })
 
@@ -149,7 +150,6 @@ test('Hand back to offers only earlier roles, defaulting to the previous role, a
   await userEvent.selectOptions(problems, 'Hand back to Implementer (previous role)')
   expect(problems).toHaveValue('previous')
 
-  await userEvent.click(saveButton())
   await vi.waitFor(() => expect(lastSaved()[2]).toMatchObject({ onProblem: 'hand_back', handBackTo: null }))
 })
 
@@ -172,7 +172,6 @@ test('Move up and Move down reorder the roles and keep the focus on the moved ro
   await userEvent.click(screen.getByRole('button', { name: 'Edit Implementer' }))
   expect(screen.getByLabelText('If it finds problems')).toHaveValue('previous')
 
-  await userEvent.click(saveButton())
   await vi.waitFor(() => expect(lastSaved().map((r) => r.name)).toEqual(['Implementer', 'Reviewer', 'Planner']))
   expect(lastSaved()[0]).toMatchObject({ id: 'i', handBackTo: null })
   expect(lastSaved()[1]).toMatchObject({ id: 'r', handBackTo: 'i' })
@@ -191,10 +190,10 @@ test('dragging a role onto another moves it there', async () => {
   fireEvent.pointerMove(document, { isPrimary: true, clientX: 10, clientY: 18 })
   fireEvent.pointerUp(document, { isPrimary: true, clientX: 10, clientY: 18 })
   await vi.waitFor(() => expect(roleNames()).toEqual(['Reviewer', 'Planner', 'Implementer']))
-  expect(saveButton()).toBeEnabled()
+  await vi.waitFor(() => expect(lastSaved().map((r) => r.name)).toEqual(['Reviewer', 'Planner', 'Implementer']))
 })
 
-test('adds a role with a name of its own, and saves it as new', async () => {
+test('adds a role with a name of its own, and saves it', async () => {
   await renderLoaded()
   await userEvent.click(screen.getByRole('button', { name: 'Add role' }))
   expect(roleNames()).toEqual(['Planner', 'Implementer', 'Reviewer', 'New role'])
@@ -205,11 +204,12 @@ test('adds a role with a name of its own, and saves it as new', async () => {
 
   await userEvent.type(screen.getByLabelText('Role name'), ' for docs')
   await userEvent.type(screen.getByLabelText('Instructions'), 'Update the docs.')
-  await userEvent.click(saveButton())
-  await vi.waitFor(() => expect(lastSaved()).toHaveLength(4))
-  expect(lastSaved()[3]).toMatchObject({ id: expect.stringMatching(/^new-/), name: 'New role for docs', instructions: 'Update the docs.' })
-  // After the save the new role has its real id and is still the one open.
-  await vi.waitFor(() => expect(saveButton()).toBeDisabled())
+  await userEvent.tab()
+  await vi.waitFor(() => expect(lastSaved()[3]).toMatchObject({ name: 'New role for docs', instructions: 'Update the docs.' }))
+  expect(lastSaved()).toHaveLength(4)
+  // The first save of the new role sent it as new; afterwards it has its real id and is still the one open.
+  const firstWithNew = mockInvoke.mock.calls.find((c) => c[0] === 'lineup.save' && (c[1] as LineupRoleInput[]).length === 4)!
+  expect((firstWithNew[1] as LineupRoleInput[])[3]!.id).toMatch(/^new-/)
   expect(screen.getByLabelText('Role name')).toHaveValue('New role for docs')
 })
 
@@ -224,11 +224,10 @@ test('removes roles, but never the last one', async () => {
   expect(roleNames()).toEqual(['Implementer'])
   expect(screen.getByRole('button', { name: 'Remove Implementer' })).toBeDisabled()
 
-  await userEvent.click(saveButton())
   await vi.waitFor(() => expect(lastSaved().map((r) => r.id)).toEqual(['i']))
 })
 
-test('shows why lineup.save refused, keeps the edits, and clears the message on the next edit', async () => {
+test('shows why lineup.save refused when a text field loses focus, keeps the edits, and clears the message on the next edit', async () => {
   await renderLoaded()
   await userEvent.click(screen.getByRole('button', { name: 'Edit Reviewer' }))
   const name = screen.getByLabelText('Role name')
@@ -237,14 +236,13 @@ test('shows why lineup.save refused, keeps the edits, and clears the message on 
   mockInvoke.mockRejectedValueOnce(
     new Error(`Error invoking remote method 'engine:invoke': Error: Two roles are called "Planner". Give each role its own name.`)
   )
-  await userEvent.click(saveButton())
+  await userEvent.tab()
 
   const alert = await screen.findByRole('alert')
   expect(alert).toHaveTextContent('Could not save the lineup')
   expect(alert).toHaveTextContent('Two roles are called "Planner". Give each role its own name.')
   expect(alert).not.toHaveTextContent('Error invoking')
   expect(roleNames()).toEqual(['Planner', 'Implementer', 'planner'])
-  expect(saveButton()).toBeEnabled()
 
   await userEvent.type(name, ' 2')
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
@@ -281,11 +279,11 @@ test('has a tab for each lineup; the Investigate tab loads and saves the Investi
   const name = within(screen.getByRole('tabpanel', { name: 'Investigate' })).getByLabelText('Role name')
   await userEvent.clear(name)
   await userEvent.type(name, 'Detective')
-  await userEvent.click(saveButton())
-  const saves = mockInvoke.mock.calls.filter((c) => c[0] === 'lineup.save')
-  expect(saves).toHaveLength(1)
-  expect(saves[0]![2]).toBe('investigate')
-  expect((saves[0]![1] as LineupRoleInput[]).map((r) => r.name)).toEqual(['Detective'])
+  await userEvent.tab()
+  await vi.waitFor(() => expect(saves()).toBe(1))
+  const call = mockInvoke.mock.calls.find((c) => c[0] === 'lineup.save')!
+  expect(call[2]).toBe('investigate')
+  expect((call[1] as LineupRoleInput[]).map((r) => r.name)).toEqual(['Detective'])
 })
 
 test('the lineup editor has no axe violations', async () => {
@@ -306,4 +304,32 @@ test('the form has a Remove role button, and the Investigate lineup says where t
   expect(screen.getByText('The report is saved and the ticket moves to Review, waiting on you.')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Remove role' }))
   expect(roleNames()).toEqual(['Implementer', 'Reviewer'])
+})
+
+test('typing alone saves nothing; two quick edits are saved one after the other, the second from the latest roles', async () => {
+  let release: () => void = () => {}
+  mockInvoke.mockImplementation(async (command: string, ...args: unknown[]) => {
+    if (command === 'lineup.get') return makeLineup()
+    if (command === 'lineup.save') {
+      const first = saves() === 1
+      if (first) await new Promise<void>((resolve) => (release = resolve))
+      return savedFrom(args[0] as LineupRoleInput[])
+    }
+    return undefined
+  })
+  await renderLoaded()
+  await userEvent.type(screen.getByLabelText('Role name'), 'X')
+  expect(saves()).toBe(0)
+
+  // Leaving the field saves; that save is held up.
+  await userEvent.tab()
+  await vi.waitFor(() => expect(saves()).toBe(1))
+  await userEvent.selectOptions(screen.getByLabelText('Tool profile'), 'Can edit files')
+  // The edit made while that save is still under way waits for it.
+  expect(saves()).toBe(1)
+  release()
+  await vi.waitFor(() => expect(saves()).toBe(2))
+  const calls = mockInvoke.mock.calls.filter((c) => c[0] === 'lineup.save').map((c) => (c[1] as LineupRoleInput[])[0]!)
+  expect(calls[0]).toMatchObject({ name: 'PlannerX', toolProfile: 'read_only' })
+  expect(calls[1]).toMatchObject({ name: 'PlannerX', toolProfile: 'edit' })
 })

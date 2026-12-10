@@ -99,7 +99,6 @@ export function WorkspaceRail(): ReactElement {
   const focusedId = useMainbus((s) => s.workspace?.id ?? null)
   const focusWorkspace = useMainbus((s) => s.focusWorkspace)
   const openSettings = useMainbus((s) => s.openSettings)
-  const openAppSettings = useMainbus((s) => s.openAppSettings)
   const [adding, setAdding] = useState(false)
   const [removing, setRemoving] = useState<WorkspaceSummary | null>(null)
   const [menuFor, setMenuFor] = useState<string | null>(null)
@@ -162,7 +161,7 @@ export function WorkspaceRail(): ReactElement {
     // The settings parts read the focused workspace, so focus it first.
     try {
       if (w.id !== focusedId) await focusWorkspace(w.id)
-      openSettings()
+      openSettings('general')
     } catch (err) {
       showError(err, 'Could not switch workspace')
     }
@@ -280,18 +279,18 @@ export function WorkspaceRail(): ReactElement {
             </Text>
           </Button>
         )}
-        {/* One button, collapsed or expanded, so the drawer can give focus back to it whatever the rail did meanwhile. */}
+        {/* One button, collapsed or expanded, so the window can give focus back to it whatever the rail did meanwhile. */}
         <Button
           variant="subtle"
           color="gray"
           size="xs"
           fullWidth
-          onClick={openAppSettings}
-          aria-label="Mainbus settings"
+          onClick={() => openSettings()}
+          aria-label="Settings"
           justify={expanded ? 'flex-start' : 'center'}
         >
           <Text component="span" size="xs" aria-hidden>
-            {expanded ? '⚙ Mainbus settings' : '⚙'}
+            {expanded ? '⚙ Settings' : '⚙'}
           </Text>
         </Button>
       </Stack>

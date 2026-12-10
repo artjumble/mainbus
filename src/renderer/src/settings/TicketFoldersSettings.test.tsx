@@ -68,13 +68,14 @@ test('Choose folder saves the picked folder and shows a warning under the field'
   await expectNoAxeViolations(document.body)
 })
 
-test('a typed path is saved with Save, and a refusal is shown as the field\'s error', async () => {
+test('a typed path is saved when the field loses focus, and a refusal is shown as the field\'s error', async () => {
   outcome = { error: 'D:\\repo is inside a git repository. Choose a folder outside every repository.' }
   renderWithMantine(<TicketFoldersSettings opened />)
   const box = await screen.findByRole('textbox', { name: NAME })
   await vi.waitFor(() => expect(box).toBeEnabled())
   await userEvent.type(box, 'D:\\repo\\t')
-  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await userEvent.tab()
+  expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
   expect(await screen.findByText(/inside a git repository/)).toBeInTheDocument()
   expect(stored).toBeNull()
 })

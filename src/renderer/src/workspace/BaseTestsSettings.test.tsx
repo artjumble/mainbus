@@ -30,37 +30,37 @@ beforeEach(() => {
   })
 })
 
-const save = (): HTMLElement => screen.getByRole('button', { name: 'Save test commands' })
-
-test('is empty by default, with nothing to save and no run controls', () => {
+test('is empty by default, with no Save button and no run controls', () => {
   renderWithMantine(<BaseTestsSettings opened />)
   expect(screen.getByRole('region', { name: 'Base branch tests' })).toBeInTheDocument()
   expect(screen.queryByRole('textbox', { name: /Test command 1/ })).not.toBeInTheDocument()
-  expect(save()).toBeDisabled()
+  expect(screen.queryByRole('button', { name: /^Save/ })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Run base tests now' })).not.toBeInTheDocument()
 })
 
-test('adds a command, saves it trimmed, and then offers to run it', async () => {
+test('adds a command, saves it trimmed once it is complete, and then offers to run it', async () => {
   renderWithMantine(<BaseTestsSettings opened />)
   await userEvent.click(screen.getByRole('button', { name: 'Add test command' }))
   await userEvent.type(screen.getByRole('textbox', { name: 'Test command 1 name' }), ' Unit ')
   await userEvent.type(screen.getByRole('textbox', { name: 'Test command 1 command' }), 'npx vitest run --outputFile=<results>')
+  // Changing the format is a change of its own, so it saves.
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Test command 1 result format' }), 'vitest-json')
-  await userEvent.click(save())
 
   expect(mockInvoke).toHaveBeenCalledWith('workspace.setTestCommands', [UNIT], 'w1')
   await vi.waitFor(() => expect(useMainbus.getState().workspace?.testCommands).toEqual([UNIT]))
   expect(await screen.findByRole('button', { name: 'Run base tests now' })).toBeEnabled()
 })
 
-test('says why a list cannot be saved', async () => {
+test('says why a list cannot be saved, and keeps the draft', async () => {
   renderWithMantine(<BaseTestsSettings opened />)
   await userEvent.click(screen.getByRole('button', { name: 'Add test command' }))
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Test command 1 result format' }), 'vitest-json')
   await userEvent.type(screen.getByRole('textbox', { name: 'Test command 1 name' }), 'Unit')
   await userEvent.type(screen.getByRole('textbox', { name: 'Test command 1 command' }), 'npx vitest run')
-  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Test command 1 result format' }), 'vitest-json')
+  await userEvent.tab()
   expect(screen.getByRole('alert')).toHaveTextContent('<results>')
-  expect(save()).toBeDisabled()
+  expect(mockInvoke).not.toHaveBeenCalledWith('workspace.setTestCommands', expect.anything(), expect.anything())
+  expect(screen.getByRole('textbox', { name: 'Test command 1 command' })).toHaveValue('npx vitest run')
 })
 
 test('removes a command', async () => {
@@ -68,8 +68,6 @@ test('removes a command', async () => {
   useMainbus.setState({ workspace: { ...workspace, testCommands: saved } })
   renderWithMantine(<BaseTestsSettings opened />)
   await userEvent.click(screen.getByRole('button', { name: 'Remove test command 1' }))
-  expect(save()).toBeEnabled()
-  await userEvent.click(save())
   expect(mockInvoke).toHaveBeenCalledWith('workspace.setTestCommands', [], 'w1')
 })
 

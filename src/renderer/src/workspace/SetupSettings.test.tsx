@@ -30,40 +30,39 @@ beforeEach(() => {
 
 const command = (): HTMLElement => screen.getByRole('textbox', { name: 'Setup command for new ticket folders' })
 const timeout = (): HTMLElement => screen.getByRole('textbox', { name: 'Timeout (minutes)' })
-const save = (): HTMLElement => screen.getByRole('button', { name: 'Save setup' })
 
-test('is empty by default with a 15 minute timeout, and nothing to save', () => {
+test('is empty by default with a 15 minute timeout, and no Save button', () => {
   renderWithMantine(<SetupSettings opened />)
   expect(command()).toHaveValue('')
   expect(command()).toHaveAttribute('placeholder', 'e.g. pnpm install --frozen-lockfile')
   expect(timeout()).toHaveValue('15')
-  expect(save()).toBeDisabled()
+  expect(screen.queryByRole('button', { name: /^Save/ })).not.toBeInTheDocument()
 })
 
-test('saves the command and the timeout for the workspace', async () => {
+test('saves the command on blur and the timeout on blur, each with the other as saved', async () => {
   renderWithMantine(<SetupSettings opened />)
   await userEvent.type(command(), '  npm ci  ')
+  expect(mockInvoke).not.toHaveBeenCalled()
+  await userEvent.tab()
+  expect(mockInvoke).toHaveBeenCalledWith('workspace.setSetupSettings', { command: 'npm ci', timeoutMinutes: 15 })
+  await vi.waitFor(() => expect(command()).toHaveValue('npm ci'))
+
   await userEvent.clear(timeout())
   await userEvent.type(timeout(), '30')
-  await userEvent.click(save())
-
+  await userEvent.tab()
   expect(mockInvoke).toHaveBeenCalledWith('workspace.setSetupSettings', { command: 'npm ci', timeoutMinutes: 30 })
   await vi.waitFor(() => expect(useMainbus.getState().workspace).toMatchObject({ setupCommand: 'npm ci', setupTimeoutMinutes: 30 }))
-  await vi.waitFor(() => expect(command()).toHaveValue('npm ci'))
-  expect(save()).toBeDisabled()
 })
 
 test('holds the timeout to 1 to 60 minutes and will not save an empty one', async () => {
   renderWithMantine(<SetupSettings opened />)
-  await userEvent.type(command(), 'npm ci')
-  expect(save()).toBeEnabled()
 
   // The timeout is held to 1 to 60 as it is typed.
   await userEvent.clear(timeout())
   await userEvent.type(timeout(), '90')
   expect(Number((timeout() as HTMLInputElement).value)).toBeLessThanOrEqual(60)
   await userEvent.clear(timeout())
-  expect(save()).toBeDisabled()
+  await userEvent.tab()
   expect(mockInvoke).not.toHaveBeenCalled()
 })
 

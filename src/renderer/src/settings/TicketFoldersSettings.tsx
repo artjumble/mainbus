@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactElement } from 'react'
 import { fieldInfo } from '../FieldLabel'
 import { invoke, openFolder } from '../api'
 import { errorMessage } from '../notify'
+import { useMarkSaved } from './SettingsSaved'
 
 const HELP =
   'Where new tickets get their folders: the worktree, the scratch (TEMP) folder and the base-branch test folder. Empty means the Mainbus data home. ' +
@@ -19,6 +20,7 @@ export function TicketFoldersSettings({ opened }: { opened: boolean }): ReactEle
   const [error, setError] = useState<string | null>(null)
   const [warning, setWarning] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const markSaved = useMarkSaved()
 
   useEffect(() => {
     if (!opened) return
@@ -46,12 +48,19 @@ export function TicketFoldersSettings({ opened }: { opened: boolean }): ReactEle
       setText(result.settings.ticketFoldersLocation ?? '')
       setError(null)
       setWarning(result.warning)
+      markSaved()
     } catch (err) {
       setError(errorMessage(err))
       setWarning(null)
     } finally {
       setBusy(false)
     }
+  }
+
+  /** Saves a typed path when it changed, on blur or Enter. */
+  function commitText(): void {
+    if (!loaded || busy || text.trim() === (saved ?? '')) return
+    void save(text.trim() === '' ? null : text.trim())
   }
 
   async function choose(): Promise<void> {
@@ -68,6 +77,10 @@ export function TicketFoldersSettings({ opened }: { opened: boolean }): ReactEle
         disabled={!loaded}
         error={error}
         onChange={(e) => setText(e.currentTarget.value)}
+        onBlur={commitText}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commitText()
+        }}
       />
       {warning && (
         <Text size="xs" c="needs" role="status" data-ticket-folders-warning>
@@ -77,9 +90,6 @@ export function TicketFoldersSettings({ opened }: { opened: boolean }): ReactEle
       <Group gap="xs">
         <Button variant="default" size="xs" disabled={!loaded || busy} onClick={() => void choose()}>
           Choose folder…
-        </Button>
-        <Button size="xs" disabled={!loaded || busy || text.trim() === (saved ?? '')} onClick={() => void save(text.trim() === '' ? null : text.trim())}>
-          Save
         </Button>
         <Button variant="subtle" size="xs" disabled={!loaded || busy || saved === null} onClick={() => void save(null)}>
           Use the data home
