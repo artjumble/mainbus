@@ -1,4 +1,4 @@
-import { Group, Switch, Text } from '@mantine/core'
+import { Stack, Switch, Text } from '@mantine/core'
 import { useState, type ReactElement } from 'react'
 import type { UnattendedStatus } from '../../../shared/domain'
 import { showError } from '../notify'
@@ -25,7 +25,7 @@ function fullList(status: UnattendedStatus): string | undefined {
 export function unattendedText(status: UnattendedStatus): string {
   switch (status.kind) {
     case 'off':
-      return 'Off'
+      return 'Starts Ready tickets, approves low-risk prompts'
     case 'starting':
       return 'Looking for a Ready ticket'
     case 'working':
@@ -59,16 +59,16 @@ export function UnattendedSwitch(): ReactElement {
   }
 
   return (
-    <Group gap="xs" wrap="nowrap">
+    <Stack gap={2} maw={300}>
       <Switch
         label="Unattended"
         checked={state.on}
         disabled={pending}
         onChange={(e) => void toggle(e.currentTarget.checked)}
       />
-      <Text size="sm" c="dimmed" data-testid="unattended-status" title={fullList(state.status)}>
+      <Text size="xs" c="dimmed" truncate data-testid="unattended-status" title={fullList(state.status) ?? unattendedText(state.status)}>
         {unattendedText(state.status)}
       </Text>
-    </Group>
+    </Stack>
   )
 }

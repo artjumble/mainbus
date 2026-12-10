@@ -63,7 +63,7 @@ test('unattended mode works through Ready, allows what is not a hard stop, and i
     await createReadyTicket(page, 'First queued ticket')
     await createReadyTicket(page, 'Second queued ticket')
     const status = page.getByTestId('unattended-status')
-    await expect(status).toHaveText('Off')
+    await expect(status).toHaveText('Starts Ready tickets, approves low-risk prompts')
 
     // Switch it on: both tickets are worked through and land in Review, then the mode stays on and waits.
     await page.getByRole('switch', { name: 'Unattended' }).check()
@@ -94,7 +94,7 @@ test('unattended mode works through Ready, allows what is not a hard stop, and i
     ;({ page } = session)
     await expect(page.getByRole('region', { name: 'Review' }).getByText('First queued ticket')).toBeVisible()
     await expect(page.getByRole('switch', { name: 'Unattended' })).toBeChecked()
-    await expect(page.getByTestId('unattended-status')).not.toHaveText('Off')
+    await expect(page.getByTestId('unattended-status')).not.toHaveText('Starts Ready tickets, approves low-risk prompts')
   } finally {
     await session?.app.close().catch(() => {})
     if (tmp) {

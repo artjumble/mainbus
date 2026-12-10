@@ -40,7 +40,7 @@ function showBoard(...tickets: ReturnType<typeof makeTicket>[]): void {
   useMainbus.setState({ ...initial, workspace, workspaceLoaded: true, tickets }, true)
 }
 
-test('Board renders five lanes in order with counts, and no Needs you lane', () => {
+test('Board renders four lanes in order with counts, and no Needs you or Done lane', () => {
   showBoard(
     makeTicket({}, { column: 'backlog' }),
     makeTicket({}, { column: 'backlog' }),
@@ -50,12 +50,12 @@ test('Board renders five lanes in order with counts, and no Needs you lane', () 
   renderWithMantine(<Board />)
 
   const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
-  expect(headings).toEqual(['Backlog', 'Ready', 'In progress', 'Review', 'Done'])
+  expect(headings).toEqual(['Backlog', 'Ready', 'In progress', 'Review'])
 
-  const counts = ['Backlog', 'Ready', 'In progress', 'Review', 'Done'].map((name) =>
+  const counts = ['Backlog', 'Ready', 'In progress', 'Review'].map((name) =>
     within(screen.getByRole('region', { name })).getByTestId('column-count').textContent
   )
-  expect(counts).toEqual(['2', '1', '0', '1', '0'])
+  expect(counts).toEqual(['2', '1', '0', '1'])
 })
 
 test('clicking a card opens that ticket', async () => {
@@ -147,7 +147,8 @@ test('moving a ticket with uncommitted work to Done shows a notification', async
   ).toBeInTheDocument()
   // Nothing moved: the card is still in Review.
   expect(within(screen.getByRole('region', { name: 'Review' })).getByText(ticket.title)).toBeInTheDocument()
-  expect(within(screen.getByRole('region', { name: 'Done' })).queryByText(ticket.title)).not.toBeInTheDocument()
+  // The Done link counts nothing yet.
+  expect(screen.queryByText(/^Done \d+ · Archive/)).not.toBeInTheDocument()
 })
 
 test('moving a ticket whose folder needs a decision to Done tells the user to answer it', async () => {
@@ -207,27 +208,36 @@ describe('a move shows at once', () => {
 
   const column = (name: string): HTMLElement => screen.getByRole('region', { name })
 
-  test('a Review card dropped on Done shows in Done, cleaning up, before the engine answers', async () => {
+  const doneLink = (): HTMLElement | null => document.querySelector<HTMLElement>('[data-done-link]')
+
+  /** Moves a card to Done from its menu: Done is no lane, so this is the only way. */
+  async function moveToDone(title: RegExp): Promise<void> {
+    screen.getByRole('button', { name: title }).focus()
+    await userEvent.keyboard('{Shift>}{F10}{/Shift}')
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Move to Done' }))
+  }
+
+  test('a Review card moved to Done leaves its lane at once and counts in the Done link, cleaning up, before the engine answers', async () => {
     const ticket = makeTicket({ title: 'Ship me' }, { column: 'review', phase: 'ready_for_review' })
     let engineBoard = [ticket]
     showBoard(ticket)
     const move = slowMove(() => engineBoard)
     renderWithMantine(<Board />)
 
-    drag(ticket.id, 'done')
-    expect(within(column('Done')).getByText('Ship me')).toBeInTheDocument()
+    await moveToDone(/Ship me/)
     expect(within(column('Review')).queryByText('Ship me')).not.toBeInTheDocument()
-    expect(within(column('Done')).getByText('Cleaning up…')).toBeInTheDocument()
+    expect(doneLink()).toHaveTextContent('Done 1 · Archive 0')
+    expect(screen.getByTestId('done-working')).toHaveTextContent('Cleaning up')
 
     // A refresh while the engine still says Review (a board.changed, say) does not put the card back.
     await act(() => useMainbus.getState().refreshBoard())
-    expect(within(column('Done')).getByText('Ship me')).toBeInTheDocument()
+    expect(within(column('Review')).queryByText('Ship me')).not.toBeInTheDocument()
 
     // Once the engine moved it, the board agrees and the marker goes.
     engineBoard = [{ ...ticket, manualColumn: 'done', state: { ...ticket.state, column: 'done', phase: 'done' } }]
     await move.settle('moved')
-    await vi.waitFor(() => expect(within(column('Done')).queryByText('Cleaning up…')).not.toBeInTheDocument())
-    expect(within(column('Done')).getByText('Ship me')).toBeInTheDocument()
+    await vi.waitFor(() => expect(screen.queryByTestId('done-working')).not.toBeInTheDocument())
+    expect(doneLink()).toHaveTextContent('Done 1 · Archive 0')
     expect(useMainbus.getState().pendingMoves).toEqual({})
   })
 
@@ -240,12 +250,6 @@ describe('a move shows at once', () => {
     drag(ticket.id, 'done')
     drag(ticket.id, 'backlog')
     expect(calls()).toHaveLength(1)
-
-    // The card is in Done now, whose cards show while it is open.
-    act(() => column('Done').focus())
-    screen.getByRole('button', { name: /Ship me/ }).focus()
-    await userEvent.keyboard('{Shift>}{F10}{/Shift}')
-    expect(screen.queryByRole('menuitem')).not.toBeInTheDocument()
   })
 
   test('a dirty worktree sends the card back to Review with the notice', async () => {
@@ -255,11 +259,11 @@ describe('a move shows at once', () => {
     renderWithMantine(<Board />)
 
     drag(ticket.id, 'done')
-    expect(within(column('Done')).getByText('Ship me')).toBeInTheDocument()
+    expect(doneLink()).toHaveTextContent('Done 1')
     await move.settle('dirty')
     expect(await screen.findByText("Can't move this ticket yet")).toBeInTheDocument()
     expect(within(column('Review')).getByText('Ship me')).toBeInTheDocument()
-    expect(within(column('Done')).queryByText('Ship me')).not.toBeInTheDocument()
+    expect(doneLink()).toBeNull()
   })
 
   test('a refused move sends the card back with the engine message', async () => {
@@ -269,11 +273,11 @@ describe('a move shows at once', () => {
     renderWithMantine(<Board />)
 
     drag(ticket.id, 'done')
-    expect(within(column('Done')).getByText('Ship me')).toBeInTheDocument()
+    expect(doneLink()).toHaveTextContent('Done 1')
     await move.settle(new Error("Error invoking remote method 'engine:invoke': Error: The agent is still working on this ticket; stop it first"))
     expect(await screen.findByText('The agent is still working on this ticket; stop it first')).toBeInTheDocument()
     expect(within(column('Review')).getByText('Ship me')).toBeInTheDocument()
-    expect(within(column('Done')).queryByText('Ship me')).not.toBeInTheDocument()
+    expect(doneLink()).toBeNull()
   })
 
   test.each([
@@ -296,11 +300,10 @@ describe('a move shows at once', () => {
     showBoard(ticket)
     slowMove(() => [ticket])
     renderWithMantine(<Board />)
-    screen.getByRole('button', { name: /Menu me/ }).focus()
-    await userEvent.keyboard('{Shift>}{F10}{/Shift}')
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Move to Done' }))
-    expect(within(column('Done')).getByText('Menu me')).toBeInTheDocument()
-    expect(within(column('Done')).getByText('Cleaning up…')).toBeInTheDocument()
+    await moveToDone(/Menu me/)
+    expect(doneLink()).toHaveTextContent('Done 1 · Archive 0')
+    expect(screen.getByTestId('done-working')).toBeInTheDocument()
+    expect(document.activeElement).toBe(doneLink())
   })
 })
 
@@ -389,8 +392,8 @@ function searchBox(): HTMLElement {
 
 describe('search', () => {
   test.each([
-    ['MacIntel', 'Search (⌘K)'],
-    ['Win32', 'Search (Ctrl+K)']
+    ['MacIntel', 'Search tickets (⌘K)'],
+    ['Win32', 'Search tickets (Ctrl+K)']
   ])('the hint on %s is %s', (platform, hint) => {
     vi.stubGlobal('navigator', { platform, userAgent: platform })
     try {
@@ -424,13 +427,12 @@ describe('search', () => {
       'Backlog',
       'Ready',
       'In progress',
-      'Review',
-      'Done'
+      'Review'
     ])
     expect(within(screen.getByRole('region', { name: 'Backlog' })).getByText('No matches')).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Backlog' })).getByTestId('column-count')).toHaveTextContent('0')
     expect(within(screen.getByRole('region', { name: 'Ready' })).getByTestId('column-count')).toHaveTextContent('1')
-    expect(screen.getAllByText('No matches')).toHaveLength(4)
+    expect(screen.getAllByText('No matches')).toHaveLength(3)
   })
 
   test('the clear button and Escape reset the filter', async () => {
@@ -555,33 +557,52 @@ describe('the Mine / Agents\' / All filter', () => {
 describe('lanes', () => {
   const lanes = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-lane]')]
 
-  /** jsdom has no layout: what makes a lane full height is the layout's styles, checked here; the e2e measures it. */
+  /** jsdom has no layout: what makes a lane's cell full height is the layout's styles, checked here; the e2e measures it. */
   function expectFullHeight(board: HTMLElement): void {
     expect(board.style.display).toBe('grid')
     expect(board.style.alignItems).toBe('stretch')
     // The board grows to the height left under the header, and grows past it with its cards; it never shrinks.
     expect(board.style.flex).toBe('1 0 auto')
     expect(board.parentElement!.style.flex).toBe('1 0 auto')
-    for (const lane of lanes()) {
-      expect(lane.style.minHeight).toBe('')
-      expect(lane.style.height).toBe('')
-      expect(lane.style.alignSelf).toBe('')
-    }
   }
 
-  test('every lane, the strips too, stretches to the board, which fills the height left and grows with its cards', () => {
+  test('every lane sits in a full-height cell, and ends at its own cards', () => {
     showBoard(makeTicket({}, { column: 'backlog' }))
     renderWithMantine(<Board />)
-    expect(lanes().map((l) => l.getAttribute('aria-label') ?? l.getAttribute('aria-labelledby'))).toEqual([
+    expect(lanes().map((l) => l.getAttribute('aria-labelledby'))).toEqual([
       'column-backlog',
       'column-ready',
       'column-in_progress',
-      'column-review',
-      'column-done'
+      'column-review'
     ])
-    expectFullHeight(lanes()[0].parentElement!)
-    // No scrolling inside a lane: the board scrolls.
-    for (const lane of lanes()) expect(lane.style.overflowY).toBe('')
+    expectFullHeight(lanes()[0].parentElement!.parentElement!)
+    for (const lane of lanes()) {
+      // The lane sizes to its content: no fixed or stretched height, and no scrolling inside it.
+      expect(lane.style.minHeight).toBe('')
+      expect(lane.style.height).toBe('')
+      expect(lane.style.overflowY).toBe('')
+    }
+  })
+
+  test('an empty lane is a 120 px track with its hint, the others share the rest', () => {
+    showBoard(makeTicket({}, { column: 'backlog' }), makeTicket({}, { column: 'review', phase: 'ready_for_review' }))
+    renderWithMantine(<Board />)
+    const tracks = lanes()[0].parentElement!.parentElement!.style.gridTemplateColumns
+    expect(tracks).toBe('minmax(180px, 1fr) 120px 120px minmax(180px, 1fr)')
+    expect(within(screen.getByRole('region', { name: 'Ready' })).getByText('Drop a ticket here to queue it')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'In progress' })).getByText('Drop a ticket here to start it')).toBeInTheDocument()
+    expect(gridStyle({ backlog: 1, ready: 0, in_progress: 0, review: 1 }).gridTemplateColumns).toBe(tracks)
+  })
+
+  test('lane titles are sentence case at 15 px bold, not uppercase', () => {
+    showBoard(makeTicket({}, { column: 'backlog' }))
+    renderWithMantine(<Board />)
+    for (const name of ['Backlog', 'In progress']) {
+      const h = within(screen.getByRole('region', { name })).getByRole('heading', { level: 3 })
+      expect(h.style.textTransform).toBe('')
+      expect(h.style.fontSize).toContain('0.9375rem')
+      expect(h.style.fontWeight).toBe('700')
+    }
   })
 
   test('lanes have no outline and square corners, a fill of their own, while cards keep their border and shadow', () => {
@@ -598,7 +619,7 @@ describe('lanes', () => {
       expect(lane.style.getPropertyValue('--paper-radius')).toMatch(/^0(px|rem)?$/)
     }
     const fill = (name: string): string => screen.getByRole('region', { name }).style.background
-    for (const name of ['Backlog', 'Ready', 'In progress', 'Review', 'Done']) expect(fill(name)).toContain('--mainbus-surface-sunken')
+    for (const name of ['Backlog', 'Ready', 'In progress', 'Review']) expect(fill(name)).toContain('--mainbus-surface-sunken')
 
     const card = (title: string): HTMLElement => screen.getByRole('button', { name: title }).closest<HTMLElement>('[data-ticket-card]')!
     for (const title of ['Plain', 'Waiting']) {
@@ -609,23 +630,10 @@ describe('lanes', () => {
     expect(card('Waiting').style.border).toContain('--mainbus-attention-border')
   })
 
-  test('Done open over Review keeps its shadow and gets a line at its edge, with still no top or bottom border', () => {
-    showBoard(makeTicket({}, { column: 'done', phase: 'done' }))
-    renderWithMantine(<Board />)
-    const done = screen.getByRole('region', { name: 'Done' })
-    expect(done.style.borderLeft).toBe('')
-    act(() => done.focus())
-    expect(done).toHaveAttribute('data-expanded', 'true')
-    expect(done.style.boxShadow).toContain('--mantine-shadow-md')
-    expect(done.style.borderLeft).toContain('--mainbus-color-card-border')
-    expect(done.style.borderTop).toBe('')
-    expect(done.style.borderBottom).toBe('')
-  })
-
   test("the empty board's placeholder lanes are full height too, with the lanes' look, and the message lies over them", () => {
     useMainbus.setState({ ...initial, workspace, workspaceLoaded: true, boardLoaded: true, tickets: [] }, true)
     renderWithMantine(<Board />)
-    expect(lanes()).toHaveLength(5)
+    expect(lanes()).toHaveLength(4)
     expectFullHeight(lanes()[0].parentElement!)
     for (const lane of lanes()) {
       expect(lane).not.toHaveAttribute('data-with-border')
@@ -634,21 +642,17 @@ describe('lanes', () => {
     expect(screen.getByText(/No tickets in .* yet/).closest('[data-board-empty]')).toHaveAttribute('data-with-border')
   })
 
-  test('the empty board has the real board\'s tracks and fills, Done the strip', () => {
+  test("the empty board has the real board's fills and, with no counts, its full tracks", () => {
     showBoard(makeTicket({}, { column: 'backlog' }))
     const real = renderWithMantine(<Board />)
-    const realLanes = lanes()
-    const realTracks = realLanes[0].parentElement!.style.gridTemplateColumns
-    const realFills = realLanes.map((l) => l.style.background)
-    expect(realTracks).toBe(gridStyle().gridTemplateColumns)
+    const realFills = lanes().map((l) => l.style.background)
     real.unmount()
 
     useMainbus.setState({ ...initial, workspace, workspaceLoaded: true, boardLoaded: true, tickets: [] }, true)
     renderWithMantine(<Board />)
     const empty = lanes()
-    expect(empty[0].parentElement!.style.gridTemplateColumns).toBe(realTracks)
+    expect(empty[0].parentElement!.style.gridTemplateColumns).toBe(gridStyle().gridTemplateColumns)
     expect(empty.map((l) => l.style.background)).toEqual(realFills)
-    expect(empty[4].querySelector('h3')!.style.writingMode).toBe('vertical-rl')
   })
 })
 
@@ -673,146 +677,163 @@ describe('empty states', () => {
     expect(screen.queryByText(/No tickets in .* yet/)).not.toBeInTheDocument()
   })
 
-  test('an empty column has a quiet placeholder', () => {
+  test('an empty column has a hint of its own', () => {
     showBoard(makeTicket({}, { column: 'backlog' }))
     renderWithMantine(<Board />)
-    expect(within(screen.getByRole('region', { name: 'Done' })).getByText('Nothing here')).toBeInTheDocument()
-    expect(within(screen.getByRole('region', { name: 'Backlog' })).queryByText('Nothing here')).not.toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Review' })).getByText('Finished work waits here for you')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Backlog' })).queryByText('New tickets land here')).not.toBeInTheDocument()
   })
 })
 
-describe('the Done column', () => {
-  const done = (): HTMLElement => screen.getByRole('region', { name: 'Done' })
-  const expanded = (): string | null => done().getAttribute('data-expanded')
-  const count = (): string | null => within(done()).getByTestId('column-count').textContent
-  const shipped = (title: string): ReturnType<typeof makeTicket> =>
-    makeTicket({ title }, { column: 'done', phase: 'done' })
+describe('Done: no lane, a link, and search', () => {
+  const shipped = (title: string, number?: number): ReturnType<typeof makeTicket> =>
+    makeTicket({ title, ...(number ? { number } : {}) }, { column: 'done', phase: 'done' })
+  const doneLink = (): HTMLElement | null => document.querySelector<HTMLElement>('[data-done-link]')
 
-  const realMatchMedia = window.matchMedia
-  afterEach(() => {
-    window.matchMedia = realMatchMedia
-    vi.useRealTimers()
-  })
-
-  test('is a closed strip by default, with its title and count, and the count follows a search', async () => {
-    showBoard(shipped('Old work'), shipped('Older work'), makeTicket({ title: 'Fresh' }, { column: 'backlog' }))
+  test('there is no Done lane and no Done card on the board', () => {
+    showBoard(shipped('Old work'), makeTicket({ title: 'Fresh' }, { column: 'backlog' }))
     renderWithMantine(<Board />)
-    expect(expanded()).toBe('false')
-    expect(within(done()).getByRole('heading', { level: 3, name: 'Done' })).toBeInTheDocument()
-    expect(count()).toBe('2')
-    expect(done()).toHaveAccessibleDescription('2 tickets')
-    await userEvent.type(screen.getByRole('textbox', { name: 'Search tickets' }), 'Older')
-    expect(count()).toBe('1')
-    expect(done()).toHaveAccessibleDescription('1 ticket')
+    expect(screen.queryByRole('region', { name: 'Done' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Old work')).not.toBeInTheDocument()
   })
 
-  test('opens on hover and closes after the pointer leaves (the delays are tested in expandOnHover)', () => {
-    vi.useFakeTimers()
+  test('Review ends with Done N · Archive N, which opens the Archive', async () => {
+    showBoard(shipped('Old work'), shipped('Older work'), makeTicket({ title: 'Look' }, { column: 'review', phase: 'ready_for_review' }))
+    useMainbus.setState({ archivedCount: 3 })
+    renderWithMantine(<Board />)
+    expect(within(screen.getByRole('region', { name: 'Review' })).getByRole('button', { name: 'Done 2 · Archive 3' })).toBe(doneLink())
+    await userEvent.click(doneLink()!)
+    expect(useMainbus.getState().archiveOpen).toBe(true)
+    expect(useMainbus.getState().archiveQuery).toBe('')
+  })
+
+  test('the link counts every Done ticket whatever the filters, and is gone when both counts are 0', () => {
     showBoard(shipped('Old work'))
+    const { unmount } = renderWithMantine(<Board />)
+    act(() => useMainbus.getState().setSearch('nothing like it'))
+    expect(doneLink()).toHaveTextContent('Done 1 · Archive 0')
+    unmount()
+    act(() => useMainbus.getState().setSearch(''))
+    showBoard(makeTicket({}, { column: 'backlog' }))
     renderWithMantine(<Board />)
-    fireEvent.pointerEnter(done())
-    act(() => void vi.advanceTimersByTime(160))
-    expect(expanded()).toBe('true')
-    expect(screen.getByRole('button', { name: /Old work/ })).toBeVisible()
-
-    fireEvent.pointerLeave(done())
-    act(() => void vi.advanceTimersByTime(310))
-    expect(expanded()).toBe('false')
+    expect(doneLink()).toBeNull()
   })
 
-  test('opens at once on focus, its cards are then in the tab order, and it closes after focus leaves', async () => {
-    showBoard(shipped('Old work'))
+  test('a search offers the Done tickets it matches as links, three at most', async () => {
+    showBoard(shipped('Login one', 1), shipped('Login two', 2), shipped('Login three', 3), shipped('Login four', 4), makeTicket({ title: 'Other' }, { column: 'backlog' }))
     renderWithMantine(<Board />)
-    act(() => done().focus())
-    expect(expanded()).toBe('true')
-    expect(screen.getByRole('button', { name: /Old work/ })).toBeVisible()
-    await userEvent.tab()
-    expect(document.activeElement).not.toBe(done())
-    expect(done()).toContainElement(document.activeElement as HTMLElement)
-
-    act(() => screen.getByRole('textbox', { name: 'Search tickets' }).focus())
-    expect(expanded()).toBe('true')
-    await vi.waitFor(() => expect(expanded()).toBe('false'))
+    expect(screen.queryByTestId('done-hint')).not.toBeInTheDocument()
+    await userEvent.type(screen.getByRole('textbox', { name: 'Search tickets' }), 'Login')
+    const hint = screen.getByTestId('done-hint')
+    expect(hint).toHaveTextContent('Done: #1 Login one, #2 Login two, #3 Login three and 1 more')
+    await userEvent.click(within(hint).getByRole('button', { name: '#2 Login two' }))
+    expect(useMainbus.getState().currentTicketId).toBe(useMainbus.getState().tickets.find((t) => t.number === 2)!.id)
   })
 
-  test('closed, its cards are hidden from sight, the tab order and screen readers', async () => {
-    const review = makeTicket({ title: 'Look at me' }, { column: 'review', phase: 'ready_for_review' })
-    showBoard(review, shipped('Old work'))
+  test('Enter on a #N search that names exactly one Done ticket opens it; typing alone does not', async () => {
+    const old = shipped('Old work', 12)
+    showBoard(old, makeTicket({ title: 'Other' }, { column: 'backlog' }))
     renderWithMantine(<Board />)
-    const card = screen.getByText('Old work')
-    expect(card).not.toBeVisible()
-    expect(card.closest('[inert]')).not.toBeNull()
-    expect(screen.queryByRole('button', { name: /Old work/ })).not.toBeInTheDocument()
-    // Tab out of Review (its card's handle is its last stop) lands on the strip itself, not on a card in it.
-    screen.getByRole('button', { name: /Move ticket #/ }).focus()
-    await userEvent.tab()
-    expect(done()).toHaveFocus()
+    const box = screen.getByRole('textbox', { name: 'Search tickets' })
+    await userEvent.type(box, '#12')
+    expect(useMainbus.getState().currentTicketId).toBeNull()
+    await userEvent.type(box, '{Enter}')
+    expect(useMainbus.getState().currentTicketId).toBe(old.id)
   })
 
-  test('shows a working indicator while a move to Done is cleaning up, gone when the engine answers', async () => {
-    for (const answer of ['moved', 'dirty'] as const) {
-      const ticket = makeTicket({ title: 'Ship me' }, { column: 'review', phase: 'ready_for_review' })
-      showBoard(ticket)
-      let settle: (value: string) => void = () => {}
-      mockInvoke.mockImplementation((command: string) =>
-        command === 'ticket.move' ? new Promise((resolve) => (settle = resolve)) : Promise.resolve({ tickets: [ticket] })
-      )
-      const { unmount } = renderWithMantine(<Board />)
-      expect(within(done()).queryByTestId('done-working')).not.toBeInTheDocument()
-      drag(ticket.id, 'done')
-      expect(within(done()).getByTestId('done-working')).toHaveTextContent('Cleaning up')
-      await act(async () => settle(answer))
-      await vi.waitFor(() => expect(within(done()).queryByTestId('done-working')).not.toBeInTheDocument())
-      unmount()
-    }
-  })
-
-  test('Move to Done from the card menu leaves focus on the card, in Done opened', async () => {
-    const ticket = makeTicket({ title: 'Menu me' }, { column: 'review', phase: 'ready_for_review' })
-    showBoard(ticket)
-    mockInvoke.mockImplementation((command: string) => (command === 'ticket.move' ? new Promise(() => {}) : Promise.resolve({ tickets: [ticket] })))
-    renderWithMantine(<Board />)
-    screen.getByRole('button', { name: /Menu me/ }).focus()
-    await userEvent.keyboard('{Shift>}{F10}{/Shift}')
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Move to Done' }))
-    await vi.waitFor(() => expect(within(done()).getByRole('button', { name: /Menu me/ })).toHaveFocus())
-    expect(expanded()).toBe('true')
-  })
-
-  test.each([
-    [false, /width 150ms/],
-    [true, /^none$/]
-  ])('with reduced motion %s, the transition is %s', (reduce, transition) => {
-    window.matchMedia = ((query: string) => ({
-      matches: reduce && query.includes('prefers-reduced-motion'),
-      media: query,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      addListener: () => {},
-      removeListener: () => {},
-      dispatchEvent: () => false,
-      onchange: null
-    })) as unknown as typeof window.matchMedia
-    showBoard(shipped('Old work'))
-    renderWithMantine(<Board />)
-    expect(done().style.transition).toMatch(transition)
-    act(() => done().focus())
-    expect(expanded()).toBe('true')
-    expect(done().style.transition).toMatch(transition)
-  })
-
-  test('has no axe violations, closed or open', async () => {
+  test('has no axe violations', async () => {
     showBoard(shipped('Old work'), makeTicket({}, { column: 'backlog' }))
+    useMainbus.setState({ archivedCount: 1 })
     renderWithMantine(<Board />)
     await expectNoAxeViolations()
-    act(() => done().focus())
-    expect(expanded()).toBe('true')
-    await expectNoAxeViolations()
+  })
+})
+
+describe('Backlog shows five cards, then Show N more', () => {
+  const seven = (): ReturnType<typeof makeTicket>[] =>
+    Array.from({ length: 7 }, (_, i) => makeTicket({ number: i + 1, title: `Card ${i + 1}` }, { column: 'backlog' }))
+  const backlog = (): HTMLElement => screen.getByRole('region', { name: 'Backlog' })
+
+  test('shows the first five, toggles to all and back, and counts all seven', async () => {
+    showBoard(...seven())
+    renderWithMantine(<Board />)
+    expect(within(backlog()).getAllByRole('button', { name: /^Card \d/ })).toHaveLength(5)
+    expect(within(backlog()).getByTestId('column-count')).toHaveTextContent('7')
+    await userEvent.click(within(backlog()).getByRole('button', { name: 'Show 2 more' }))
+    expect(within(backlog()).getAllByRole('button', { name: /^Card \d/ })).toHaveLength(7)
+    await userEvent.click(within(backlog()).getByRole('button', { name: 'Show fewer' }))
+    expect(within(backlog()).getAllByRole('button', { name: /^Card \d/ })).toHaveLength(5)
+  })
+
+  test('five cards or fewer have no link; a search shows every match', async () => {
+    showBoard(...seven().slice(0, 5))
+    const { unmount } = renderWithMantine(<Board />)
+    expect(screen.queryByRole('button', { name: /^Show / })).not.toBeInTheDocument()
+    unmount()
+    showBoard(...seven())
+    renderWithMantine(<Board />)
+    await userEvent.type(screen.getByRole('textbox', { name: 'Search tickets' }), 'Card')
+    expect(within(backlog()).getAllByRole('button', { name: /^Card \d/ })).toHaveLength(7)
+    expect(screen.queryByRole('button', { name: /^Show / })).not.toBeInTheDocument()
+  })
+
+  test('a card dropped below the fifth shown Backlog card goes above the sixth, not to the very bottom', () => {
+    const cards = seven()
+    const incoming = makeTicket({ number: 9, title: 'Incoming' }, { column: 'ready' })
+    showBoard(...cards, incoming)
+    mockInvoke.mockResolvedValue('moved')
+    renderWithMantine(<Board />)
+    const event = {
+      active: { id: incoming.id, rect: { current: { translated: { top: 100000, height: 10 } } } },
+      over: { id: 'backlog' }
+    } as unknown as DragEndEvent
+    act(() => onDragEnd(event))
+    expect(mockInvoke).toHaveBeenCalledWith('ticket.move', incoming.id, 'backlog', cards[5]!.id)
+  })
+
+  test('moving a card into Backlog from its menu opens the lane so the card shows', async () => {
+    const cards = seven()
+    const mine = makeTicket({ number: 8, title: 'Arrives' }, { column: 'ready' })
+    showBoard(...cards, mine)
+    mockInvoke.mockImplementation(async (command: string) => (command === 'ticket.move' ? 'moved' : { tickets: [...cards, { ...mine, manualColumn: 'backlog', state: { ...mine.state, column: 'backlog' } }] }))
+    renderWithMantine(<Board />)
+    screen.getByRole('button', { name: /Arrives/ }).focus()
+    await userEvent.keyboard('{Shift>}{F10}{/Shift}')
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Move to Backlog' }))
+    await vi.waitFor(() => expect(within(screen.getByRole('region', { name: 'Backlog', hidden: true })).getByText('Arrives')).toBeInTheDocument())
+  })
+})
+
+describe('the header rows', () => {
+  test('row 1 has the name, path, fleet text, Unattended and New ticket; row 2 the search then All / Mine / Agents\'', () => {
+    useMainbus.setState({
+      ...initial,
+      workspace,
+      workspaceLoaded: true,
+      tickets: [makeTicket({}, { column: 'backlog' })],
+      workspaces: [
+        { ...workspace, active: true, needsYou: 1, working: 2, waiting: 2, idle: 0 },
+        { ...workspace, id: 'w2', name: 'other', active: true, needsYou: 0, working: 1, waiting: 0, idle: 3 }
+      ]
+    }, true)
+    renderWithMantine(<Board />)
+    const main = screen.getByTestId('board-header-main')
+    const filters = screen.getByTestId('board-filter-row')
+    expect(main.compareDocumentPosition(filters) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(main).getByRole('heading', { level: 2, name: workspace.name })).toBeInTheDocument()
+    expect(within(main).getByText(workspace.repoPath)).toBeInTheDocument()
+    expect(within(main).getByText('3 working · 3 idle')).toHaveAttribute('data-fleet')
+    expect(within(main).getByRole('switch', { name: 'Unattended' })).toBeInTheDocument()
+    expect(within(main).getByRole('button', { name: 'New ticket' })).toBeInTheDocument()
+    expect(within(filters).getByRole('textbox', { name: 'Search tickets' })).toBeInTheDocument()
+    const labels = within(filters).getAllByRole('radio').map((r) => r.getAttribute('value'))
+    expect(labels).toEqual(['all', 'mine', 'agents'])
+    expect(screen.queryByText(/local tickets|just added/)).not.toBeInTheDocument()
   })
 })
 
 describe('no Needs you lane; the inbox above the lanes', () => {
-  const board = (): HTMLElement => screen.getByRole('region', { name: 'In progress' }).parentElement!
+  const board = (): HTMLElement => screen.getByRole('region', { name: 'In progress' }).parentElement!.parentElement!
   const waiting = (title: string): ReturnType<typeof makeTicket> =>
     makeTicket({ title }, { column: 'needs_you', phase: 'waiting_on_you', agentStatus: 'waiting_on_you' })
   const item = (n: number): NeedsYouItem => ({
@@ -844,7 +865,7 @@ describe('no Needs you lane; the inbox above the lanes', () => {
     const inProgress = screen.getByRole('region', { name: 'In progress' })
     expect(within(inProgress).getByText('Which database?')).toBeInTheDocument()
     expect(within(inProgress).getByTestId('column-count')).toHaveTextContent('1')
-    expect(board().style.gridTemplateColumns).toBe(gridStyle().gridTemplateColumns)
+    expect(board().style.gridTemplateColumns).toBe(gridStyle({ backlog: 1, ready: 0, in_progress: 1, review: 0 }).gridTemplateColumns)
   })
 
   test('a stored Needs you lane on a ticket of the user shows in In progress too, and a move into it shows there', () => {
@@ -872,25 +893,6 @@ describe('no Needs you lane; the inbox above the lanes', () => {
     renderWithMantine(<Board />)
     expect(screen.getByText('Nothing needs you')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { level: 3, name: /Needs you/ })).not.toBeInTheDocument()
-  })
-
-  test('Done opens to exactly one full column', () => {
-    const style = gridStyle() as Record<string, string>
-    const fullTracks = (style['gridTemplateColumns']!.match(/minmax\(120px, 1fr\)/g) ?? []).length
-    const strips = 5 - fullTracks
-    expect(fullTracks).toBe(4)
-    // Evaluated for a 1440 px board with 12 px gaps and the 44 px strip.
-    const [width, gap, stripWidth] = [1440, 12, 44]
-    const expr = style['--column-width']!
-      .replace(/^max\(120px, calc\((.*)\)\)$/, '$1')
-      .replaceAll('100cqw', String(width))
-      .replaceAll('var(--strip)', String(stripWidth))
-      .replaceAll('var(--mantine-spacing-sm)', String(gap))
-    expect(expr).toMatch(/^[\d\s()*/+-]+$/)
-    const doneOpen = Number(new Function(`return ${expr}`)())
-    // Each full track's share of what the strips and the gaps leave.
-    expect(doneOpen).toBeCloseTo((width - strips * stripWidth - 4 * gap) / fullTracks)
-    expect(style['--strip']).toBe(`${stripWidth}px`)
   })
 
   test.each([
@@ -1025,7 +1027,7 @@ describe('the header and the column titles stay in sight while the board scrolls
     expect(within(header).getByRole('button', { name: 'New ticket' })).toBeInTheDocument()
   })
 
-  test('each column title row, and and the closed Done strip, is sticky under the header on the lane fill', () => {
+  test('each column title row is sticky under the header on the lane fill', () => {
     showBoard(makeTicket({}, { column: 'backlog' }))
     renderWithMantine(<Board />)
     const sticky = (name: string): HTMLElement => {
@@ -1041,16 +1043,14 @@ describe('the header and the column titles stay in sight while the board scrolls
       expect(title.style.background).toContain('--mainbus-surface-sunken')
       expect(title).toContainElement(within(screen.getByRole('region', { name })).getByTestId('column-count'))
     }
-    // The strips: the count and the vertical title stay together.
-    expect(sticky('Done').style.background).toContain('--mainbus-surface-sunken')
     // A lane that clipped with overflow hidden would be the scroll container the title sticks in.
-    expect(screen.getByRole('region', { name: 'Done' }).style.overflow).not.toBe('hidden')
+    expect(screen.getByRole('region', { name: 'Backlog' }).style.overflow).not.toBe('hidden')
   })
 
   test('the columns do not scroll sideways themselves, so the titles can stick, and keep their smallest width', () => {
     const style = gridStyle()
     expect(style.overflowX).toBe('clip')
-    expect(String(style.minWidth)).toContain('120px')
+    expect(String(style.minWidth)).toContain('180px')
   })
 
   test('a card scrolled into view stops below the header and the titles', () => {
@@ -1065,96 +1065,11 @@ describe('the header and the column titles stay in sight while the board scrolls
 })
 
 describe('the Archive on the board', () => {
-  const shipped = (title: string): ReturnType<typeof makeTicket> => makeTicket({ title, manualColumn: 'done' }, { column: 'done', phase: 'done' })
-  const done = (): HTMLElement => screen.getByRole('region', { name: 'Done' })
   let archivedMatches: { tickets: { id: string; number: number; title: string }[]; total: number }
 
   beforeEach(() => {
     archivedMatches = { tickets: [], total: 0 }
     mockInvoke.mockImplementation(async (command: string) => (command === 'archive.list' ? archivedMatches : { tickets: useMainbus.getState().tickets, archived: 0 }))
-  })
-
-  test('an open Done shows Archive (N), which opens the Archive; it is not there closed or with nothing archived', async () => {
-    showBoard(shipped('Old work'))
-    useMainbus.setState({ archivedCount: 3 })
-    renderWithMantine(<Board />)
-    expect(screen.queryByRole('button', { name: /^Archive \(/ })).not.toBeInTheDocument()
-    act(() => done().focus())
-    await userEvent.click(screen.getByRole('button', { name: 'Archive (3)' }))
-    expect(useMainbus.getState().archiveOpen).toBe(true)
-    expect(useMainbus.getState().archiveQuery).toBe('')
-  })
-
-  describe('Archive older…', () => {
-    let countFor: Record<number, number>
-    beforeEach(() => {
-      countFor = { 7: 5, 14: 3, 30: 0, 90: 0 }
-      mockInvoke.mockImplementation(async (command: string, ...args: unknown[]) => {
-        if (command === 'archive.countOlder') return countFor[args[0] as number]
-        if (command === 'archive.olderThan') return { id: 'b1', workspaceId: 'w', kind: 'bulk', olderThanDays: args[0], count: countFor[args[0] as number], createdAt: '' }
-        return { tickets: useMainbus.getState().tickets, archived: 0 }
-      })
-    })
-
-    test('shows the count for the chosen age, and confirming archives that age and announces it', async () => {
-      showBoard(shipped('Old work'))
-      renderWithMantine(<Board />)
-      act(() => done().focus())
-      await userEvent.click(screen.getByRole('button', { name: 'Archive older…' }))
-
-      expect(await screen.findByText('3 Done tickets reached Done more than 14 days ago.')).toBeInTheDocument()
-      await userEvent.click(screen.getByText('7 days'))
-      expect(await screen.findByText('5 Done tickets reached Done more than 7 days ago.')).toBeInTheDocument()
-      expect(mockInvoke).toHaveBeenCalledWith('archive.countOlder', 7)
-
-      await userEvent.click(screen.getByRole('button', { name: 'Archive 5 tickets' }))
-      await vi.waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('archive.olderThan', 7))
-      await vi.waitFor(() => expect(useMainbus.getState().announcement?.text).toBe('Archived 5 Done tickets'))
-      await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    })
-
-    test('a zero count disables the confirm button and nothing is archived', async () => {
-      showBoard(shipped('Old work'))
-      renderWithMantine(<Board />)
-      act(() => done().focus())
-      await userEvent.click(screen.getByRole('button', { name: 'Archive older…' }))
-      await userEvent.click(await screen.findByText('30 days'))
-
-      expect(await screen.findByText('No Done tickets reached Done more than 30 days ago.')).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Archive' })).toBeDisabled()
-      expect(mockInvoke).not.toHaveBeenCalledWith('archive.olderThan', expect.anything())
-    })
-
-    test('there is no button without Done tickets', () => {
-      showBoard()
-      renderWithMantine(<Board />)
-      act(() => done().focus())
-      expect(screen.queryByRole('button', { name: 'Archive older…' })).not.toBeInTheDocument()
-    })
-  })
-
-  test('with nothing archived there is no Archive button', () => {
-    showBoard(shipped('Old work'))
-    renderWithMantine(<Board />)
-    act(() => done().focus())
-    expect(screen.queryByRole('button', { name: /^Archive \(/ })).not.toBeInTheDocument()
-  })
-
-  test("the card menu's Archive is only on Done cards, and archives that ticket, announcing it", async () => {
-    const old = shipped('Old work')
-    const fresh = makeTicket({ title: 'Fresh' }, { column: 'backlog' })
-    showBoard(old, fresh)
-    renderWithMantine(<Board />)
-    act(() => done().focus())
-    fireEvent.contextMenu(screen.getByRole('button', { name: /Old work/ }))
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Archive' }))
-    await vi.waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('ticket.archive', [old.id]))
-    await vi.waitFor(() => expect(useMainbus.getState().announcement?.text).toBe(`Archived #${old.number} Old work`))
-    await userEvent.keyboard('{Escape}')
-
-    fireEvent.contextMenu(screen.getByRole('button', { name: /Fresh/ }))
-    await screen.findByRole('menuitem', { name: 'Move to Done' })
-    expect(screen.queryByRole('menuitem', { name: 'Archive' })).not.toBeInTheDocument()
   })
 
   test('a search says how many archived tickets match, and the link opens the Archive with that search', async () => {

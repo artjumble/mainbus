@@ -1,6 +1,6 @@
 import { ActionIcon, Badge, Button, Center, FileButton, Flex, Group, Loader, Stack, Text, Title, UnstyledButton } from '@mantine/core'
 import { useState, type ReactElement } from 'react'
-import type { NewAttachment, WorkspaceSummary } from '../../../shared/api'
+import type { NewAttachment } from '../../../shared/api'
 import { IMAGES_PER_MESSAGE, whyNotSendable } from '../../../shared/attachments'
 import type { Decision } from '../../../shared/domain'
 import { effortLabel } from '../../../shared/models'
@@ -22,15 +22,6 @@ export const PANEL_WIDTH = DEFAULT_PANEL_WIDTH
 export const STRIP_WIDTH = 44
 
 export const EMPTY_TEXT = "Ask me to draft tickets, or about what's happening on the board."
-
-/**
- * The Fleet line's numbers, of agents across every workspace: working, waiting on you, and idle (open but paused or
- * queued).
- */
-export function fleetCounts(workspaces: WorkspaceSummary[]): { working: number; needYou: number; idle: number } {
-  const sum = (pick: (w: WorkspaceSummary) => number): number => workspaces.reduce((total, w) => total + pick(w), 0)
-  return { working: sum((w) => w.working), needYou: sum((w) => w.needsYou), idle: sum((w) => w.idle) }
-}
 
 /** The orchestrator's thread has no decision cards of its own: the pending ones are pinned above it. */
 const NO_DECISIONS: Decision[] = []
@@ -55,7 +46,6 @@ export function OrchestratorPanel({ open, onOpenChange }: Props): ReactElement {
   const workspaceName = useMainbus((s) => s.workspace?.name ?? 'no workspace')
   const workspaces = useMainbus((s) => s.workspaces)
   const focusedId = useMainbus((s) => s.workspace?.id)
-  const fleet = fleetCounts(workspaces)
   // The images of the message being written; kept while the panel is collapsed.
   const [images, setImages] = useState<NewAttachment[]>([])
 
@@ -160,9 +150,6 @@ export function OrchestratorPanel({ open, onOpenChange }: Props): ReactElement {
           <span aria-hidden>›</span>
         </ActionIcon>
       </Group>
-      <Text size="xs" c="dimmed" ta="center" py={6} data-fleet>
-        {`Fleet: ${fleet.working} working · ${fleet.needYou} need you · ${fleet.idle} idle`}
-      </Text>
       <NeedsYouPointer />
       {thread === null ? (
         <Center flex={1}>

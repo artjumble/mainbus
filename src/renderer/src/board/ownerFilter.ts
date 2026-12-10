@@ -5,9 +5,9 @@ import type { BoardTicket } from '../store'
 export type OwnerFilter = 'mine' | 'agents' | 'all'
 
 export const OWNER_FILTERS: { value: OwnerFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
   { value: 'mine', label: 'Mine' },
-  { value: 'agents', label: "Agents'" },
-  { value: 'all', label: 'All' }
+  { value: 'agents', label: "Agents'" }
 ]
 
 const key = (workspaceId: string): string => `mainbus.ownerFilter.${workspaceId}`

@@ -240,16 +240,17 @@ describe('Delete… on the board', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /Plain/ })).toHaveFocus())
   })
 
-  test('after closing from the board, focus goes to the Done lane', async () => {
+  test('after closing from the board, focus goes to the Done link', async () => {
     const ticket = makeTicket({ title: 'Plain', number: 7 }, { column: 'backlog' })
-    useMainbus.setState({ workspace, workspaceLoaded: true, tickets: [ticket] })
+    // The engine's answer isn't read back here, so a Done ticket already on the board gives the link to land on.
+    useMainbus.setState({ workspace, workspaceLoaded: true, tickets: [ticket, makeTicket({ number: 8 }, { column: 'done', phase: 'done' })] })
     renderWithMantine(<Board />)
     fireEvent.contextMenu(screen.getByRole('button', { name: /Plain/ }))
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete…' }))
     const dialog = await screen.findByRole('dialog', { name: 'Delete #7?' })
     await userEvent.click(within(dialog).getByRole('button', { name: "Move to Done as Won't do" }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    await waitFor(() => expect(document.activeElement).toBe(document.querySelector('[data-done-lane]')))
+    await waitFor(() => expect(document.activeElement).toBe(document.querySelector('[data-done-link]')))
   })
 
   test('a running card has no drag handle but an actions button that holds only Delete…', async () => {

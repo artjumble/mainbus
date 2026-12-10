@@ -10,12 +10,12 @@ import { displayRank, slotCenter, slotIn } from './reorder'
 vi.mock('../api', () => ({ invoke: vi.fn(), onEngineEvent: vi.fn(), openFolder: vi.fn() }))
 
 const initial = useMainbus.getState()
-const COLUMN_IDS = ['backlog', 'ready', 'in_progress', 'review', 'done']
+const COLUMN_IDS = ['backlog', 'ready', 'in_progress', 'review']
 
 /** jsdom has no layout: columns side by side, and the cards of each stacked 90 px apart in the order of the DOM. */
 function layOut(): void {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    const labelled = this.getAttribute('aria-labelledby')
+    const labelled = this.getAttribute('aria-labelledby') ?? this.querySelector(':scope > section[aria-labelledby]')?.getAttribute('aria-labelledby') ?? null
     if (labelled) return new DOMRect(COLUMN_IDS.indexOf(labelled.replace('column-', '')) * 240, 0, 220, 600)
     const section = this.closest('section')
     const column = COLUMN_IDS.indexOf(section?.getAttribute('aria-labelledby')?.replace('column-', '') ?? '')
