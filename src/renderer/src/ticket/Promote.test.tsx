@@ -124,6 +124,7 @@ describe('the Make a ticket button and the links between the tickets', () => {
     original.promotion = { from: null, to: { id: created.id, number: 2, title: 'Speed up login', archived: false } }
     useMainbus.setState({ tickets: [original, created] })
     renderWithMantine(<TicketView />)
+    await userEvent.click(await screen.findByRole('tab', { name: 'Brief' }))
     expect(await screen.findByText('Ticket made from this report:')).toBeInTheDocument()
     expect(promoteButton()).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: '#2 Speed up login' }))

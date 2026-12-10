@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { invoke } from '../api'
-import { ContextPane } from '../ticket/ContextPane'
+import { Activity, ContextPane } from '../ticket/ContextPane'
 import { useMainbus } from '../store'
 import { makeTicket, renderWithMantine } from '../test-utils'
 import { NewTicketModal } from './NewTicketModal'
@@ -78,7 +78,7 @@ describe('the ticket view picker', () => {
         { id: 'n2', at: '2026-10-31T11:00:00.000Z', kind: 'unblocked', via: null, blockers: [{ number: 1, title: 'Schema' }, { number: 2, title: 'Api' }] }
       ]
     })
-    renderWithMantine(<ContextPane ticket={t} />)
+    renderWithMantine(<Activity ticket={t} events={[]} decisions={[]} />)
     const activity = screen.getByRole('region', { name: 'Activity' })
     expect(within(activity).getByText('Started while blocked by #1 (you chose to start anyway)')).toBeInTheDocument()
     expect(within(activity).getByText('Unblocked: #1, #2 are Done')).toBeInTheDocument()

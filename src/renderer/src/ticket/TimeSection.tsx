@@ -17,7 +17,7 @@ export function useTicketTime(ticketId: string, events: StoredEvent[], enabled: 
     if (!enabled) return
     let live = true
     invoke('ticket.time', ticketId)
-      .then((t) => live && setTime(t))
+      .then((t) => live && t && setTime(t))
       .catch(() => {})
     return () => {
       live = false

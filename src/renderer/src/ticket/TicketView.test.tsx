@@ -58,10 +58,10 @@ beforeEach(() => {
 test('the header shows number, title, phase and source, and links back to the board', async () => {
   show({ phase: 'implementing', agentStatus: 'working', column: 'in_progress' })
   renderWithMantine(<TicketView />)
-  expect(screen.getByText('#12')).toBeInTheDocument()
+  // The meta line: status, then number, kind and run settings.
+  expect(screen.getByText(/^#12 · Change/)).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'Add dark mode' })).toBeInTheDocument()
   expect(screen.getByText('Implementing')).toBeInTheDocument()
-  expect(screen.getByText('Change')).toBeInTheDocument()
   expect(screen.queryByText('Source: Local')).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: '← mainbus board' }))
   expect(useMainbus.getState().currentTicketId).toBeNull()
@@ -198,8 +198,8 @@ test('with no run, Start and a first-message composer show; the first send start
   renderWithMantine(<TicketView />)
   expect(await screen.findByRole('button', { name: 'Start' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Run settings…' })).toBeInTheDocument()
-  expect(screen.getByRole('textbox', { name: 'First message (starts the lineup)' })).toBeInTheDocument()
-  await userEvent.type(screen.getByLabelText('First message (starts the lineup)'), 'Begin with the header')
+  expect(screen.getByRole('textbox', { name: /^Message the .* \(starts run 1\)$/ })).toBeInTheDocument()
+  await userEvent.type(screen.getByLabelText(/^Message the .* \(starts run 1\)$/), 'Begin with the header')
   await userEvent.click(screen.getByRole('button', { name: /^Send/ }))
   const calls = mockInvoke.mock.calls.map((c) => c.slice(0, 3)).filter(([cmd]) => String(cmd).startsWith('agent.'))
   expect(calls).toEqual([
@@ -218,7 +218,7 @@ test('Start alone starts the agent', async () => {
 test('while an agent exists the composer sends a message to it', async () => {
   const ticket = show({ phase: 'implementing', agentStatus: 'working', column: 'in_progress' }, strip('i'))
   renderWithMantine(<TicketView />)
-  await userEvent.type(await screen.findByLabelText('Message the Implementer'), 'Use tabs')
+  await userEvent.type(await screen.findByLabelText(/^Reply to the Implementer/), 'Use tabs')
   await userEvent.click(screen.getByRole('button', { name: /^Send/ }))
   expect(mockInvoke).toHaveBeenCalledWith('agent.send', ticket.id, 'Use tabs')
   expect(mockInvoke).not.toHaveBeenCalledWith('agent.start', ticket.id)
@@ -313,7 +313,7 @@ test.each(['failed', 'handed_off'] as const)('after a %s run, Start again and a 
   expect(await screen.findByRole('button', { name: 'Start again' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Start' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument()
-  await userEvent.type(screen.getByLabelText('Message to start a new run'), 'Try again')
+  await userEvent.type(screen.getByLabelText(/^Reply to the .* \(starts run \d+\)$/), 'Try again')
   await userEvent.click(screen.getByRole('button', { name: /^Send/ }))
   expect(agentCalls()).toEqual([
     ['agent.start', ticket.id],
@@ -334,10 +334,10 @@ test('while the board is moving the ticket, it stays as it was and cannot be sta
   renderWithMantine(<TicketView />)
   expect(await screen.findByRole('button', { name: 'Start again' })).toBeDisabled()
   expect(screen.getByText('Ready for review')).toBeInTheDocument()
-  await userEvent.type(screen.getByLabelText('Message to start a new run'), 'Try again')
+  await userEvent.type(screen.getByLabelText(/^Reply to the .* \(starts run \d+\)$/), 'Try again')
   await userEvent.click(screen.getByRole('button', { name: /^Send/ }))
   expect(agentCalls()).toEqual([])
-  expect(screen.getByLabelText('Message to start a new run')).toHaveValue('Try again')
+  expect(screen.getByLabelText(/^Reply to the .* \(starts run \d+\)$/)).toHaveValue('Try again')
 })
 
 test('a done ticket shows neither Start nor a composer', async () => {
@@ -358,7 +358,7 @@ test('a retry after a failed send does not start the agent twice', async () => {
     return undefined
   })
   renderWithMantine(<TicketView />)
-  await userEvent.type(await screen.findByLabelText('First message (starts the lineup)'), 'Go')
+  await userEvent.type(await screen.findByLabelText(/^Message the .* \(starts run 1\)$/), 'Go')
   await userEvent.click(screen.getByRole('button', { name: /^Send/ }))
   expect(await screen.findByText('not delivered')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: /^Send/ }))
@@ -375,7 +375,7 @@ test('Start and the first-message send share one busy flag, so the agent starts 
     return Promise.resolve(undefined)
   })
   renderWithMantine(<TicketView />)
-  const box = await screen.findByLabelText('First message (starts the lineup)')
+  const box = await screen.findByLabelText(/^Message the .* \(starts run 1\)$/)
   await userEvent.click(screen.getByRole('button', { name: 'Start' }))
   expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled()
   await userEvent.type(box, 'Hello')
@@ -462,7 +462,7 @@ test('the lineup strip shows the run’s roles in order with their status, the a
 test('the composer and the controls name the active role', async () => {
   show({ phase: 'reviewing', agentStatus: 'waiting_on_you', column: 'needs_you' }, strip('r', 'waiting_on_you'))
   renderWithMantine(<TicketView />)
-  expect(await screen.findByLabelText('Message the Reviewer')).toBeInTheDocument()
+  expect(await screen.findByLabelText(/^Reply to the Reviewer/)).toBeInTheDocument()
   const lineup = screen.getByRole('list', { name: 'Lineup' })
   expect(within(lineup).getByText('Waiting on you')).toBeInTheDocument()
 })
@@ -474,8 +474,9 @@ test('with no active role the controls row names none', async () => {
   const lineup = screen.getByRole('list', { name: 'Lineup' })
   expect(within(lineup).getAllByText('Not started')).toHaveLength(3)
   expect(within(lineup).queryByRole('listitem', { current: 'step' })).not.toBeInTheDocument()
-  // Only the strip names the roles.
-  expect(screen.getAllByText('Implementer')).toHaveLength(1)
+  // Only the strip and the summary's lineup name the roles; nothing names an active one.
+  expect(screen.getAllByText('Implementer')).toHaveLength(2)
+  expect(screen.getByRole('textbox', { name: /^Message the .* \(starts run 1\)$/ })).toBeInTheDocument()
 })
 
 describe('Run settings', () => {
@@ -754,7 +755,7 @@ describe('View previous run', () => {
     expect(within(view).getByText('Previous run of the Implementer · read-only')).toBeInTheDocument()
     expect(within(view).getByText('The old agent looped.')).toBeInTheDocument()
     expect(screen.queryByText('The new agent starts afresh.')).not.toBeInTheDocument()
-    expect(screen.queryByRole('textbox', { name: /^Message/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: /^Reply to the/ })).not.toBeInTheDocument()
     for (const name of ['Stop', 'Pause', 'Replace…', 'Send']) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
     }
@@ -764,13 +765,15 @@ describe('View previous run', () => {
     await userEvent.click(screen.getByRole('button', { name: '← Back to the live thread' }))
     expect(screen.getByText('The new agent starts afresh.')).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Previous run of the Implementer' })).not.toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: /^Message/ })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: /^Reply to the/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
   })
 
   test('the Activity link to the previous run opens it too', async () => {
     await openReplaced()
     await userEvent.click(screen.getByRole('button', { name: '← Back to the live thread' }))
+    // The Activity is on the Usage and time tab; its link goes back to the Conversation tab with the run open.
+    await userEvent.click(screen.getByRole('tab', { name: /^Usage and time/ }))
     const activity = screen.getByRole('region', { name: 'Activity' })
     await userEvent.click(within(activity).getByRole('button', { name: 'View previous run' }))
     expect(screen.getByRole('region', { name: 'Previous run of the Implementer' })).toBeInTheDocument()
@@ -845,7 +848,7 @@ describe('wireframe pass', () => {
     renderWithMantine(<TicketView />)
     const live = await screen.findByText('Implementer is editing src/export.ts')
     expect(live.closest('[role="status"]')).not.toBeNull()
-    expect(screen.getByLabelText('Message the Implementer')).toHaveAttribute('placeholder', 'Steer it, answer a question, add context')
+    expect(screen.getByLabelText(/^Reply to the Implementer/)).toHaveAttribute('placeholder', 'Steer it, answer a question, add context')
     expect(ticket.id).toBeTruthy()
   })
 
@@ -857,7 +860,7 @@ describe('wireframe pass', () => {
     expect(screen.getByText('Past runs on this ticket appear in the activity timeline.')).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Start' })).toHaveLength(1)
     expect(screen.getAllByRole('button', { name: 'Run settings…' })).toHaveLength(1)
-    expect(screen.getByLabelText('First message (starts the lineup)')).toHaveAttribute('placeholder', 'Optional instructions for the lineup')
+    expect(screen.getByLabelText(/^Message the .* \(starts run 1\)$/)).toHaveAttribute('placeholder', 'Optional instructions for the lineup')
     expect(screen.getByRole('button', { name: 'Send and start' })).toBeInTheDocument()
   })
 })
