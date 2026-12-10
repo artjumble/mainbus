@@ -6,7 +6,6 @@ import { waitingLabel } from '../../../shared/hold'
 import { agentsMayAct } from '../../../shared/owner'
 import { queuedLabel } from '../../../shared/queue'
 import type { BoardTicket } from '../store'
-import { BoardAnswer } from './BoardAnswer'
 import { cardMeta, phaseLabel, type MetaTone } from './cardMeta'
 import { WontDoReason } from './WontDoBadge'
 import { WRAPPING_CHIP } from './chipStyles'
@@ -244,12 +243,11 @@ export const TicketCard = memo(function TicketCard({ ticket, cleaningUp = false,
           <WontDoReason outcome={ticket.outcome} lineClamp={2} />
         </div>
       )}
-      {(state.column === 'needs_you' || state.pausedByLimit) && state.summary && (
+      {state.pausedByLimit && state.summary && (
         <Text size="xs" c="dimmed" mt={6} lineClamp={1}>
           {state.summary}
         </Text>
       )}
-      {state.column === 'needs_you' && <BoardAnswer decisions={ticket.pendingDecisions} />}
     </Paper>
   )
 })

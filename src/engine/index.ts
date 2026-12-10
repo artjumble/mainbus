@@ -817,7 +817,11 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
     const rankFor = async (id: string, column: Exclude<Column, 'done'>, before: unknown): Promise<number | undefined> => {
       const owned = await repos.tickets.get(id)
       // An agent's ticket takes its lane from its runs: only the user's own tickets are placed in the other lanes.
-      if (!lanesFor(owned).includes(column)) throw new Error(`#${owned.number} is an agent's ticket; its ${COLUMNS[column]} lane comes from its runs`)
+      if (!lanesFor(owned).includes(column)) throw new Error(
+          agentsMayAct(owned)
+            ? `#${owned.number} is an agent's ticket; its ${COLUMNS[column]} lane comes from its runs`
+            : `#${owned.number} can't be put in ${COLUMNS[column]}: the board has no such lane for a ticket of yours`
+        )
       if (before !== undefined && before !== null && typeof before !== 'string') throw new Error('before must be a ticket id or null')
       if (typeof before === 'string' && isRanked(column)) {
         const inColumn = await columnInOrder(owned.workspaceId, column)

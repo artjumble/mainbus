@@ -671,7 +671,7 @@ export const OPEN_FOLDER_CHANNEL = 'dialog:openFolder'
 /** The channel on which the main process tells the renderer to show something (a toast or the tray was clicked, or the application menu's Settings). */
 export const NAVIGATE_CHANNEL = 'app:navigate'
 
-/** Where the main process asks the renderer to go. `needsYou` shows the board and its Needs you column. */
+/** Where the main process asks the renderer to go. `needsYou` shows the board and its Needs you inbox. */
 export type AppNavigation =
   | { to: 'ticket'; workspaceId: string; ticketId: string }
   | { to: 'needsYou'; workspaceId: string | null }

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { invoke } from '../api'
 import { useMainbus } from '../store'
 import { expectNoAxeViolations, makeLineup, makeTicket, renderWithMantine, workspace } from '../test-utils'
+import type { NeedsYouItem } from '../../../shared/needsYou'
 import { Board, gridStyle } from './Board'
 
 // Capture the drag handler so a test can call it the way dnd-kit would.
@@ -39,7 +40,7 @@ function showBoard(...tickets: ReturnType<typeof makeTicket>[]): void {
   useMainbus.setState({ ...initial, workspace, workspaceLoaded: true, tickets }, true)
 }
 
-test('Board renders six columns in order with counts', () => {
+test('Board renders five lanes in order with counts, and no Needs you lane', () => {
   showBoard(
     makeTicket({}, { column: 'backlog' }),
     makeTicket({}, { column: 'backlog' }),
@@ -49,12 +50,12 @@ test('Board renders six columns in order with counts', () => {
   renderWithMantine(<Board />)
 
   const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
-  expect(headings).toEqual(['Backlog', 'Ready', 'In progress', 'Needs you', 'Review', 'Done'])
+  expect(headings).toEqual(['Backlog', 'Ready', 'In progress', 'Review', 'Done'])
 
-  const counts = ['Backlog', 'Ready', 'In progress', 'Needs you, no tickets', 'Review', 'Done'].map((name) =>
+  const counts = ['Backlog', 'Ready', 'In progress', 'Review', 'Done'].map((name) =>
     within(screen.getByRole('region', { name })).getByTestId('column-count').textContent
   )
-  expect(counts).toEqual(['2', '1', '0', '0', '1', '0'])
+  expect(counts).toEqual(['2', '1', '0', '1', '0'])
 })
 
 test('clicking a card opens that ticket', async () => {
@@ -431,14 +432,12 @@ describe('search', () => {
       'Backlog',
       'Ready',
       'In progress',
-      'Needs you',
       'Review',
       'Done'
     ])
     expect(within(screen.getByRole('region', { name: 'Backlog' })).getByText('No matches')).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Backlog' })).getByTestId('column-count')).toHaveTextContent('0')
     expect(within(screen.getByRole('region', { name: 'Ready' })).getByTestId('column-count')).toHaveTextContent('1')
-    // Needs you, with no tickets at all, is a strip with no placeholder.
     expect(screen.getAllByText('No matches')).toHaveLength(4)
   })
 
@@ -585,7 +584,6 @@ describe('lanes', () => {
       'column-backlog',
       'column-ready',
       'column-in_progress',
-      'Needs you, no tickets',
       'column-review',
       'column-done'
     ])
@@ -609,8 +607,6 @@ describe('lanes', () => {
     }
     const fill = (name: string): string => screen.getByRole('region', { name }).style.background
     for (const name of ['Backlog', 'Ready', 'In progress', 'Review', 'Done']) expect(fill(name)).toContain('--mainbus-surface-sunken')
-    // The Needs you tint.
-    expect(fill('Needs you')).toContain('--mantine-color-needs-0')
 
     const card = (title: string): HTMLElement => screen.getByRole('button', { name: title }).closest<HTMLElement>('[data-ticket-card]')!
     for (const title of ['Plain', 'Waiting']) {
@@ -637,7 +633,7 @@ describe('lanes', () => {
   test("the empty board's placeholder lanes are full height too, with the lanes' look, and the message lies over them", () => {
     useMainbus.setState({ ...initial, workspace, workspaceLoaded: true, boardLoaded: true, tickets: [] }, true)
     renderWithMantine(<Board />)
-    expect(lanes()).toHaveLength(6)
+    expect(lanes()).toHaveLength(5)
     expectFullHeight(lanes()[0].parentElement!)
     for (const lane of lanes()) {
       expect(lane).not.toHaveAttribute('data-with-border')
@@ -646,13 +642,13 @@ describe('lanes', () => {
     expect(screen.getByText(/No tickets in .* yet/).closest('[data-board-empty]')).toHaveAttribute('data-with-border')
   })
 
-  test('the empty board has the real board\'s tracks and fills: Needs you the tinted collapsed strip, Done the strip', () => {
+  test('the empty board has the real board\'s tracks and fills, Done the strip', () => {
     showBoard(makeTicket({}, { column: 'backlog' }))
     const real = renderWithMantine(<Board />)
     const realLanes = lanes()
     const realTracks = realLanes[0].parentElement!.style.gridTemplateColumns
     const realFills = realLanes.map((l) => l.style.background)
-    expect(realTracks).toBe(gridStyle(true).gridTemplateColumns)
+    expect(realTracks).toBe(gridStyle().gridTemplateColumns)
     real.unmount()
 
     useMainbus.setState({ ...initial, workspace, workspaceLoaded: true, boardLoaded: true, tickets: [] }, true)
@@ -660,10 +656,7 @@ describe('lanes', () => {
     const empty = lanes()
     expect(empty[0].parentElement!.style.gridTemplateColumns).toBe(realTracks)
     expect(empty.map((l) => l.style.background)).toEqual(realFills)
-    expect(empty[3]).toHaveAttribute('data-collapsed')
-    expect(empty[3].style.background).toContain('--mantine-color-needs-0')
-    expect(empty.filter((l) => l.hasAttribute('data-collapsed'))).toHaveLength(1)
-    expect(empty[5].querySelector('h3')!.style.writingMode).toBe('vertical-rl')
+    expect(empty[4].querySelector('h3')!.style.writingMode).toBe('vertical-rl')
   })
 })
 
@@ -826,82 +819,74 @@ describe('the Done column', () => {
   })
 })
 
-describe('the Needs you column', () => {
-  const strip = (): HTMLElement => screen.getByRole('region', { name: 'Needs you, no tickets' })
-  const full = (): HTMLElement => screen.getByRole('region', { name: 'Needs you' })
-  const board = (): HTMLElement => full().parentElement!
+describe('no Needs you lane; the inbox above the lanes', () => {
+  const board = (): HTMLElement => screen.getByRole('region', { name: 'In progress' }).parentElement!
   const waiting = (title: string): ReturnType<typeof makeTicket> =>
     makeTicket({ title }, { column: 'needs_you', phase: 'waiting_on_you', agentStatus: 'waiting_on_you' })
+  const item = (n: number): NeedsYouItem => ({
+    kind: 'question',
+    id: `d${n}`,
+    decisionId: `d${n}`,
+    workspaceId: 'w1',
+    ticketId: `t${n}`,
+    number: n,
+    title: 'Which database?',
+    role: 'Planner',
+    createdAt: new Date().toISOString(),
+    actions: ['option', 'reply', 'later'],
+    question: 'Which one?',
+    options: ['SQLite'],
+    recommended: 0
+  })
 
   const realMatchMedia = window.matchMedia
   afterEach(() => {
     window.matchMedia = realMatchMedia
   })
 
-  test('is a strip while empty, with its heading, a count of 0 and no placeholder, and the grid gives it a strip track', () => {
-    showBoard(makeTicket({}, { column: 'backlog' }))
-    renderWithMantine(<Board />)
-    expect(strip()).toHaveAttribute('data-collapsed')
-    expect(within(strip()).getByRole('heading', { level: 3, name: 'Needs you' })).toBeInTheDocument()
-    expect(within(strip()).getByTestId('column-count')).toHaveTextContent('0')
-    expect(within(strip()).queryByText('Nothing here')).not.toBeInTheDocument()
-    expect(strip().parentElement!.style.gridTemplateColumns).toBe(gridStyle(true).gridTemplateColumns)
-  })
-
-  test('opens to a full column when a ticket arrives, and collapses again when the last one leaves', () => {
+  test('a ticket waiting on an agent request shows in In progress, and nothing is a Needs you lane', () => {
     const backlog = makeTicket({}, { column: 'backlog' })
-    showBoard(backlog)
+    showBoard(backlog, waiting('Which database?'))
     renderWithMantine(<Board />)
-    expect(strip()).toBeInTheDocument()
-
-    const arriving = waiting('Which database?')
-    act(() => useMainbus.setState({ tickets: [backlog, arriving], recentlyChanged: { [arriving.id]: Date.now() } }))
-    expect(screen.queryByRole('region', { name: 'Needs you, no tickets' })).not.toBeInTheDocument()
-    // The arriving card has the usual recently-changed outline.
-    expect(full().querySelector('[data-recently-changed]')).not.toBeNull()
-    expect(full()).not.toHaveAttribute('data-collapsed')
-    expect(within(full()).getByText('Which database?')).toBeInTheDocument()
-    expect(within(full()).getByTestId('column-count')).toHaveTextContent('1')
-    expect(board().style.gridTemplateColumns).toBe(gridStyle(false).gridTemplateColumns)
-
-    act(() => useMainbus.setState({ tickets: [backlog] }))
-    expect(strip()).toHaveAttribute('data-collapsed')
-    expect(strip().parentElement!.style.gridTemplateColumns).toBe(gridStyle(true).gridTemplateColumns)
+    expect(screen.queryByRole('heading', { level: 3, name: 'Needs you' })).not.toBeInTheDocument()
+    const inProgress = screen.getByRole('region', { name: 'In progress' })
+    expect(within(inProgress).getByText('Which database?')).toBeInTheDocument()
+    expect(within(inProgress).getByTestId('column-count')).toHaveTextContent('1')
+    expect(board().style.gridTemplateColumns).toBe(gridStyle().gridTemplateColumns)
   })
 
-  test('opens for a ticket of the user placed there, and its count includes it', () => {
+  test('a stored Needs you lane on a ticket of the user shows in In progress too, and a move into it shows there', () => {
     const mine = makeTicket({ title: 'Mine', owner: 'human' }, { column: 'needs_you', phase: 'not_started', agentStatus: null })
     showBoard(mine)
     renderWithMantine(<Board />)
-    expect(screen.queryByRole('region', { name: 'Needs you, no tickets' })).not.toBeInTheDocument()
-    expect(within(full()).getByText('Mine')).toBeInTheDocument()
-    expect(within(full()).getByTestId('column-count')).toHaveTextContent('1')
-  })
-
-  test('opens at once for a move into it the engine has not answered', () => {
-    const mine = makeTicket({ title: 'Mine', owner: 'human' }, { column: 'ready' })
-    showBoard(mine)
-    renderWithMantine(<Board />)
-    expect(strip()).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'In progress' })).getByText('Mine')).toBeInTheDocument()
     act(() => useMainbus.setState({ pendingMoves: { [mine.id]: 'needs_you' } }))
-    expect(screen.queryByRole('region', { name: 'Needs you, no tickets' })).not.toBeInTheDocument()
-    expect(within(full()).getByText('Mine')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'In progress' })).getByText('Mine')).toBeInTheDocument()
   })
 
-  test('stays full while a search matches none of its tickets, saying No matches', async () => {
-    showBoard(waiting('Which database?'), makeTicket({ title: 'Add docs' }, { column: 'backlog' }))
+  test('a card waiting on the user has no Answer button: the inbox answers', () => {
+    showBoard(waiting('Which database?'))
     renderWithMantine(<Board />)
-    await userEvent.type(screen.getByRole('textbox', { name: 'Search tickets' }), 'docs')
-    expect(full()).not.toHaveAttribute('data-collapsed')
-    expect(within(full()).getByText('No matches')).toBeInTheDocument()
-    expect(within(full()).getByTestId('column-count')).toHaveTextContent('0')
+    expect(screen.queryByRole('button', { name: 'Answer' })).not.toBeInTheDocument()
   })
 
-  test.each([true, false])('with Needs you collapsed %s, Done opens to exactly one full column', (collapsed) => {
-    const style = gridStyle(collapsed) as Record<string, string>
+  test('the inbox shows its cards with the count while items wait, and one quiet line when none do', () => {
+    showBoard(makeTicket({}, { column: 'backlog' }))
+    useMainbus.setState({ needsYou: [item(1), item(2)] })
+    const { unmount } = renderWithMantine(<Board />)
+    expect(screen.getByRole('heading', { level: 3, name: 'Needs you · 2' })).toBeInTheDocument()
+    unmount()
+    useMainbus.setState({ needsYou: [] })
+    renderWithMantine(<Board />)
+    expect(screen.getByText('Nothing needs you')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 3, name: /Needs you/ })).not.toBeInTheDocument()
+  })
+
+  test('Done opens to exactly one full column', () => {
+    const style = gridStyle() as Record<string, string>
     const fullTracks = (style['gridTemplateColumns']!.match(/minmax\(120px, 1fr\)/g) ?? []).length
-    const strips = 6 - fullTracks
-    expect(fullTracks).toBe(collapsed ? 4 : 5)
+    const strips = 5 - fullTracks
+    expect(fullTracks).toBe(4)
     // Evaluated for a 1440 px board with 12 px gaps and the 44 px strip.
     const [width, gap, stripWidth] = [1440, 12, 44]
     const expr = style['--column-width']!
@@ -912,7 +897,7 @@ describe('the Needs you column', () => {
     expect(expr).toMatch(/^[\d\s()*/+-]+$/)
     const doneOpen = Number(new Function(`return ${expr}`)())
     // Each full track's share of what the strips and the gaps leave.
-    expect(doneOpen).toBeCloseTo((width - strips * stripWidth - 5 * gap) / fullTracks)
+    expect(doneOpen).toBeCloseTo((width - strips * stripWidth - 4 * gap) / fullTracks)
     expect(style['--strip']).toBe(`${stripWidth}px`)
   })
 
@@ -932,17 +917,15 @@ describe('the Needs you column', () => {
     })) as unknown as typeof window.matchMedia
     showBoard(makeTicket({}, { column: 'backlog' }))
     renderWithMantine(<Board />)
-    expect(strip().parentElement!.style.transition).toMatch(transition)
+    expect(board().style.transition).toMatch(transition)
   })
 
-  test('has no axe violations, as a strip or full', async () => {
+  test('has no axe violations with the inbox full or empty', async () => {
     const backlog = makeTicket({}, { column: 'backlog' })
     showBoard(backlog)
     renderWithMantine(<Board />)
-    expect(strip()).toBeInTheDocument()
     await expectNoAxeViolations()
-    act(() => useMainbus.setState({ tickets: [backlog, waiting('Which database?')] }))
-    expect(full()).toBeInTheDocument()
+    act(() => useMainbus.setState({ tickets: [backlog, waiting('Which database?')], needsYou: [item(1)] }))
     await expectNoAxeViolations()
   })
 })
@@ -1050,7 +1033,7 @@ describe('the header and the column titles stay in sight while the board scrolls
     expect(within(header).getByRole('button', { name: 'New ticket' })).toBeInTheDocument()
   })
 
-  test('each column title row, and the closed Done and collapsed Needs you strips, is sticky under the header on the lane fill', () => {
+  test('each column title row, and and the closed Done strip, is sticky under the header on the lane fill', () => {
     showBoard(makeTicket({}, { column: 'backlog' }))
     renderWithMantine(<Board />)
     const sticky = (name: string): HTMLElement => {
@@ -1068,15 +1051,12 @@ describe('the header and the column titles stay in sight while the board scrolls
     }
     // The strips: the count and the vertical title stay together.
     expect(sticky('Done').style.background).toContain('--mainbus-surface-sunken')
-    expect(sticky('Needs you, no tickets').style.background).toContain('--mantine-color-needs-0')
     // A lane that clipped with overflow hidden would be the scroll container the title sticks in.
-    for (const name of ['Done', 'Needs you, no tickets']) {
-      expect(screen.getByRole('region', { name }).style.overflow).not.toBe('hidden')
-    }
+    expect(screen.getByRole('region', { name: 'Done' }).style.overflow).not.toBe('hidden')
   })
 
   test('the columns do not scroll sideways themselves, so the titles can stick, and keep their smallest width', () => {
-    const style = gridStyle(false)
+    const style = gridStyle()
     expect(style.overflowX).toBe('clip')
     expect(String(style.minWidth)).toContain('120px')
   })

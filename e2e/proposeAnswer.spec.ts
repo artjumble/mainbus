@@ -16,7 +16,7 @@ function git(cwd: string, ...args: string[]): void {
   })
 }
 
-test('an agent asks, the orchestrator proposes an answer, the user confirms it, the agent hears it once and the decision is resolved everywhere', async () => {
+test('an agent asks, the orchestrator proposes an answer, the user confirms it, the agent hears it once and the decision is resolved in the inbox and the thread', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mainbus-e2e-'))
   let app: ElectronApplication | undefined
   try {
@@ -50,10 +50,9 @@ test('an agent asks, the orchestrator proposes an answer, the user confirms it, 
     await expect(page.locator('[data-event="decision"]')).toContainText('Where should hello.txt go?')
     await page.getByRole('button', { name: /^← .* board$/ }).click()
 
-    const needsYou = page.getByRole('region', { name: 'Needs you' })
-    const waiting = page.getByRole('region', { name: 'Waiting on you' })
-    await expect(needsYou.getByRole('button', { name: /Alpha/ })).toBeVisible()
-    await expect(waiting.locator('[data-event="waiting-decision"]')).toHaveCount(1)
+    const inbox = page.getByRole('region', { name: 'Needs you' })
+    await expect(inbox.getByRole('button', { name: /Open ticket #1 Alpha/ })).toBeVisible()
+    await expect(inbox.locator('[data-needs-card]')).toHaveCount(1)
 
     // The orchestrator recommends the docs folder.
     const panel = page.getByRole('complementary', { name: 'Orchestrator' })
@@ -65,14 +64,13 @@ test('an agent asks, the orchestrator proposes an answer, the user confirms it, 
     await expect(card.getByText('Recommended answer: docs folder')).toBeVisible()
     await expect(card.getByText('Why: You said hello.txt belongs in the docs folder.')).toBeVisible()
     // Nothing is answered before the user confirms.
-    await expect(waiting.locator('[data-event="waiting-decision"]')).toHaveCount(1)
+    await expect(inbox.locator('[data-needs-card]')).toHaveCount(1)
 
     await card.getByRole('button', { name: 'Confirm', exact: true }).click()
     await expect(panel.locator('[data-proposal="receipt"]')).toContainText('Answered #1 with "docs folder"')
 
-    // Resolved in all three places: the board's Needs you, the panel's group and the ticket's thread.
-    await expect(needsYou.getByRole('button', { name: /Alpha/ })).toHaveCount(0)
-    await expect(waiting.locator('[data-event="waiting-decision"]')).toHaveCount(0)
+    // Resolved in both places: the board's Needs you inbox and the ticket's thread.
+    await expect(inbox.locator('[data-needs-card]')).toHaveCount(0)
     await page.getByRole('region', { name: 'In progress' }).getByText('Alpha').click()
     await expect(page.locator('[data-event="decision"]')).toContainText('✓ Answered: docs folder')
     // The agent heard it, once.

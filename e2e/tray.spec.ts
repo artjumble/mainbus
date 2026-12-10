@@ -192,12 +192,10 @@ test('a ticket reaching Needs you while the window is hidden gets one toast, and
     await expect.poll(() => tray(app, (h) => h.tooltip())).toContain('1 needs you')
 
     // Later… > Tomorrow: the decision leaves Needs you, and the agent is still open, so closing hides the window.
-    const needsYou = page.getByRole('region', { name: 'Needs you' })
-    await needsYou.getByRole('button', { name: 'Answer' }).click()
-    const popover = page.getByRole('dialog')
-    await popover.getByRole('button', { name: 'Later…' }).click()
-    await popover.getByRole('menuitem', { name: 'Tomorrow' }).click()
-    await expect(needsYou.getByText('Add hello file')).toHaveCount(0)
+    const inbox = page.getByRole('region', { name: 'Needs you' })
+    await inbox.getByRole('button', { name: 'Later', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Tomorrow' }).click()
+    await expect(inbox.locator('[data-needs-card]')).toHaveCount(0)
     await expect.poll(() => tray(app, (h) => h.tooltip())).not.toContain('needs you')
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close())
     await expect.poll(() => isAway(app)).toBe(true)

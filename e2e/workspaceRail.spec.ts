@@ -83,11 +83,8 @@ test('the rail adds a second workspace, switches between them, and counts a deci
 
     // Its badge counts it; answering with Later… > Tomorrow takes it away.
     await expect(entryA.getByLabel('1 need you')).toBeVisible()
-    const needsYou = page.getByRole('region', { name: 'Needs you' })
-    await needsYou.getByRole('button', { name: 'Answer' }).click()
-    const popover = page.getByRole('dialog')
-    await popover.getByRole('button', { name: 'Later…' }).click()
-    await popover.getByRole('menuitem', { name: 'Tomorrow' }).click()
+    await page.getByRole('region', { name: 'Needs you' }).getByRole('button', { name: 'Later', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Tomorrow' }).click()
     await expect(entryA.getByLabel(/need you/)).toHaveCount(0)
 
     // Look at the other workspace, with the orchestrator collapsed to its strip.

@@ -114,6 +114,7 @@ test('a usage limit pauses both working tickets with the reset time, and at the 
     await expect(inProgress.getByText(`Usage limit; resumes at ${at}`)).toHaveCount(2)
     await expect(inProgress.getByText('Paused', { exact: true })).toHaveCount(2)
     await expect(page.getByRole('region', { name: 'Needs you' }).getByRole('button')).toHaveCount(0)
+    await expect(page.getByText('Nothing needs you')).toBeVisible()
     await expect(page.getByRole('region', { name: 'Needs you' }).getByText('First ticket')).toHaveCount(0)
 
     // The clock reaches the reset: the first ticket, paused first, resumes; the second waits for the only slot.
