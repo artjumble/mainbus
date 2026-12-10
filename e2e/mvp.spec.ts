@@ -5,7 +5,7 @@ import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
 import { WINDOW_SIZES, sizeEnv, sizeSuffix } from './windowSize'
-import { replyBox } from './ticketPage'
+import { openTab, replyBox } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -99,6 +99,8 @@ for (const size of WINDOW_SIZES) {
       const review = page.getByRole('region', { name: 'Review' })
       await expect(review.getByText('Add hello file')).toBeVisible()
       await review.getByText('Add hello file').click()
+      // A handed-off ticket opens on Outcome; the thread is on Conversation.
+      await openTab(page, 'Conversation')
       await expect(page.getByText('Please add hello.txt')).toBeVisible()
       await expect(page.getByText('Looking at the repo before I add hello.txt.')).toBeVisible()
       await expect(page.getByText('Go ahead')).toBeVisible()

@@ -3,9 +3,9 @@ import type { ReactElement, ReactNode } from 'react'
 import { useMainbus, type BoardTicket } from '../store'
 import { createdByText } from './ContextPane'
 
-function Part({ title, children }: { title: string; children: ReactNode }): ReactElement {
+function Part({ title, label, children }: { title: string; /** The region's name, when the title alone would repeat another landmark's (the lineup settings has a "Lineup" too). */ label?: string; children: ReactNode }): ReactElement {
   return (
-    <Box component="section" aria-label={title}>
+    <Box component="section" aria-label={label ?? title}>
       <Title order={3} size="xs" tt="uppercase" lts="0.04em" c="var(--mainbus-text-muted)" mb={4}>
         {title}
       </Title>
@@ -66,7 +66,7 @@ export function BriefSummary({
         </Group>
       </Part>
       {ticket.lineup.length > 0 && (
-        <Part title="Lineup">
+        <Part title="Lineup" label="Lineup roles">
           <Group gap={6} role="list">
             {ticket.lineup.map((r) => (
               <Text key={r.id} size="sm" role="listitem">

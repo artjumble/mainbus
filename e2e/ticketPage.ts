@@ -18,3 +18,8 @@ export async function openTab(page: Page, name: TicketTab): Promise<void> {
   await tab.click()
   await tab.and(page.locator('[aria-selected="true"]')).waitFor()
 }
+
+/** Like {@link openTab}, but leaves the tab alone when it is already selected. */
+export async function showTab(page: Page, name: TicketTab): Promise<void> {
+  if ((await ticketTab(page, name).getAttribute('aria-selected')) !== 'true') await openTab(page, name)
+}

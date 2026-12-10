@@ -284,7 +284,12 @@ test(`every screen passes axe, with colour contrast, and every control has a 44 
 
     // Let the run finish: the app is shared with the other themes' tests, and a ticket left waiting would hold an agent
     // slot, so a later test's ticket would only queue.
-    await page.locator('[data-event="permission"]').getByRole('button', { name: 'Allow once' }).click()
+    // The conversation is now beside the rail: take the focus and the pointer off it, or the expanded rail covers the card.
+    await page.mouse.move(700, 400)
+    const allow = page.locator('[data-event="permission"]').getByRole('button', { name: 'Allow once' })
+    await allow.focus()
+    await expect(page.getByRole('navigation', { name: 'Workspaces' })).toHaveAttribute('data-expanded', 'false')
+    await allow.click()
     await expect(page.getByText('Ready for review', { exact: true })).toBeVisible()
 
     // An open tooltip: a segment of the time report, hovered. Axe measures it as it is on screen, so it waits for the fade.
@@ -349,7 +354,7 @@ test(`the ticket view passes axe at a small window (${SMALL_WINDOW}), with the D
 
     await details.click()
     await expect(details).toHaveAttribute('aria-expanded', 'true')
-    await expect(page.getByRole('region', { name: 'Activity' })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Your words' })).toBeVisible()
     await animationsSettled(page)
     await expectNoAxeViolations(page, 'the small ticket view with the side pane open')
     expect(await smallTargets(page), 'small targets with the side pane open').toEqual([])

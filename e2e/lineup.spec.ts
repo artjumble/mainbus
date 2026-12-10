@@ -6,7 +6,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Loc
 import { addWorkspace } from './addWorkspace'
 import { WINDOW_SIZES, sizeEnv, sizeSuffix } from './windowSize'
 import { chooseFromMore } from './ticketActions'
-import { replyBox } from './ticketPage'
+import { openTab, replyBox, showTab } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -60,6 +60,8 @@ async function openSettings(page: Page): Promise<Locator> {
 
 /** Expects the ticket view's lineup strip to read `items`, one "Name Status" per role, in order. */
 async function expectStrip(page: Page, items: string[]): Promise<void> {
+  // The strip is on the Conversation tab (a handed-off ticket opens on Outcome).
+  await showTab(page, 'Conversation')
   await expect(page.getByRole('list', { name: 'Lineup' }).getByRole('listitem')).toHaveText(items, { useInnerText: true })
 }
 
@@ -300,15 +302,20 @@ test('the Reviewer ticks a criterion and hands a problem back once, and the tick
 
     // Planner, Implementer and the Reviewer's first message are several role turns: allow for a loaded machine.
     await expect(page.getByText('Reviewer: checking the change.')).toBeVisible({ timeout: 20_000 })
+    // The checklist is on the Brief tab.
     const exists = page.getByRole('checkbox', { name: 'hello.txt exists' })
     const newline = page.getByRole('checkbox', { name: 'It ends with a newline' })
+    await openTab(page, 'Brief')
     await expect(exists).not.toBeChecked()
+    await openTab(page, 'Conversation')
     await replyBox(page).fill('Go on')
     await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
 
     // The checklist updates live, and the thread says who checked what.
+    await openTab(page, 'Brief')
     await expect(exists).toBeChecked()
     await expect(newline).not.toBeChecked()
+    await openTab(page, 'Conversation')
     await expect(page.getByText('Reviewer checked: hello.txt exists', { exact: true })).toBeVisible()
 
     // The hand-back divider names both roles, with the problem collapsed under it.
