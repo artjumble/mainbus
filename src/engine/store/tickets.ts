@@ -25,13 +25,15 @@ export interface TicketRepo {
   /** Clears the archive mark; the tickets are Done on the board again. */
   unarchive(ids: string[]): Promise<Ticket[]>
   /**
-   * The workspace's archived tickets, newest archived first. `before` is the last ticket of the previous page
-   * (bulk archives share one timestamp, so the number breaks the tie). `query` matches like the board's search.
+   * The workspace's Done tickets, on the board or archived, newest finished first (done_at). `before` is the last ticket
+   * of the previous page (tickets finished together share a stamp, so the number breaks the tie). `query` matches like
+   * the board's search.
    */
-  listArchived(
-    workspaceId: string,
-    opts?: { query?: string; before?: { archivedAt: string; number: number }; limit?: number }
-  ): Promise<Ticket[]>
+  listFinished(workspaceId: string, opts?: FinishedFilter & { before?: { finishedAt: string; number: number }; limit?: number }): Promise<Ticket[]>
+  /** How many Done tickets match the filters, paging ignored. */
+  countFinished(workspaceId: string, opts?: FinishedFilter): Promise<number>
+  /** The distinct labels of the workspace's Done tickets, sorted. */
+  finishedLabels(workspaceId: string): Promise<string[]>
   /** How many archived tickets match the query (all of them without one), paging ignored. */
   countArchived(workspaceId: string, opts?: { query?: string }): Promise<number>
   /** Every promotion in the workspace, archived tickets included: the Investigate ticket and the Change ticket made from it. */
@@ -205,10 +207,37 @@ export function appendIntentStatement(db: Db, id: string, entry: IntentEntry): B
 /** What a search for a Won't do ticket may type (a straight or curly apostrophe), so "won", "wont" and "won't do" find it. */
 const WONT_DO_WORDS = ["won't do", 'won’t do', 'wont do']
 
-/** The conditions for a workspace's archived tickets that match the board's search; `query` is optional. */
-function archivedMatch(workspaceId: string, rawQuery: string | undefined): (SQL | undefined)[] {
-  const conds: (SQL | undefined)[] = [eq(tickets.workspaceId, workspaceId), isNotNull(tickets.archivedAt)]
-  const q = rawQuery?.trim().toLowerCase() ?? ''
+/** What the Finished view filters and sorts by: when the ticket reached Done (updated_at for one from before done_at existed). */
+const finishedAtExpr = sql`coalesce(${tickets.doneAt}, ${tickets.updatedAt})`
+
+/** The filters of the Finished view. */
+export interface FinishedFilter {
+  /** On the board (Done, not archived), archived, or both. Default both. */
+  scope?: 'board' | 'archived' | 'all'
+  query?: string
+  owner?: 'mine' | 'agents'
+  outcome?: 'done' | 'wont_do'
+  kind?: TicketKind
+  label?: string
+  /** ISO time, inclusive. */
+  finishedFrom?: string
+  /** ISO time, exclusive. */
+  finishedTo?: string
+}
+
+/** The conditions for a workspace's Done tickets (on the board or archived) that match the filters and the board's search. */
+function finishedMatch(workspaceId: string, opts: FinishedFilter | undefined): (SQL | undefined)[] {
+  const conds: (SQL | undefined)[] = [eq(tickets.workspaceId, workspaceId), eq(tickets.manualColumn, 'done')]
+  if (opts?.scope === 'board') conds.push(isNull(tickets.archivedAt))
+  else if (opts?.scope === 'archived') conds.push(isNotNull(tickets.archivedAt))
+  if (opts?.owner !== undefined) conds.push(eq(tickets.owner, opts.owner === 'mine' ? 'human' : 'agent'))
+  if (opts?.outcome === 'wont_do') conds.push(eq(tickets.outcome, 'wont_do'))
+  else if (opts?.outcome === 'done') conds.push(isNull(tickets.outcome))
+  if (opts?.kind !== undefined) conds.push(eq(tickets.kind, opts.kind))
+  if (opts?.label !== undefined) conds.push(sql`exists (select 1 from json_each(${tickets.labels}) where value = ${opts.label})`)
+  if (opts?.finishedFrom !== undefined) conds.push(sql`${finishedAtExpr} >= ${opts.finishedFrom}`)
+  if (opts?.finishedTo !== undefined) conds.push(sql`${finishedAtExpr} < ${opts.finishedTo}`)
+  const q = opts?.query?.trim().toLowerCase() ?? ''
   if (q !== '') {
     if (/^#\d+$/.test(q)) {
       conds.push(eq(tickets.number, Number(q.slice(1))))
@@ -409,15 +438,15 @@ export function createTicketRepo(db: Db, now: () => Date): TicketRepo {
       return withCriteria(await db.select().from(tickets).where(inArray(tickets.id, ids)).orderBy(asc(tickets.number)))
     },
 
-    async listArchived(workspaceId, opts) {
+    async listFinished(workspaceId, opts) {
       const limit = Math.min(200, Math.max(1, Math.floor(opts?.limit ?? 50)))
-      const conds = archivedMatch(workspaceId, opts?.query)
+      const conds = finishedMatch(workspaceId, opts)
       const before = opts?.before
       if (before) {
         conds.push(
           or(
-            lt(tickets.archivedAt, before.archivedAt),
-            and(eq(tickets.archivedAt, before.archivedAt), lt(tickets.number, before.number))
+            sql`${finishedAtExpr} < ${before.finishedAt}`,
+            and(sql`${finishedAtExpr} = ${before.finishedAt}`, lt(tickets.number, before.number))
           )
         )
       }
@@ -426,16 +455,32 @@ export function createTicketRepo(db: Db, now: () => Date): TicketRepo {
           .select()
           .from(tickets)
           .where(and(...conds))
-          .orderBy(desc(tickets.archivedAt), desc(tickets.number))
+          .orderBy(sql`${finishedAtExpr} desc`, desc(tickets.number))
           .limit(limit)
       )
+    },
+
+    async countFinished(workspaceId, opts) {
+      const [row] = await db
+        .select({ n: sql<number>`count(*)` })
+        .from(tickets)
+        .where(and(...finishedMatch(workspaceId, opts)))
+      return Number(row?.n ?? 0)
+    },
+
+    async finishedLabels(workspaceId) {
+      const rows = await db
+        .select({ labels: tickets.labels })
+        .from(tickets)
+        .where(and(eq(tickets.workspaceId, workspaceId), eq(tickets.manualColumn, 'done')))
+      return [...new Set(rows.flatMap((r) => JSON.parse(r.labels) as string[]))].sort((x, y) => x.localeCompare(y))
     },
 
     async countArchived(workspaceId, opts) {
       const [row] = await db
         .select({ n: sql<number>`count(*)` })
         .from(tickets)
-        .where(and(...archivedMatch(workspaceId, opts?.query)))
+        .where(and(...finishedMatch(workspaceId, { query: opts?.query, scope: 'archived' })))
       return Number(row?.n ?? 0)
     },
 

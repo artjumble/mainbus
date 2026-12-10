@@ -491,34 +491,87 @@ describe('done_at and archiving', () => {
     expect((await repo.list(workspaceId, { includeArchived: false })).map((t) => t.number)).toEqual([2])
   })
 
-  it('listArchived: newest first, compound cursor across a shared stamp, limit, scoped, only archived', async () => {
+  it('listFinished: newest finished first, compound cursor across a shared stamp, limit, scoped, only Done', async () => {
     const repo = createTicketRepo(db, now)
     const ids: string[] = []
-    for (let i = 0; i < 5; i++) ids.push((await repo.setManualColumn((await repo.create(input({ title: `T${i + 1}` }))).id, 'done')).id)
-    await repo.setManualColumn((await repo.create(input({ title: 'unarchived done' }))).id, 'done')
+    at('2026-11-01T00:00:00.000Z')
+    for (let i = 0; i < 3; i++) ids.push((await repo.setManualColumn((await repo.create(input({ title: `T${i + 1}` }))).id, 'done')).id)
+    at('2026-11-02T00:00:00.000Z')
+    for (let i = 3; i < 5; i++) ids.push((await repo.setManualColumn((await repo.create(input({ title: `T${i + 1}` }))).id, 'done')).id)
+    await repo.create(input({ title: 'not done' }))
     const other = await createWorkspaceRepo(db, now).create('/o', 'main', 'o', 'o')
-    const foreign = await repo.setManualColumn((await repo.create(input({ workspaceId: other.id }))).id, 'done')
-    at('2026-11-05T00:00:00.000Z')
-    await repo.archive(ids.slice(0, 3))
-    await repo.archive([foreign.id])
-    at('2026-11-06T00:00:00.000Z')
-    await repo.archive(ids.slice(3))
-    expect((await repo.listArchived(workspaceId)).map((t) => t.number)).toEqual([5, 4, 3, 2, 1])
+    await repo.setManualColumn((await repo.create(input({ workspaceId: other.id }))).id, 'done')
+    await repo.archive([ids[0]!, ids[4]!])
+    expect((await repo.listFinished(workspaceId)).map((t) => t.number)).toEqual([5, 4, 3, 2, 1])
+    expect((await repo.listFinished(workspaceId, { scope: 'board' })).map((t) => t.number)).toEqual([4, 3, 2])
+    expect((await repo.listFinished(workspaceId, { scope: 'archived' })).map((t) => t.number)).toEqual([5, 1])
     const seen: number[] = []
-    let before: { archivedAt: string; number: number } | undefined
+    let before: { finishedAt: string; number: number } | undefined
     for (;;) {
-      const page = await repo.listArchived(workspaceId, { limit: 2, before })
+      const page = await repo.listFinished(workspaceId, { limit: 2, before })
       if (page.length === 0) break
       seen.push(...page.map((t) => t.number))
       const last = page[page.length - 1]!
-      before = { archivedAt: last.archivedAt!, number: last.number }
+      before = { finishedAt: last.doneAt!, number: last.number }
     }
     expect(seen).toEqual([5, 4, 3, 2, 1])
-    expect(await repo.listArchived(workspaceId, { limit: 0 })).toHaveLength(1)
-    expect((await repo.listArchived(workspaceId))[0]!.criteria).toHaveLength(2)
+    expect(await repo.listFinished(workspaceId, { limit: 0 })).toHaveLength(1)
+    expect((await repo.listFinished(workspaceId))[0]!.criteria).toHaveLength(2)
+    expect(await repo.countFinished(workspaceId)).toBe(5)
+    expect(await repo.countFinished(workspaceId, { scope: 'archived' })).toBe(2)
   })
 
-  it('listArchived query: #N, digits, title, label, intent text, and % as a literal', async () => {
+  it('listFinished: sorts by when the ticket finished, not when it was archived', async () => {
+    const repo = createTicketRepo(db, now)
+    at('2026-10-01T00:00:00.000Z')
+    const old = await repo.setManualColumn((await repo.create(input({ title: 'old' }))).id, 'done')
+    at('2026-11-01T00:00:00.000Z')
+    const recent = await repo.setManualColumn((await repo.create(input({ title: 'recent' }))).id, 'done')
+    at('2026-12-01T00:00:00.000Z')
+    await repo.archive([recent.id])
+    await repo.archive([old.id])
+    expect((await repo.listFinished(workspaceId)).map((t) => t.title)).toEqual(['recent', 'old'])
+  })
+
+  it('listFinished filters: owner, outcome, kind, label, and the finish date bounds', async () => {
+    const repo = createTicketRepo(db, now)
+    const mk = async (o: Partial<NewTicketInput>, when: string) => {
+      at(when)
+      return (await repo.setManualColumn((await repo.create(input(o))).id, 'done')).id
+    }
+    await mk({ title: 'A', labels: ['ui'] }, '2026-11-01T10:00:00.000Z')
+    await mk({ title: 'B', labels: ['ui', 'api'], kind: 'investigate', column: 'ready' }, '2026-11-10T10:00:00.000Z')
+    const c = await mk({ title: 'C', owner: 'human' }, '2026-11-20T10:00:00.000Z')
+    const d = await mk({ title: 'D' }, '2026-12-01T10:00:00.000Z')
+    await repo.closeAsWontDo(d, { reason: 'nope' })
+    const q = async (o: Parameters<typeof repo.listFinished>[1]) => (await repo.listFinished(workspaceId, o)).map((t) => t.title).sort()
+    expect(await q({ owner: 'mine' })).toEqual(['C'])
+    expect(await q({ owner: 'agents' })).toEqual(['A', 'B', 'D'])
+    expect(await q({ outcome: 'wont_do' })).toEqual(['D'])
+    expect(await q({ outcome: 'done' })).toEqual(['A', 'B', 'C'])
+    expect(await q({ kind: 'investigate' })).toEqual(['B'])
+    expect(await q({ label: 'ui' })).toEqual(['A', 'B'])
+    expect(await q({ label: 'u' })).toEqual([])
+    expect(await q({ finishedFrom: '2026-11-10T10:00:00.000Z' })).toEqual(['B', 'C', 'D'])
+    expect(await q({ finishedTo: '2026-11-20T10:00:00.000Z' })).toEqual(['A', 'B'])
+    expect(await q({ finishedFrom: '2026-11-05T00:00:00.000Z', finishedTo: '2026-11-25T00:00:00.000Z', owner: 'agents' })).toEqual(['B'])
+    expect(await repo.countFinished(workspaceId, { label: 'ui' })).toBe(2)
+    expect(c).toBeTruthy()
+  })
+
+  it('finishedLabels: the distinct labels of Done tickets, sorted', async () => {
+    const repo = createTicketRepo(db, now)
+    const mk = async (labels: string[], done = true) => {
+      const t = await repo.create(input({ labels }))
+      if (done) await repo.setManualColumn(t.id, 'done')
+    }
+    await mk(['b', 'a'])
+    await mk(['a', 'c'])
+    await mk(['not-done'], false)
+    expect(await repo.finishedLabels(workspaceId)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('listFinished query: #N, digits, title, label, intent text, and % as a literal', async () => {
     const repo = createTicketRepo(db, now)
     const mk = async (o: Partial<NewTicketInput>) => (await repo.setManualColumn((await repo.create(input(o))).id, 'done')).id
     const ids = [
@@ -527,7 +580,7 @@ describe('done_at and archiving', () => {
       await mk({ title: 'Gamma 2 things', labels: [], intent: 'zebra here' })
     ]
     await repo.archive(ids)
-    const q = async (query: string) => (await repo.listArchived(workspaceId, { query })).map((t) => t.number).sort()
+    const q = async (query: string) => (await repo.listFinished(workspaceId, { query })).map((t) => t.number).sort()
     expect(await q('#2')).toEqual([2])
     expect(await q('2')).toEqual([2, 3])
     expect(await q('ALPHA')).toEqual([1])

@@ -76,7 +76,7 @@ export function TicketView(): ReactElement {
   const loading = useMainbus((s) => s.offBoardLoading)
   const workspace = useMainbus((s) => s.workspace)
   const closeTicket = useMainbus((s) => s.closeTicket)
-  const fromArchive = useMainbus((s) => s.archiveOpen)
+  const fromArchive = useMainbus((s) => s.finishedOpen)
   const fromApprovals = useMainbus((s) => s.approvalsOpen)
   const [widthRef, width] = useElementWidth()
   const narrow = isNarrowTicketView(width)
@@ -85,7 +85,7 @@ export function TicketView(): ReactElement {
 
   const back = (
     <Anchor component="button" type="button" size="sm" onClick={closeTicket} style={{ alignSelf: 'flex-start' }}>
-      {fromApprovals ? '← Approved by Unattended' : fromArchive ? '← Archive' : `← ${workspace?.name ?? 'Workspace'} board`}
+      {fromApprovals ? '← Approved by Unattended' : fromArchive ? '← Finished tickets' : `← ${workspace?.name ?? 'Workspace'} board`}
     </Anchor>
   )
 

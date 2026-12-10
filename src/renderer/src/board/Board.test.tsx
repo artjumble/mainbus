@@ -697,14 +697,13 @@ describe('Done: no lane, a link, and search', () => {
     expect(screen.queryByText('Old work')).not.toBeInTheDocument()
   })
 
-  test('Review ends with Done N · Archive N, which opens the Archive', async () => {
+  test('Review ends with Done N · Archive N, which opens Finished tickets', async () => {
     showBoard(shipped('Old work'), shipped('Older work'), makeTicket({ title: 'Look' }, { column: 'review', phase: 'ready_for_review' }))
     useMainbus.setState({ archivedCount: 3 })
     renderWithMantine(<Board />)
     expect(within(screen.getByRole('region', { name: 'Review' })).getByRole('button', { name: 'Done 2 · Archive 3' })).toBe(doneLink())
     await userEvent.click(doneLink()!)
-    expect(useMainbus.getState().archiveOpen).toBe(true)
-    expect(useMainbus.getState().archiveQuery).toBe('')
+    expect(useMainbus.getState()).toMatchObject({ finishedOpen: true, finishedQuery: '', finishedTab: 'board' })
   })
 
   test('the link counts every Done ticket whatever the filters, and is gone when both counts are 0', () => {
@@ -1064,25 +1063,25 @@ describe('the header and the column titles stay in sight while the board scrolls
   })
 })
 
-describe('the Archive on the board', () => {
+describe('the archive on the board', () => {
   let archivedMatches: { tickets: { id: string; number: number; title: string }[]; total: number }
 
   beforeEach(() => {
     archivedMatches = { tickets: [], total: 0 }
-    mockInvoke.mockImplementation(async (command: string) => (command === 'archive.list' ? archivedMatches : { tickets: useMainbus.getState().tickets, archived: 0 }))
+    mockInvoke.mockImplementation(async (command: string) => (command === 'finished.list' ? archivedMatches : { tickets: useMainbus.getState().tickets, archived: 0 }))
   })
 
-  test('a search says how many archived tickets match, and the link opens the Archive with that search', async () => {
+  test('a search says how many archived tickets match, and the link opens Finished tickets on the Archived tab with that search', async () => {
     showBoard(makeTicket({ title: 'Login page' }, { column: 'backlog' }))
     useMainbus.setState({ archivedCount: 5 })
     archivedMatches = { tickets: [{ id: 'x', number: 4, title: 'Old login' }], total: 2 }
     renderWithMantine(<Board />)
     await userEvent.type(screen.getByRole('textbox', { name: 'Search tickets' }), 'login')
-    const link = await screen.findByRole('button', { name: '2 more in the Archive' })
-    expect(mockInvoke).toHaveBeenCalledWith('archive.list', { query: 'login', limit: 1 })
+    const link = await screen.findByRole('button', { name: '2 more in Finished tickets' })
+    expect(mockInvoke).toHaveBeenCalledWith('finished.list', { scope: 'archived', query: 'login', limit: 1 })
     expect(screen.getByTestId('archive-hint')).toHaveAttribute('role', 'status')
     await userEvent.click(link)
-    expect(useMainbus.getState()).toMatchObject({ archiveOpen: true, archiveQuery: 'login' })
+    expect(useMainbus.getState()).toMatchObject({ finishedOpen: true, finishedTab: 'archived', finishedQuery: 'login' })
   })
 
   test('no hint when nothing archived matches, or when nothing is archived at all', async () => {
@@ -1091,7 +1090,7 @@ describe('the Archive on the board', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Search tickets' }), 'login')
     // Past the debounce: a read, if there were going to be one, has been sent.
     await new Promise((resolve) => setTimeout(resolve, 400))
-    expect(mockInvoke).not.toHaveBeenCalledWith('archive.list', expect.anything())
+    expect(mockInvoke).not.toHaveBeenCalledWith('finished.list', expect.anything())
     expect(screen.getByTestId('archive-hint')).toBeEmptyDOMElement()
   })
 

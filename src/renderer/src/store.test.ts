@@ -2,6 +2,7 @@ import type { EngineEvent } from '../../shared/api'
 import { invoke, onEngineEvent } from './api'
 import { asOwnChange, resetOwnChanges } from './board/ownChanges'
 import { startSync, useMainbus } from './store'
+import { NO_FINISHED_FILTERS } from './finished/finishedRange'
 import { makeTicket, workspace } from './test-utils'
 
 vi.mock('./api', () => ({ invoke: vi.fn(), onEngineEvent: vi.fn(), openFolder: vi.fn() }))
@@ -512,23 +513,34 @@ describe('a ticket that is not on the board (archived)', () => {
     expect(useMainbus.getState().announcement).toEqual({ text: 'Archived #7', n: 2 })
   })
 
-  test('openArchive keeps the query it was given; closeArchive clears it', () => {
-    useMainbus.getState().openArchive('login')
-    expect(useMainbus.getState()).toMatchObject({ archiveOpen: true, archiveQuery: 'login' })
-    useMainbus.getState().closeArchive()
-    expect(useMainbus.getState()).toMatchObject({ archiveOpen: false, archiveQuery: '' })
+  test('openFinished keeps the tab and query it was given; closeFinished clears them and the filters', () => {
+    useMainbus.getState().openFinished({ tab: 'archived', query: 'login' })
+    expect(useMainbus.getState()).toMatchObject({ finishedOpen: true, finishedTab: 'archived', finishedQuery: 'login' })
+    useMainbus.getState().setFinished({ filters: { ...NO_FINISHED_FILTERS, outcome: 'wont_do' } })
+    expect(useMainbus.getState().finishedFilters.outcome).toBe('wont_do')
+    useMainbus.getState().closeFinished()
+    expect(useMainbus.getState()).toMatchObject({ finishedOpen: false, finishedTab: 'board', finishedQuery: '', finishedFilters: NO_FINISHED_FILTERS })
+  })
+
+  test('openFinished starts on the board tab, or on Archived when no Done ticket is on the board', () => {
+    useMainbus.setState({ tickets: [] })
+    useMainbus.getState().openFinished()
+    expect(useMainbus.getState().finishedTab).toBe('archived')
+    useMainbus.setState({ tickets: [{ id: 'd', state: { column: 'done' } } as never] })
+    useMainbus.getState().openFinished()
+    expect(useMainbus.getState().finishedTab).toBe('board')
   })
 })
 
 test('the approvals log and the other full pages exclude each other, and a workspace switch closes it', async () => {
   useMainbus.setState({ currentTicketId: 't1', insightsOpen: true })
   useMainbus.getState().openApprovals()
-  expect(useMainbus.getState()).toMatchObject({ approvalsOpen: true, currentTicketId: null, insightsOpen: false, archiveOpen: false })
+  expect(useMainbus.getState()).toMatchObject({ approvalsOpen: true, currentTicketId: null, insightsOpen: false, finishedOpen: false })
   useMainbus.getState().openInsights()
   expect(useMainbus.getState()).toMatchObject({ approvalsOpen: false, insightsOpen: true })
   useMainbus.getState().openApprovals()
-  useMainbus.getState().openArchive()
-  expect(useMainbus.getState()).toMatchObject({ approvalsOpen: false, archiveOpen: true })
+  useMainbus.getState().openFinished()
+  expect(useMainbus.getState()).toMatchObject({ approvalsOpen: false, finishedOpen: true })
   useMainbus.getState().openApprovals()
   useMainbus.getState().openTicket('t9', { tab: 'conversation' })
   expect(useMainbus.getState()).toMatchObject({ approvalsOpen: true, currentTicketId: 't9', openedTab: 'conversation' })

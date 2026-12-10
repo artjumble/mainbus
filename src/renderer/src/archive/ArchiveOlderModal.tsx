@@ -35,7 +35,7 @@ export function ArchiveOlderModal({ opened, onClose }: { opened: boolean; onClos
       await refreshBoard()
       announce(batch ? `Archived ${batch.count} Done ${batch.count === 1 ? 'ticket' : 'tickets'}` : 'No Done tickets to archive')
       onClose()
-      // Back to the Archive page's button that opened it.
+      // Back to the Finished view's button that opened it.
       setTimeout(() => document.querySelector<HTMLElement>('[data-archive-older-button]')?.focus(), 0)
     } catch (err) {
       showError(err, "Can't archive these tickets")
@@ -64,7 +64,7 @@ export function ArchiveOlderModal({ opened, onClose }: { opened: boolean; onClos
           {summary}
         </Text>
         <Text size="xs" c="dimmed">
-          They stay Done and searchable in the Archive, and you can restore them right after.
+          They stay Done and searchable in Finished tickets, and you can restore them right after.
         </Text>
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>

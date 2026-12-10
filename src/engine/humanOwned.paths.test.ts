@@ -46,7 +46,7 @@ const COMMANDS: Record<CommandName, Effect> = {
   'archive.restoreBatch': 'none',
   'archive.closeNotice': 'none',
   'ticket.view': 'none',
-  'archive.list': 'none',
+  'finished.list': 'none',
   'ticket.create': 'none',
   'attachment.add': 'none',
   'attachment.remove': 'none',

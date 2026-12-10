@@ -21,6 +21,7 @@ const SERIAL_SPECS = [
   '**/archive.spec.ts', // focus and the Done link
   '**/redesignPhase5.spec.ts', // Ctrl+J focus, and layout reads at two window sizes
   '**/redesignPhase3.spec.ts', // rail hover, and layout reads at two window sizes
+  '**/redesignPhase7.spec.ts', // hover reveal, and layout reads at two window sizes
   '**/workspaceRailExpand.spec.ts', // rail hover and focus expansion
   '**/keyboard.spec.ts', // focus rings and Tab order
   '**/fieldLabels.spec.ts', // hover and focus tooltips

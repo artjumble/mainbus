@@ -1743,19 +1743,39 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
         const ws = await requireWorkspace(ticket.workspaceId)
         return (await boardTicketsOf(ws, [ticket]))[0]!
       },
-      'archive.list': async (opts, workspaceId) => {
+      'finished.list': async (opts, workspaceId) => {
         const ws = await requireWorkspace(workspaceId)
         const parsed = z
           .strictObject({
+            scope: z.enum(['board', 'archived', 'all']).optional(),
             query: z.string().max(500).optional(),
-            before: z.strictObject({ archivedAt: z.string(), number: z.number().int() }).optional(),
+            owner: z.enum(['mine', 'agents']).optional(),
+            outcome: z.enum(['done', 'wont_do']).optional(),
+            kind: z.enum(['change', 'investigate']).optional(),
+            label: z.string().max(200).optional(),
+            finishedFrom: z.string().max(40).optional(),
+            finishedTo: z.string().max(40).optional(),
+            before: z.strictObject({ finishedAt: z.string(), number: z.number().int() }).optional(),
             limit: z.number().int().min(1).max(200).optional()
           })
           .parse(opts ?? {})
-        const rows = await repos.tickets.listArchived(ws.id, parsed)
+        const rows = await repos.tickets.listFinished(ws.id, parsed)
+        const { before: _before, limit: _limit, ...filter } = parsed
         return {
-          tickets: rows.map((t) => ({ id: t.id, number: t.number, title: t.title, labels: t.labels, kind: t.kind, doneAt: t.doneAt, outcome: t.outcome, archivedAt: t.archivedAt! })),
-          total: await repos.tickets.countArchived(ws.id, { query: parsed.query })
+          tickets: rows.map((t) => ({
+            id: t.id,
+            number: t.number,
+            title: t.title,
+            labels: t.labels,
+            kind: t.kind,
+            outcome: t.outcome,
+            owner: t.owner,
+            pr: t.pr,
+            finishedAt: t.doneAt ?? t.updatedAt,
+            archivedAt: t.archivedAt
+          })),
+          total: await repos.tickets.countFinished(ws.id, filter),
+          labels: await repos.tickets.finishedLabels(ws.id)
         }
       },
 

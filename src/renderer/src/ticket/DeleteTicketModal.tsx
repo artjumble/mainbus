@@ -299,7 +299,7 @@ export function DeleteTicketModal({ ticket, opened, onClose, onClosed, onDeleted
         <Text size="sm">
           {already
             ? `#${n} is closed as Won't do. You can change the reason.`
-            : `Moves #${n} to Done as Won't do: it stays on the board and in the Archive, marked as dropped rather than finished.`}
+            : `Moves #${n} to Done as Won't do: it stays on the board and in Finished tickets, marked as dropped rather than finished.`}
         </Text>
         {openRun && (
           <Text size="sm">

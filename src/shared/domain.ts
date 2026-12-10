@@ -804,8 +804,13 @@ export interface TicketRef {
   deleted?: true
 }
 
-/** What the Archive view lists for each archived ticket. */
-export type ArchivedTicket = Pick<Ticket, 'id' | 'number' | 'title' | 'labels' | 'kind' | 'doneAt' | 'outcome'> & { archivedAt: string }
+/** What the Finished view lists for each Done ticket, on the board or archived. */
+export type FinishedTicket = Pick<Ticket, 'id' | 'number' | 'title' | 'labels' | 'kind' | 'outcome' | 'owner' | 'pr'> & {
+  /** When it reached Done (done_at; updated_at for a ticket from before that was kept). */
+  finishedAt: string
+  /** When it was archived; null while it is on the board. */
+  archivedAt: string | null
+}
 
 /** What happened with a ticket's blockers, for its Activity and the orchestrator. */
 export interface DependencyNote {

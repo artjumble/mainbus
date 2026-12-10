@@ -1,0 +1,32 @@
+/* A row of Finished tickets: its Restore button shows on hover and on keyboard focus, and stays in the Tab order. */
+.row {
+  min-height: 44px;
+  padding: 6px 8px;
+  border-radius: var(--mantine-radius-sm);
+}
+
+.row:hover,
+.row:focus-within {
+  background: var(--mainbus-menu-item-hover);
+}
+
+.restore {
+  opacity: 0;
+}
+
+.row:hover .restore,
+.row:focus-within .restore {
+  opacity: 1;
+}
+
+/* No hover on a touch screen: the button is always there. */
+@media (hover: none) {
+  .restore {
+    opacity: 1;
+  }
+}
+
+.chip {
+  min-height: 44px;
+  font-weight: 400;
+}
