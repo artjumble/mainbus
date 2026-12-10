@@ -367,6 +367,35 @@ test('the rail counts load at launch, and follow board.changed and decision.chan
   stop()
 })
 
+test('a redirect proposal (a stuck suggestion in Needs you) refreshes the rail counts; other proposals do not', async () => {
+  let listener: (e: EngineEvent) => void = () => {}
+  vi.mocked(onEngineEvent).mockImplementation((l) => {
+    listener = l
+    return () => {}
+  })
+  let needsYou = 0
+  mockInvoke.mockImplementation(async (command: string) => {
+    if (command === 'setup.check') return { ok: true, path: 'claude', version: '2.1.0' }
+    if (command === 'workspace.get') return workspace
+    if (command === 'workspace.summaries') return [{ ...workspace, active: false, needsYou }]
+    if (command === 'board.get') return { tickets: [], needsYou: [] }
+    if (command === 'unattended.get') return { on: false, status: { kind: 'off' } }
+    if (command === 'usage.get') return { kind: 'ok' }
+    throw new Error(`unexpected ${command}`)
+  })
+  const stop = startSync(vi.fn())
+  await vi.waitFor(() => expect(useMainbus.getState().workspaces).toHaveLength(1))
+  const proposal = (kind: string) => ({ type: 'proposal.changed', proposal: { id: 'p1', workspaceId: 'other', kind, status: 'pending' } }) as unknown as EngineEvent
+
+  needsYou = 1
+  listener(proposal('pause'))
+  await new Promise((r) => setTimeout(r, 300))
+  expect(useMainbus.getState().workspaces[0]?.needsYou).toBe(0)
+  listener(proposal('redirect'))
+  await vi.waitFor(() => expect(useMainbus.getState().workspaces[0]?.needsYou).toBe(1))
+  stop()
+})
+
 test('focusWorkspace focuses it, closes an open ticket and shows its board', async () => {
   const other = { ...workspace, id: 'w9', name: 'other' }
   let focusedNow = workspace

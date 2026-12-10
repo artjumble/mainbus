@@ -9,6 +9,7 @@ import { applyRunSettings } from '../../shared/runSettings'
 import type { OrchestratorReadToolHandlers } from '../runtime/types'
 import { createRepos, type Repos } from '../store'
 import { FIXED_NOW, openTestDb, testRole } from '../store/testDb'
+import { needsYouItems } from '../state/needsYou'
 import { createReadTools, EVENTS_DEFAULT, EVENTS_MAX, NO_WORKSPACE } from './readTools'
 
 let cleanup: () => void
@@ -69,10 +70,13 @@ beforeEach(async () => {
   freshness = new Map()
   usage = { kind: 'ok' }
   let open: Workspace | null = ws
+  const boardOf = async (w: Workspace): Promise<BoardTicket[]> =>
+    (await repos.tickets.list(w.id, { includeArchived: false })).map((t) => boardTicket(t))
   tools = createReadTools({
     repos,
     focused: async () => open,
     list: async () => (open ? [open] : []),
+    needsYouCount: async (w) => needsYouItems({ tickets: await boardOf(w), redirects: [], roleOfRun: () => null }).length,
     // The notices as the engine's board view works them out.
     board: async (w, opts) => {
       // Archived tickets are built only when asked for, as the engine's board view does.
@@ -194,6 +198,7 @@ describe('base branch tests in the read tools', () => {
       repos,
       focused: async () => workspace,
       list: async () => [workspace],
+      needsYouCount: async () => 0,
       board: async (w, opts) => (await repos.tickets.list(w.id, { includeArchived: opts?.includeArchived ?? false })).map((t) => boardTicket(t)),
       ticket: singleView,
       baseTests: async () => result

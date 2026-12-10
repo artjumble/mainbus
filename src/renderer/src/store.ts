@@ -490,6 +490,11 @@ export function startSync(onError: (err: unknown) => void): () => void {
     }
     // The rail counts every workspace.
     if (e.type === 'decision.changed') rail.request()
+    // A pending redirect proposal is a Needs you item.
+    if (e.type === 'proposal.changed' && e.proposal.kind === 'redirect') {
+      rail.request()
+      if (e.proposal.workspaceId === useMainbus.getState().workspace?.id) board.request()
+    }
     if (e.type !== 'board.changed') return
     rail.request()
     // Only the focused workspace's board is on screen.

@@ -1,7 +1,6 @@
 import type { AppNavigation, BoardTicket, CommandArgs, CommandName, CommandResult, EngineEvent } from '../../shared/api'
 import type { Workspace } from '../../shared/domain'
 import { arrivals, countActivity, snapshotOf, type Activity, type Arrival, type ColumnSnapshot } from './activity'
-import { agentsMayAct } from '../../shared/owner'
 import { closeAction } from './closePolicy'
 import { badgeDescription, badgeText, needsYouLabel, stillRunningText, toastText, tooltipText, type ToastText } from './text'
 import { ToastBatcher, type Timer } from './toasts'
@@ -96,7 +95,12 @@ export class TrayController {
   async start(): Promise<void> {
     this.d.view.onClick(() => this.d.window.show())
     this.off = this.d.source.on((e) => {
-      if (e.type === 'board.changed' || e.type === 'decision.changed' || e.type === 'workspaces.changed') this.schedule()
+      if (
+        e.type === 'board.changed' || e.type === 'decision.changed' || e.type === 'workspaces.changed' ||
+        (e.type === 'proposal.changed' && e.proposal.kind === 'redirect')
+      ) {
+        this.schedule()
+      }
     })
     this.render()
     await this.refresh()
@@ -138,7 +142,9 @@ export class TrayController {
 
   private async read(): Promise<void> {
     const workspaces = await this.d.source.invoke('workspace.list')
-    const boards = await this.boardsOf(workspaces)
+    const views = await Promise.all(workspaces.map((ws) => this.d.source.invoke('board.get', ws.id)))
+    const boards = views.map((v) => v.tickets)
+    const needsYou = views.map((v) => v.needsYou.length)
     if (this.disposed) return
     const found: Arrival[] = []
     const next = new Map<string, ColumnSnapshot>()
@@ -146,11 +152,11 @@ export class TrayController {
       const tickets = boards[i]!
       found.push(...arrivals(this.snapshots.get(ws.id) ?? null, tickets))
       next.set(ws.id, snapshotOf(tickets))
-      this.needsYouByWorkspace.set(ws.id, tickets.filter((t) => t.state.column === 'needs_you' && agentsMayAct(t)).length)
+      this.needsYouByWorkspace.set(ws.id, needsYou[i]!)
     })
     this.snapshots = next
     this.workspaces = workspaces
-    this.activity = countActivity(boards)
+    this.activity = { ...countActivity(boards), needsYou: needsYou.reduce((a, b) => a + b, 0) }
     this.render()
     this.batcher.add(found)
   }

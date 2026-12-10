@@ -40,7 +40,12 @@ class Fixture {
       source: {
         invoke: ((command: string, ...args: string[]) => {
           if (command === 'workspace.list') return [...this.boards.keys()].map(ws)
-          if (command === 'board.get') return { tickets: this.boards.get(args[0]!) ?? [] }
+          if (command === 'board.get') {
+            const tickets = this.boards.get(args[0]!) ?? []
+            // One Needs you item per waiting agent ticket (the engine's own list is tested in needsYou.test.ts).
+            const needsYou = tickets.filter((x) => x.owner === 'agent' && x.state.agentStatus === 'waiting_on_you').map((x) => ({ id: x.id }))
+            return { tickets, needsYou }
+          }
           if (command === 'settings.get') return { maxAgents: 3, whenClosed: this.whenClosed }
           throw new Error(`unexpected ${command}`)
         }) as never,
@@ -119,7 +124,7 @@ describe('the icon, tooltip and badge', () => {
     await started([ticket('t1', 'in_progress', 'working'), ticket('t2', 'in_progress', 'working')])
     expect(f.tooltip).toBe('Mainbus: 2 working, 1 needs you')
     expect(f.dot).toBe(true)
-    expect(f.badge).toEqual(['1', '1 ticket needs you'])
+    expect(f.badge).toEqual(['1', '1 waiting in Needs you'])
 
     await f.change('w2', [])
     expect(f.tooltip).toBe('Mainbus: 2 working')

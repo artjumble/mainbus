@@ -1,6 +1,7 @@
 // Shared by the engine, the preload and the renderer: no Node imports (the renderer typechecks this file).
 // Mostly types; the channel names and error name at the bottom are the only runtime values.
 import type { Attachment } from './attachments'
+import type { NeedsYouItem } from './needsYou'
 import type {
   AgentLauncher,
   ArchiveAgeDays,
@@ -145,7 +146,7 @@ export interface PrepareOptions {
 export type WorkspaceSummary = Workspace & {
   /** An agent is working in it (or queued, or about to resume after a restart). */
   active: boolean
-  /** How many of its tickets are in Needs you. */
+  /** How many items are in its Needs you inbox (what its agents are blocked on). */
   needsYou: number
   /** Agents working, waiting on you, and open but paused or queued: what the rail's status line and the Fleet line count. */
   working: number
@@ -325,6 +326,8 @@ export interface EngineCommands {
   /** The tickets of the workspace (the focused one unless given). */
   'board.get'(workspaceId?: string): {
     tickets: BoardTicket[]
+    /** The workspace's Needs you inbox, oldest first: the one list every needs-you count comes from. */
+    needsYou: NeedsYouItem[]
     /** How many archived tickets the board leaves out. */
     archived: number
     /** The newest sweep or bulk archive whose notice is still open ("Restore all archived by this"); null when none. */

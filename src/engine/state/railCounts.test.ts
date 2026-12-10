@@ -17,12 +17,7 @@ describe('railCounts', () => {
       ticket({ agentStatus: 'working' }, 'human'),
       ticket({ agentStatus: 'paused' }, 'human')
     ]
-    expect(railCounts(tickets, false)).toEqual({ active: false, needsYou: 0, working: 0, waiting: 0, idle: 0 })
-  })
-
-  it('counts the tickets in Needs you', () => {
-    const tickets = [ticket({ column: 'needs_you' }), ticket({ column: 'needs_you' }), ticket({ column: 'ready' })]
-    expect(railCounts(tickets, false)).toMatchObject({ active: false, needsYou: 2 })
+    expect(railCounts(tickets, false)).toEqual({ active: false, working: 0, waiting: 0, idle: 0 })
   })
 
   it('is active while an agent works or waits for a slot', () => {

@@ -29,7 +29,7 @@ export const EMPTY_TEXT = "Ask me to draft tickets, or about what's happening on
  */
 export function fleetCounts(workspaces: WorkspaceSummary[]): { working: number; needYou: number; idle: number } {
   const sum = (pick: (w: WorkspaceSummary) => number): number => workspaces.reduce((total, w) => total + pick(w), 0)
-  return { working: sum((w) => w.working), needYou: sum((w) => w.waiting), idle: sum((w) => w.idle) }
+  return { working: sum((w) => w.working), needYou: sum((w) => w.needsYou), idle: sum((w) => w.idle) }
 }
 
 /** The orchestrator's thread has no decision cards of its own: the pending ones are pinned above it. */

@@ -20,6 +20,8 @@ export interface ProposalRepo {
   get(id: string): Promise<Proposal>
   /** Every proposal, oldest first. */
   list(): Promise<Proposal[]>
+  /** The proposals still pending (of one kind when given), oldest first. */
+  pending(kind?: ProposalKindName): Promise<Proposal[]>
   /** Decides a pending proposal for carrying out. Throws unless it is still pending, so only one caller wins. */
   claim(id: string, status: 'confirmed' | 'overridden'): Promise<Proposal>
   /** Throws unless the proposal is still pending. */
@@ -101,6 +103,15 @@ export function createProposalRepo(db: Db, now: () => Date): ProposalRepo {
 
     async list() {
       const rows = await db.select().from(proposals).orderBy(asc(proposals.createdAt), asc(sql`rowid`))
+      return rows.map(toProposal)
+    },
+
+    async pending(kind) {
+      const rows = await db
+        .select()
+        .from(proposals)
+        .where(kind ? and(eq(proposals.status, 'pending'), eq(proposals.kind, kind)) : eq(proposals.status, 'pending'))
+        .orderBy(asc(proposals.createdAt), asc(sql`rowid`))
       return rows.map(toProposal)
     },
 

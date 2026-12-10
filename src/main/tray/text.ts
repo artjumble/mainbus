@@ -15,7 +15,7 @@ export function badgeText(needsYou: number): string | null {
 }
 
 export function badgeDescription(needsYou: number): string {
-  return needsYou > 0 ? `${needsYou} ${needsYou === 1 ? 'ticket needs' : 'tickets need'} you` : ''
+  return needsYou > 0 ? `${needsYou} waiting in Needs you` : ''
 }
 
 /** The tray menu's needs-you entry. */
