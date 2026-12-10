@@ -113,8 +113,11 @@ export function makeCoordinates(reorderOff: () => boolean): KeyboardCoordinateGe
         ? rects.find((r) => r.left > currentCoordinates.x)
         : rects.findLast((r) => r.right <= currentCoordinates.x)
     if (!next) return undefined
-    // Inside the column, near its top, so the card's rectangle overlaps that column and no other.
-    return { x: next.left + 8, y: next.top + 48 }
+    // Inside the column, near its top. A lane narrower than the card (an empty one) is entered by the card's centre,
+    // which decides the lane it is over; a wider one by its left edge, so the card overlaps that lane and no other.
+    const width = context.collisionRect?.width ?? context.activeNode?.getBoundingClientRect().width ?? 0
+    const x = next.width < width ? next.left + next.width / 2 - width / 2 : next.left + 8
+    return { x, y: next.top + 48 }
   }
 }
 

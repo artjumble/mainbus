@@ -57,6 +57,7 @@ import { showError } from '../notify'
 import { shortcut } from '../platform'
 import { useMainbus, type BoardTicket, type ManualColumn } from '../store'
 import { fleetCounts } from "./fleet"
+import targets from '../targets.module.css'
 import { NeedsYouInbox } from './inbox/NeedsYouInbox'
 import { NewTicketModal } from './NewTicketModal'
 import { MergeModal } from '../ticket/MergeModal'
@@ -101,24 +102,21 @@ const isLocked = (ticket: BoardTicket): boolean =>
   agentsMayAct(ticket) && (ticket.state.column === 'in_progress' || ticket.state.column === 'needs_you')
 
 /**
- * Over which lane a dragged card is. An agent's card goes by the largest overlap, among the lanes it may drop on. The
- * user's own card goes by the lane under its centre first (so a narrow lane can be hit),
- * then by the largest overlap.
+ * Over which lane a dragged card is: the accepted lane under the pointer first (a card is wider than a narrow, empty
+ * lane, and would overlap its neighbours as much as the lane it is over), else the one under the card's centre, then
+ * the largest overlap. Which lanes accept the card depends on its owner.
  */
 const collisionDetection: CollisionDetection = (args) => {
   const yours = args.active.data.current?.yours === true
   const owner = { owner: yours ? ('human' as const) : ('agent' as const) }
   const accepted = args.droppableContainers.filter((c) => canDropOn(owner, String(c.id) as Column))
-  if (yours) {
-    const r = args.collisionRect
-    const cx = r.left + r.width / 2
-    const cy = r.top + r.height / 2
-    const under = accepted.find((c) => {
-      const d = args.droppableRects.get(c.id)
-      return d !== undefined && cx >= d.left && cx <= d.right && cy >= d.top && cy <= d.bottom
-    })
-    if (under) return [{ id: under.id, data: { droppableContainer: under, value: 1 } }]
-  }
+  const r = args.collisionRect
+  const at = args.pointerCoordinates ?? { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+  const under = accepted.find((c) => {
+    const d = args.droppableRects.get(c.id)
+    return d !== undefined && at.x >= d.left && at.x <= d.right && at.y >= d.top && at.y <= d.bottom
+  })
+  if (under) return [{ id: under.id, data: { droppableContainer: under, value: 1 } }]
   return rectIntersection({ ...args, droppableContainers: accepted })
 }
 
@@ -631,7 +629,7 @@ export function Board(): ReactElement {
           </Group>
         </Group>
         {!empty && (
-          <Group gap="md" align="flex-start" data-testid="board-filter-row">
+          <Group gap="md" align="center" data-testid="board-filter-row">
             <TextInput
               ref={searchRef}
               aria-label="Search tickets"
@@ -669,6 +667,10 @@ export function Board(): ReactElement {
             />
             <SegmentedControl
               aria-label="Show tickets"
+              size="md"
+              // Each option is a 44 px target, so the control is as tall as the search box beside it.
+              classNames={{ label: targets.option }}
+              styles={{ root: { padding: 0 } }}
               value={ownerFilter}
               onChange={(v) => setOwnerFilter(v as OwnerFilter)}
               data={OWNER_FILTERS}

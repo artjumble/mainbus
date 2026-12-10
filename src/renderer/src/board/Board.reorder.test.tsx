@@ -254,12 +254,12 @@ describe('reordering by pointer', () => {
     renderWithMantine(<Board />)
     const card = screen.getByRole('button', { name: /Charlie/ })
     await userEvent.pointer([
-      { keys: '[MouseLeft>]', target: card, coords: { clientX: 20, clientY: 270 } },
-      { target: card, coords: { clientX: 20, clientY: 200 } },
-      { target: card, coords: { clientX: 20, clientY: 40 } }
+      { keys: '[MouseLeft>]', target: card, coords: { clientX: 260, clientY: 270 } },
+      { target: card, coords: { clientX: 260, clientY: 200 } },
+      { target: card, coords: { clientX: 260, clientY: 40 } }
     ])
     await waitFor(() => expect(screen.getByTestId('drop-indicator')).toBeTruthy())
-    fireEvent.pointerUp(document, { clientX: 20, clientY: 40 })
+    fireEvent.pointerUp(document, { clientX: 260, clientY: 40 })
     await waitFor(() => expect(reorderTicket).toHaveBeenCalledWith(c.id, a.id))
   })
 })
