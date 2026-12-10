@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { backAndClearSearch, doneLink, openDoneTicket } from './doneHelpers'
 import { openTab } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -43,8 +44,6 @@ test('archive a Done ticket, find it three ways, and restore it to Done', async 
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 960))
     await addWorkspace(page)
     const column = (name: string) => page.getByRole('region', { name, exact: true })
-    // Done is a strip until focus is in it; the cards and the Archive button are then reachable.
-    const openDone = async () => column('Done').focus()
     const backToBoard = () => page.getByRole('button', { name: /^← .* board$/ }).click()
     const ticketHeading = (title: string) => page.getByRole('heading', { name: title, level: 2 })
 
@@ -55,7 +54,7 @@ test('archive a Done ticket, find it three ways, and restore it to Done', async 
     await page.getByRole('button', { name: 'Create' }).click()
     await page.getByRole('button', { name: /Old job/ }).click({ button: 'right' })
     await page.getByRole('menuitem', { name: 'Move to Done' }).click()
-    await expect(column('Done').getByText('Old job')).toHaveCount(1)
+    await expect(doneLink(page)).toHaveText('Done 1 · Archive 0')
 
     await page.getByRole('button', { name: 'New ticket' }).click()
     await page.getByLabel('Title').fill('Second job')
@@ -66,17 +65,15 @@ test('archive a Done ticket, find it three ways, and restore it to Done', async 
     await expect(column('Backlog').getByText('Second job')).toBeVisible()
 
     // Archive #1 from its own view: it leaves the board, and its view says so.
-    await openDone()
-    await column('Done').getByRole('button', { name: /Old job/ }).click()
+    await openDoneTicket(page, 'Old job')
     await page.getByRole('button', { name: 'Archive', exact: true }).click()
     await expect(page.getByText('Archived', { exact: true })).toBeVisible()
     await expect(page.getByText('This ticket is archived. Restore puts it back in Done.')).toBeVisible()
-    await backToBoard()
-    await expect(column('Done').getByText('Old job')).toHaveCount(0)
+    await backAndClearSearch(page)
+    await expect(doneLink(page)).toHaveText('Done 0 · Archive 1')
 
     // Found through the Archive view, under a month heading.
-    await openDone()
-    await page.getByRole('button', { name: 'Archive (1)' }).click()
+    await doneLink(page).click()
     await expect(page.getByRole('heading', { name: 'Archive', level: 2 })).toBeVisible()
     await expect(page.getByRole('heading', { level: 3 })).toHaveCount(1)
     await expect(page.getByRole('button', { name: '#1 Old job', exact: true })).toBeVisible()
@@ -100,15 +97,13 @@ test('archive a Done ticket, find it three ways, and restore it to Done', async 
     await backToBoard()
 
     // Restore it from the Archive view with the bulk control: back in Done.
-    await openDone()
-    await page.getByRole('button', { name: 'Archive (1)' }).click()
+    await doneLink(page).click()
     await page.getByRole('checkbox', { name: 'Select #1 Old job' }).check()
     await page.getByRole('button', { name: 'Restore selected (1)' }).click()
     await expect(page.getByText('Nothing is archived yet.')).toBeVisible()
     await expect(page.getByRole('textbox', { name: 'Search the archive' })).toBeFocused()
     await backToBoard()
-    await expect(column('Done').getByText('Old job')).toHaveCount(1)
-    await expect(page.getByRole('button', { name: /^Archive \(/ })).toHaveCount(0)
+    await expect(doneLink(page)).toHaveText('Done 1 · Archive 0')
   } finally {
     await app?.close()
     fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })

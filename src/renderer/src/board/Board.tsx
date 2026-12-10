@@ -198,8 +198,8 @@ function PlaceholderLanes(): ReactElement {
   return (
     <Box aria-hidden style={{ ...gridStyle(), overflowX: 'hidden', minWidth: 0 }}>
       {LANES.map((c) => (
-        <Paper key={c.id} component="section" data-lane radius={0} bg={laneFill()} p="xs" style={{ alignSelf: 'start' }}>
-          <Group justify="space-between" align="flex-start" wrap="nowrap" style={stickyTitle(laneCss())}>
+        <Paper key={c.id} component="section" data-lane radius={0} bg={laneFill()} p="xs">
+          <Group justify="space-between" align="center" wrap="nowrap" style={stickyTitle(laneCss())}>
             <LaneTitle id={`empty-${c.id}`}>{c.title}</LaneTitle>
             <Text size="xs" c="dimmed" data-testid="column-count">
               0
@@ -885,7 +885,7 @@ const BoardColumn = memo(function BoardColumn({
         radius={0}
         bg={laneFill(isOver)}
       >
-        <Group justify="space-between" align="flex-start" wrap="nowrap" style={stickyTitle(laneCss(isOver))}>
+        <Group justify="space-between" align="center" wrap="nowrap" style={stickyTitle(laneCss(isOver))}>
           <LaneTitle id={headingId}>{title}</LaneTitle>
           <Text size="xs" c="dimmed" data-testid="column-count" aria-hidden>
             {tickets.length}
