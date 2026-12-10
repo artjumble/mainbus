@@ -31,7 +31,8 @@ const SERIAL_SPECS = [
   '**/artboards.spec.ts', // hover, and animation timing before screenshots
   '**/updateFromMain.spec.ts', // hovers Done, and waits on a git freshness probe that is slow under load
   '**/deleteTicket.spec.ts', // asserts where focus is after each step of the dialog
-  '**/wontDo.spec.ts' // opens the Done lane by focus
+  '**/wontDo.spec.ts', // opens the Done lane by focus
+  '**/panelResize.spec.ts' // real mouse drags: under parallel load the press sometimes doesn't start the drag
 ]
 
 // MAINBUS_E2E_WORKERS: a whole number or a percentage of logical cores.
