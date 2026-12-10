@@ -73,6 +73,7 @@ for (const size of WINDOW_SIZES) {
       // The suggestion is answered in the board's Needs you inbox; the panel only points to it.
       await expect(panel.locator('[data-redirect-pointer]')).toContainText('Suggested a message for the Planner on #1')
       await expect(panel.getByRole('button', { name: /^Confirm/ })).toHaveCount(0)
+      await page.getByRole('button', { name: /^← .* board$/ }).click()
       const card = page.getByRole('region', { name: 'Needs you' }).locator('[data-needs-card="stuck"]')
       await expect(card.getByText('Bash failed 5 times in a row: npm test')).toBeVisible()
       await expect(card.getByText('Timeouts are ruled out; check the shared fixtures instead.')).toBeVisible()
@@ -81,6 +82,7 @@ for (const size of WINDOW_SIZES) {
 
       await card.getByRole('button', { name: 'Send it', exact: true }).click()
       await expect(panel.locator('[data-proposal="receipt"]')).toContainText('Redirected the Planner on #1')
+      await page.getByRole('button', { name: /Alpha/ }).first().click()
 
       // The agent received the message once, and recovered.
       await expect(page.getByText('Checking the shared fixtures; that was the problem.')).toHaveCount(1)

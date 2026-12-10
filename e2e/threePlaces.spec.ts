@@ -17,7 +17,7 @@ function git(cwd: string, ...args: string[]): void {
 
 const TITLES = ['Alpha', 'Beta', 'Gamma']
 
-test('a decision shows in two places, the board's Needs you inbox and the ticket's thread: answered in either, it resolves in both, and the agent hears each once', async () => {
+test('a decision shows in two places, the Needs you inbox on the board and the thread of the ticket: answered in either, it resolves in both, and the agent hears each once', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mainbus-e2e-'))
   let app: ElectronApplication | undefined
   try {

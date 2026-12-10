@@ -90,6 +90,7 @@ for (const size of WINDOW_SIZES) {
       // 3. The agent keeps looping, and the detector fires again (hits are at least five minutes apart).
       await expect(page.getByRole('main').getByText('Error: test timed out after 5000ms', { exact: true })).toHaveCount(10)
       await advance(app, 6)
+      await openDetailsIfNarrow(page)
       await expect(activity.getByText('Implementer still looks stuck after the redirect: same failing command 10 times (detected by Mainbus)')).toBeVisible()
 
       // 4. The agent fired again: the orchestrator is woken again, proposes a replacement, and the user confirms it.

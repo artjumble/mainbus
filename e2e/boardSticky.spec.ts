@@ -14,7 +14,7 @@ import { createTicket, makeRepo } from './artboardHelpers'
 const root = path.resolve(import.meta.dirname, '..')
 const column = (page: Page, name: string) => page.getByRole('region', { name, exact: true })
 
-test('on the empty board every column title and count lines up with the Done strip's count', async () => {
+test('on the empty board every column title and count lines up with the count of the Done strip', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mainbus-e2e-'))
   let app: ElectronApplication | undefined
   try {
@@ -36,7 +36,7 @@ test('on the empty board every column title and count lines up with the Done str
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 640))
     await addWorkspace(page)
     // The placeholder lanes are aria-hidden, so read them from the DOM: the vertical centre of each count, and of each title.
-    await expect(page.locator('[data-lane]')).toHaveCount(6)
+    await expect(page.locator('[data-lane]')).toHaveCount(5)
     const centres = await page.evaluate(() => {
       const mid = (el: Element): number => {
         const b = el.getBoundingClientRect()
@@ -57,7 +57,7 @@ test('on the empty board every column title and count lines up with the Done str
         (el) => el.getBoundingClientRect().top
       )
     )
-    expect(tops).toHaveLength(6)
+    expect(tops).toHaveLength(5)
     for (const y of tops) expect(Math.abs(y - tops[0]!)).toBeLessThan(0.5)
   } finally {
     await app?.close().catch(() => {})
