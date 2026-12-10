@@ -72,6 +72,7 @@ import { STUCK, STUCK_RULE_TEXT } from '../stuck/config'
 import type { StuckNote } from '../stuck/detector'
 import type { RunObservation } from '../stuck/observation'
 import { isUsageLimitText, limitFromEvent, type UsageLimit } from './usageLimit'
+import { APPROVAL_INPUT_MAX } from '../../shared/autoApprovals'
 import { AUTO_ALLOWED } from '../../shared/autoAllowed'
 
 /** What the runner needs of the app-wide usage limit (see UsageGate). */
@@ -2812,6 +2813,19 @@ export class TicketRunner {
     // Force-pushes and credential reads are hard stops whatever the guard made of the command.
     if (this.unattended(target.workspaceId) && guard?.kind !== 'hard_stop' && !forcePush && !secret) {
       await this.record(target, { kind: 'notice', text: `${AUTO_ALLOWED}: ${describeRequest(req, target.role)}` })
+      // The log the inbox's "See what was approved" opens. A file's contents are never kept, only its path.
+      const parts = requestParts(req, target.role, undefined)
+      await this.repos.autoApprovals.add({
+        workspaceId: target.workspaceId,
+        ticketId: target.ticketId,
+        agentRunId: target.runId,
+        role: target.role,
+        tool: req.toolName,
+        command: parts.command,
+        path: parts.path,
+        input: parts.command !== null || parts.path !== null || parts.input === null ? null : JSON.stringify(parts.input).slice(0, APPROVAL_INPUT_MAX),
+        reason: guard?.kind === 'automatic' ? guard.message : null
+      })
       return { allow: true }
     }
 

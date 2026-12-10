@@ -305,6 +305,14 @@ describe('unattended mode per workspace', () => {
     )
     expect((await engine.invoke('thread.get', inA.id)).decisions).toEqual([])
     expect((await engine.invoke('thread.get', inB.id)).events.some((e) => e.event.kind === 'notice' && e.event.text.startsWith('Allowed by unattended mode'))).toBe(false)
+
+    // The log has A's approval and none of B's.
+    const logA = await engine.invoke('unattended.approvals', {}, a.id)
+    expect(logA.approvals).toMatchObject([{ ticketId: inA.id, role: 'Planner', command: 'npm install zod' }])
+    expect(logA.total).toBe(1)
+    expect((await engine.invoke('unattended.approvals', {}, b.id)).approvals).toEqual([])
+    expect((await engine.invoke('board.get', a.id)).approved.total).toBe(1)
+    expect((await engine.invoke('board.get', b.id)).approved).toEqual({ recent: [], total: 0 })
   })
 })
 

@@ -2,6 +2,7 @@ import type { Db } from '../db/open'
 import { createAllowRuleRepo, type AllowRuleRepo } from './allowRules'
 import { createBaseTestRepo, type BaseTestRepo } from './baseTests'
 import { createArchiveRepo, type ArchiveRepo } from './archive'
+import { createAutoApprovalRepo, type AutoApprovalRepo } from './autoApprovals'
 import { createAttachmentRepo, type AttachmentRepo } from './attachments'
 import { createCleanupRepo, type PendingCleanupRepo } from './cleanups'
 import { createDependencyRepo, type DependencyRepo } from './dependencies'
@@ -29,6 +30,7 @@ export interface Repos {
   tickets: TicketRepo
   ticketDeletions: TicketDeletionRepo
   archive: ArchiveRepo
+  autoApprovals: AutoApprovalRepo
   ticketEdits: TicketEditRepo
   attachments: AttachmentRepo
   allowRules: AllowRuleRepo
@@ -56,6 +58,7 @@ export function createRepos(db: Db, now: () => Date): Repos {
     tickets,
     ticketDeletions: createTicketDeletionRepo(db, now),
     archive: createArchiveRepo(db, now),
+    autoApprovals: createAutoApprovalRepo(db, now),
     ticketEdits: createTicketEditRepo(db, now, tickets),
     attachments: createAttachmentRepo(db, now),
     allowRules: createAllowRuleRepo(db),

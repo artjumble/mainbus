@@ -296,6 +296,15 @@ test('events that arrive while the thread loads are not lost', async () => {
   expect(screen.getByText('From storage')).toBeInTheDocument()
 })
 
+test('opened from the approvals log it starts on Conversation, and links back to the log', async () => {
+  show({ phase: 'ready_for_review', agentStatus: 'handed_off', column: 'review' })
+  useMainbus.setState({ approvalsOpen: true, openedTab: 'conversation' })
+  renderWithMantine(<TicketView />)
+  expect(screen.getByRole('tab', { name: /^Conversation/ })).toHaveAttribute('aria-selected', 'true')
+  await userEvent.click(screen.getByRole('button', { name: '← Approved by Unattended' }))
+  expect(useMainbus.getState()).toMatchObject({ currentTicketId: null, approvalsOpen: true })
+})
+
 test('a missing ticket offers the way back', async () => {
   useMainbus.setState({ workspace, tickets: [], currentTicketId: 'gone' })
   renderWithMantine(<TicketView />)

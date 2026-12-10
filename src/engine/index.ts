@@ -1693,7 +1693,13 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
           tickets,
           needsYou: await needsYouOf(tickets),
           archived: ws ? await repos.tickets.countArchived(ws.id) : 0,
-          archiveNotice: ws ? await repos.archive.openNotice(ws.id) : null
+          archiveNotice: ws ? await repos.archive.openNotice(ws.id) : null,
+          approved: ws
+            ? {
+                recent: await repos.autoApprovals.since(ws.id, new Date(now().getTime() - 3_600_000).toISOString()),
+                total: await repos.autoApprovals.count(ws.id)
+              }
+            : { recent: [], total: 0 }
         }
       },
       'archive.countOlder': async (days, workspaceId) =>
@@ -2054,6 +2060,21 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
         // Before any workspace is open there is nothing to run.
         const ws = workspaceId === undefined ? await repos.workspaces.focused() : await requireWorkspace(workspaceId)
         return ws ? modeFor(ws).get() : { on: false, status: { kind: 'off' } }
+      },
+      'unattended.approvals': async (opts, workspaceId) => {
+        const ws = await requireWorkspace(workspaceId)
+        const parsed = z
+          .strictObject({
+            ticketId: z.string().min(1).optional(),
+            before: z.strictObject({ at: z.string(), id: z.string() }).optional(),
+            limit: z.number().int().min(1).max(200).optional()
+          })
+          .parse(opts ?? {})
+        return {
+          approvals: await repos.autoApprovals.list(ws.id, { ...parsed, limit: parsed.limit ?? 50 }),
+          tickets: await repos.autoApprovals.tickets(ws.id),
+          total: await repos.autoApprovals.count(ws.id, parsed.ticketId)
+        }
       },
       'unattended.set': async (on, workspaceId) => modeFor(await requireWorkspace(workspaceId)).set(on === true),
 
