@@ -1,6 +1,7 @@
 // Shared by the engine, the preload and the renderer: no Node imports (the renderer typechecks this file).
 // Mostly types; the channel names and error name at the bottom are the only runtime values.
 import type { Attachment } from './attachments'
+import type { ApprovalTicket, AutoApproval } from './autoApprovals'
 import type { NeedsYouItem } from './needsYou'
 import type {
   AgentLauncher,
@@ -332,6 +333,8 @@ export interface EngineCommands {
     archived: number
     /** The newest sweep or bulk archive whose notice is still open ("Restore all archived by this"); null when none. */
     archiveNotice: ArchiveBatch | null
+    /** What Unattended allowed on its own: the times of the last hour's approvals (newest first) and how many there are in all. */
+    approved: { recent: string[]; total: number }
   }
   /** How many of the workspace's Done tickets reached Done more than `days` days ago and aren't archived: the bulk action's confirmation. Renderer only. */
   'archive.countOlder'(days: ArchiveAgeDays, workspaceId?: string): number
@@ -589,6 +592,11 @@ export interface EngineCommands {
    */
   'unattended.get'(workspaceId?: string): UnattendedState
   'unattended.set'(on: boolean, workspaceId?: string): UnattendedState
+  /** What Unattended mode allowed on its own in the workspace, newest first, `limit` at a time (default 50); `before` is the last row of the previous page. `total` counts the filtered rows; `tickets` lists every ticket in the log. Read-only; renderer only. */
+  'unattended.approvals'(
+    opts: { ticketId?: string; before?: { at: string; id: string }; limit?: number },
+    workspaceId?: string
+  ): { approvals: AutoApproval[]; tickets: ApprovalTicket[]; total: number }
   /** The usage limit state: ok, a warning near the limit, or limited. Only the renderer can reach these. */
   'usage.get'(): UsageState
   /** Resume now: ends the usage-limited state early and resumes the paused agents in the order they were paused. */

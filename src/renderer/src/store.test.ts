@@ -520,6 +520,22 @@ describe('a ticket that is not on the board (archived)', () => {
   })
 })
 
+test('the approvals log and the other full pages exclude each other, and a workspace switch closes it', async () => {
+  useMainbus.setState({ currentTicketId: 't1', insightsOpen: true })
+  useMainbus.getState().openApprovals()
+  expect(useMainbus.getState()).toMatchObject({ approvalsOpen: true, currentTicketId: null, insightsOpen: false, archiveOpen: false })
+  useMainbus.getState().openInsights()
+  expect(useMainbus.getState()).toMatchObject({ approvalsOpen: false, insightsOpen: true })
+  useMainbus.getState().openApprovals()
+  useMainbus.getState().openArchive()
+  expect(useMainbus.getState()).toMatchObject({ approvalsOpen: false, archiveOpen: true })
+  useMainbus.getState().openApprovals()
+  useMainbus.getState().openTicket('t9', { tab: 'conversation' })
+  expect(useMainbus.getState()).toMatchObject({ approvalsOpen: true, currentTicketId: 't9', openedTab: 'conversation' })
+  useMainbus.getState().closeTicket()
+  expect(useMainbus.getState()).toMatchObject({ approvalsOpen: true, currentTicketId: null, openedTab: null })
+})
+
 test('opening Insights leaves an open ticket', () => {
   useMainbus.setState({ currentTicketId: 't1' })
   useMainbus.getState().openInsights()

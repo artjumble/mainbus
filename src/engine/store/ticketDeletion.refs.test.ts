@@ -4,6 +4,7 @@ import type { Db } from '../db/open'
 import {
   agentEvents,
   agentRuns,
+  autoApprovals,
   criteria,
   decisions,
   holds,
@@ -44,6 +45,7 @@ async function populate(t: { id: string }, tag: string, other: { id: string }): 
   const runId = await repos.runs.create(t.id, [testRole()])
   await db.insert(agentEvents).values({ runId, seq: 1, at: AT, json: '{}' })
   await db.insert(stuckEpisodes).values({ id: `ep-${tag}`, agentRunId: runId, rule: 'silence', evidence: '[]', hitCount: 1, openedAt: AT, lastHitAt: AT })
+  await db.insert(autoApprovals).values({ id: `aa-${tag}`, workspaceId: wsId, ticketId: t.id, agentRunId: runId, role: 'Implementer', tool: 'Bash', command: 'npm install', createdAt: AT })
   const decision = await repos.decisions.open({ ticketId: t.id, agentRunId: runId, kind: 'question', question: 'q', options: ['a'], recommended: null, allowAlways: false })
   await db.insert(ticketEdits).values({ id: `edit-${tag}`, ticketId: t.id, workspaceId: wsId, orchestratorRunId: 'orch', at: AT, fields: '[]', before: '{}', after: '{}', intentAdded: '[]', ticketUpdatedAt: AT })
   const [first, ...rest] = replaceDependencyStatements(db, t.id, [other.id], AT)
@@ -70,6 +72,7 @@ async function counts(tag: string, id: string): Promise<Record<string, number>> 
   let events = 0
   for (const r of runs) events += await n(db.select().from(agentEvents).where(eq(agentEvents.runId, r.id)))
   return {
+    autoApprovals: await n(db.select().from(autoApprovals).where(eq(autoApprovals.ticketId, id))),
     criteria: await n(db.select().from(criteria).where(eq(criteria.ticketId, id))),
     agentRuns: runs.length,
     ticketRuns: await n(db.select().from(ticketRuns).where(eq(ticketRuns.ticketId, id))),
