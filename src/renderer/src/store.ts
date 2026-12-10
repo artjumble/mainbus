@@ -9,6 +9,7 @@ import { asOwnChange, isOwnChange } from './board/ownChanges'
 import { displayRank } from './board/reorder'
 import { errorMessage } from './notify'
 import type { SettingsPage } from './settings/pages'
+import type { TicketTab } from './ticket/ticketTabs'
 
 export type { BoardTicket }
 
@@ -53,6 +54,12 @@ interface MainbusState {
   archiveOpen: boolean
   /** The Insights screen is showing. */
   insightsOpen: boolean
+  /** The log of what Unattended approved is showing (and stays set while a ticket opened from it is). */
+  approvalsOpen: boolean
+  /** The tab the open ticket should start on, when something asked for one (the approvals log asks for Conversation). */
+  openedTab: TicketTab | null
+  /** What Unattended allowed on its own: the times of the last hour's approvals and how many there are in all. */
+  approved: { recent: string[]; total: number }
   /** What the Archive's search box starts with: the board's search when "N more in the Archive" opened it. */
   archiveQuery: string
   /** A sentence for screen readers (archived, restored); `n` counts them so the same one is read again. */
@@ -86,6 +93,8 @@ interface MainbusState {
   openArchive(query?: string): void
   closeArchive(): void
   openInsights(): void
+  openApprovals(): void
+  closeApprovals(): void
   closeInsights(): void
   announce(text: string): void
   /** Keeps the offered models, here (for the selects) and in shared/models (for every label and check). */
@@ -112,7 +121,7 @@ interface MainbusState {
   refreshBoard(): Promise<void>
   /** Re-reads the focused workspace, its board and its unattended state, after focus moved or a workspace opened or was removed. */
   reloadFocused(): Promise<void>
-  openTicket(id: string): void
+  openTicket(id: string, opts?: { tab?: TicketTab }): void
   closeTicket(): void
   /**
    * Asks the engine to move a ticket, showing it in the target column until the engine answers. On 'moved'
@@ -261,6 +270,9 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
   archiveNotice: null,
   archiveOpen: false,
   insightsOpen: false,
+  approvalsOpen: false,
+  openedTab: null,
+  approved: { recent: [], total: 0 },
   archiveQuery: '',
   announcement: null,
   unattended: UNATTENDED_OFF,
@@ -274,8 +286,10 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
   modelOptions: modelOptions(),
 
   setSearch: (search) => set({ search }),
-  openArchive: (query = '') => set({ archiveOpen: true, archiveQuery: query, insightsOpen: false }),
-  openInsights: () => set({ insightsOpen: true, currentTicketId: null, offBoardTicket: null, archiveOpen: false, archiveQuery: '' }),
+  openArchive: (query = '') => set({ archiveOpen: true, archiveQuery: query, insightsOpen: false, approvalsOpen: false }),
+  openInsights: () => set({ insightsOpen: true, currentTicketId: null, offBoardTicket: null, archiveOpen: false, archiveQuery: '', approvalsOpen: false }),
+  openApprovals: () => set({ approvalsOpen: true, currentTicketId: null, offBoardTicket: null, openedTab: null, insightsOpen: false, archiveOpen: false, archiveQuery: '' }),
+  closeApprovals: () => set({ approvalsOpen: false }),
   closeInsights: () => set({ insightsOpen: false }),
   closeArchive: () => set({ archiveOpen: false, archiveQuery: '' }),
   announce: (text) => set((s) => ({ announcement: { text, n: (s.announcement?.n ?? 0) + 1 } })),
@@ -345,7 +359,7 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
   async reloadFocused() {
     const workspace = await invoke('workspace.get')
     const changed = workspace?.id !== get().workspace?.id
-    set({ workspace, workspaceLoaded: true, ...(changed ? { currentTicketId: null, offBoardTicket: null, archivedCount: 0, archiveNotice: null, archiveOpen: false, archiveQuery: '', insightsOpen: false, tickets: [], needsYou: [], boardLoaded: false, search: '', recentlyChanged: {} } : {})
+    set({ workspace, workspaceLoaded: true, ...(changed ? { currentTicketId: null, offBoardTicket: null, archivedCount: 0, archiveNotice: null, archiveOpen: false, archiveQuery: '', insightsOpen: false, approvalsOpen: false, openedTab: null, approved: { recent: [], total: 0 }, tickets: [], needsYou: [], boardLoaded: false, search: '', recentlyChanged: {} } : {})
     })
     if (!workspace) return
     await get().refreshBoard()
@@ -353,7 +367,8 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
   },
 
   refreshBoard: oneAtATime(async () => {
-    const { tickets, archived, archiveNotice, needsYou = [] } = await invoke('board.get')
+    const { tickets, archived, archiveNotice, needsYou = [], approved } = await invoke('board.get')
+    if (approved !== undefined && !isEqual(get().approved, approved)) set({ approved })
     if (!isEqual(get().needsYou, needsYou)) set({ needsYou })
     if (archived !== undefined && archived !== get().archivedCount) set({ archivedCount: archived })
     if ((archiveNotice ?? null)?.id !== get().archiveNotice?.id) set({ archiveNotice: archiveNotice ?? null })
@@ -376,18 +391,18 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
     })
   }),
 
-  openTicket(id) {
+  openTicket(id, opts) {
     // A deleted ticket has nothing to open: say so and stay where it is.
     const deleted = get().deletedTickets[id]
     if (deleted !== undefined) {
       get().announce(`#${deleted} was deleted`)
       return
     }
-    set((s) => ({ currentTicketId: id, insightsOpen: false, offBoardTicket: s.offBoardTicket?.id === id ? s.offBoardTicket : null }))
+    set((s) => ({ currentTicketId: id, openedTab: opts?.tab ?? null, insightsOpen: false, offBoardTicket: s.offBoardTicket?.id === id ? s.offBoardTicket : null }))
     // A ticket that isn't on the board (archived) is read by id.
     if (!get().tickets.some((t) => t.id === id)) void followOffBoardTicket(get().tickets)
   },
-  closeTicket: () => set({ currentTicketId: null, offBoardTicket: null }),
+  closeTicket: () => set({ currentTicketId: null, offBoardTicket: null, openedTab: null }),
 
   async moveTicket(id, to, before) {
     set((s) => ({

@@ -114,6 +114,7 @@ const COMMANDS: Record<CommandName, Effect> = {
   'voice.removeModel': 'none',
   'unattended.get': 'none',
   'unattended.set': 'none',
+  'unattended.approvals': 'none',
   'usage.get': 'none',
   'usage.resumeNow': 'needs_open_run',
   'orchestrator.get': 'none',

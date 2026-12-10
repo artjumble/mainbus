@@ -154,14 +154,49 @@ test('Send it, Edit first and Ignore act on the stuck suggestion', async () => {
   expect(mockInvoke).toHaveBeenCalledWith('proposal.confirm', 'p3', { message: 'Look at test/shared.' })
 })
 
-test('with nothing waiting it is one quiet line, without a link to what was approved', () => {
+test('with nothing waiting and nothing approved it is one quiet line, with no link and no approval text', () => {
   show()
   useMainbus.setState({ workspaces: [{ id: workspace.id, working: 2 } as never] })
   renderWithMantine(<NeedsYouInbox />)
   expect(screen.getByText('Nothing needs you')).toBeInTheDocument()
   expect(screen.getByText('2 agents working')).toBeInTheDocument()
-  expect(screen.queryByText(/approved/)).not.toBeInTheDocument()
+  expect(screen.queryByText(/approved/i)).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'See what was approved' })).not.toBeInTheDocument()
   expect(screen.queryByRole('heading')).not.toBeInTheDocument()
+})
+
+test('it summarizes the last hour of approvals and links to the log', async () => {
+  show()
+  useMainbus.setState({ workspaces: [{ id: workspace.id, working: 0 } as never], approved: { recent: [ago(1), ago(5), ago(30)], total: 12 } })
+  renderWithMantine(<NeedsYouInbox />)
+  expect(screen.getByText(/No agents working · Unattended approved 3 low-risk prompts in the last hour/)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'See what was approved' }))
+  expect(useMainbus.getState().approvalsOpen).toBe(true)
+})
+
+test('approvals older than an hour are not counted, but the link stays for the log', () => {
+  show()
+  useMainbus.setState({ workspaces: [{ id: workspace.id, working: 1 } as never], approved: { recent: [ago(90)], total: 1 } })
+  renderWithMantine(<NeedsYouInbox />)
+  expect(screen.queryByText(/Unattended approved/)).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'See what was approved' })).toBeInTheDocument()
+})
+
+test('the count ages out as the hour passes', () => {
+  vi.useFakeTimers()
+  try {
+    const at = new Date().toISOString()
+    show()
+    useMainbus.setState({ workspaces: [{ id: workspace.id, working: 0 } as never], approved: { recent: [at], total: 1 } })
+    renderWithMantine(<NeedsYouInbox />)
+    expect(screen.getByText(/Unattended approved 1 low-risk prompt in the last hour/)).toBeInTheDocument()
+    act(() => {
+      vi.advanceTimersByTime(61 * 60_000)
+    })
+    expect(screen.queryByText(/Unattended approved/)).not.toBeInTheDocument()
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 test('the ages move on', () => {
@@ -185,6 +220,10 @@ test('the band and the empty line have no axe violations', async () => {
   await expectNoAxeViolations()
   unmount()
   show()
+  const { unmount: unmount2 } = renderWithMantine(<NeedsYouInbox />)
+  await expectNoAxeViolations()
+  unmount2()
+  useMainbus.setState({ approved: { recent: [ago(2)], total: 4 } })
   renderWithMantine(<NeedsYouInbox />)
   await expectNoAxeViolations()
 })
