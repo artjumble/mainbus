@@ -23,7 +23,7 @@ mac:
   category: public.app-category.developer-tools
   # Ad-hoc signing: runs on the Mac that built it, needs no Apple account.
   identity: "-"
-  # Ad-hoc signing with the hardened runtime needs extra entitlements; signing and notarization turn it on with them.
+  # Ad-hoc signing with the hardened runtime needs extra entitlements; the release build (electron-builder.release.yml) turns it on with Developer ID signing, notarization and build/entitlements.mac.plist.
   hardenedRuntime: false
   extendInfo:
     NSMicrophoneUsageDescription: Mainbus uses the microphone for voice dictation, transcribed on this Mac.
