@@ -1,4 +1,4 @@
-import { Box, Group, Paper, Stack, Table, Text, Tooltip } from '@mantine/core'
+import { Anchor, Box, Group, Paper, Stack, Table, Text, Tooltip } from '@mantine/core'
 import type { ReactElement } from 'react'
 import { categoryLine, formatMinutes, TIME_CATEGORIES, type WorkspaceTimeReport } from '../../../shared/timeBreakdown'
 import { modelLabel } from '../../../shared/models'
@@ -79,9 +79,9 @@ export function SummarySection({ report, byWorkspace, onPick }: { report: Worksp
               {byWorkspace.map((w) => (
                 <Table.Tr key={w.id}>
                   <Table.Td>
-                    <Text component="button" type="button" size="sm" c="var(--mantine-primary-color-filled)" onClick={() => onPick(w.id)} aria-label={`Show ${w.name}`} style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', textAlign: 'left' }}>
+                    <Anchor component="button" type="button" size="sm" onClick={() => onPick(w.id)} aria-label={`Show ${w.name}`} style={{ textAlign: 'left' }}>
                       {w.name}
-                    </Text>
+                    </Anchor>
                   </Table.Td>
                   <Table.Td ta="right">{w.report.ticketCount}</Table.Td>
                   <Table.Td ta="right">{formatCost(w.report.usage?.costUsd ?? null)}</Table.Td>

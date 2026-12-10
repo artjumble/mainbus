@@ -275,7 +275,7 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
 
   setSearch: (search) => set({ search }),
   openArchive: (query = '') => set({ archiveOpen: true, archiveQuery: query, insightsOpen: false }),
-  openInsights: () => set({ insightsOpen: true, archiveOpen: false, archiveQuery: '' }),
+  openInsights: () => set({ insightsOpen: true, currentTicketId: null, offBoardTicket: null, archiveOpen: false, archiveQuery: '' }),
   closeInsights: () => set({ insightsOpen: false }),
   closeArchive: () => set({ archiveOpen: false, archiveQuery: '' }),
   announce: (text) => set((s) => ({ announcement: { text, n: (s.announcement?.n ?? 0) + 1 } })),

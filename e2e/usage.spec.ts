@@ -86,7 +86,7 @@ test("a ticket's view shows its usage and where its time went, per role, after i
     for (const role of ['Planner', 'Implementer', 'Reviewer']) await expect(page.getByRole('table', { name: 'Usage by role' }).getByText(role, { exact: true })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Longest commands' }).getByText('pnpm test')).toBeVisible()
     await expect(report.getByText(/1 ticket · .* median /)).toBeVisible()
-    await expect(report.getByRole('button', { name: 'Export CSV' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Export CSV' })).toBeVisible()
   } finally {
     await session?.app.close().catch(() => {})
     if (tmp) {

@@ -29,6 +29,7 @@ function download(filename: string, text: string): void {
 export function InsightsView(): ReactElement {
   const workspaces = useMainbus((s) => s.workspaces)
   const focusedId = useMainbus((s) => s.workspace?.id ?? null)
+  const focusedCommands = useMainbus((s) => s.workspace?.testCommands)
   const closeInsights = useMainbus((s) => s.closeInsights)
   const openSettings = useMainbus((s) => s.openSettings)
   const focusWorkspace = useMainbus((s) => s.focusWorkspace)
@@ -97,7 +98,7 @@ export function InsightsView(): ReactElement {
     }
   }
 
-  const testWorkspaces = targets.map((w) => ({ id: w.id, name: w.name, commandCount: w.testCommands.length }))
+  const testWorkspaces = targets.map((w) => ({ id: w.id, name: w.name, commandCount: (w.id === focusedId && focusedCommands ? focusedCommands : w.testCommands).length }))
 
   return (
     <Stack gap="md" px="md" py="md" maw={960} w="100%">

@@ -519,3 +519,10 @@ describe('a ticket that is not on the board (archived)', () => {
     expect(useMainbus.getState()).toMatchObject({ archiveOpen: false, archiveQuery: '' })
   })
 })
+
+test('opening Insights leaves an open ticket', () => {
+  useMainbus.setState({ currentTicketId: 't1' })
+  useMainbus.getState().openInsights()
+  expect(useMainbus.getState().currentTicketId).toBeNull()
+  expect(useMainbus.getState().insightsOpen).toBe(true)
+})
