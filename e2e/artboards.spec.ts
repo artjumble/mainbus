@@ -2,6 +2,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { ALL_THEMES, backToBoard, createTicket, expectFullHeightLanes, makeRepo, openTicket, shot, withArtboard } from './artboardHelpers'
 import { chooseFromMore } from './ticketActions'
+import { openSettings } from './settings'
 
 /**
  * One test per wireframe artboard (docs/wireframes/): each builds the artboard's situation with FakeRuntime in a temporary
@@ -387,8 +388,7 @@ test('Empty states: an empty workspace, and a ticket nobody is working on', asyn
 
 test('Workspace agent lineup: the roles on the left, the open role on the right', async () => {
   await withArtboard({ fixture: 'e2e/fixtures/artboard-detail-by-role.json', size: SCREEN }, async ({ page }) => {
-    await page.getByRole('button', { name: 'Workspace settings' }).click()
-    const drawer = page.getByRole('dialog', { name: 'Workspace settings' })
+    const drawer = await openSettings(page, 'Lineup')
     const roles = drawer.getByRole('tabpanel', { name: 'Change' })
     await expect(roles.getByText('Roles, in order')).toBeVisible()
     for (const name of ['Edit Planner', 'Edit Implementer', 'Edit Reviewer']) await expect(roles.getByRole('button', { name })).toBeVisible()
@@ -402,7 +402,7 @@ test('Workspace agent lineup: the roles on the left, the open role on the right'
     for (const label of ['Instructions', 'Ticket phase while this role works', 'If it finds problems']) await expect(roles.getByLabel(label)).toBeVisible()
     await expect(roles.getByRole('button', { name: /Model and effort \(default: orchestrator decides\)/ })).toHaveAttribute('aria-expanded', 'false')
     await expect(roles.getByRole('button', { name: 'Remove role' })).toBeVisible()
-    await expect(roles.getByRole('button', { name: 'Save lineup' })).toBeVisible()
+    await expect(roles.getByRole('button', { name: /^Save/ })).toHaveCount(0)
     await shot(page, 'workspace-lineup')
   })
 })

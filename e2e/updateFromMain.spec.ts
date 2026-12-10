@@ -5,6 +5,7 @@ import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
 import { switchOn } from './switches'
+import { openSettings } from './settings'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -79,7 +80,7 @@ test('a ticket that clashes with a merged migration shows Conflicts with main, a
     await addWorkspace(page)
 
     // Pull requests on, so the update's handoff pushes the branch again.
-    await page.getByRole('button', { name: 'Workspace settings' }).click()
+    await openSettings(page, 'General')
     await switchOn(page.getByRole('switch', { name: /^Open a PR when a ticket reaches Review/ }))
     await page.keyboard.press('Escape')
 

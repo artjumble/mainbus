@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
+import { openSettings } from './settings'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -56,7 +57,7 @@ test('adding a folder on a feature branch warns; Cancel adds nothing and Add any
     await dialog.getByRole('button', { name: 'Add anyway' }).click()
     await expect(page.getByRole('button', { name: 'New ticket' })).toBeVisible()
 
-    await page.getByRole('button', { name: 'Workspace settings' }).click()
+    await openSettings(page, 'General')
     await expect(page.getByText('opens a pull request against fm/feature', { exact: false })).toBeVisible()
   } finally {
     await app?.close().catch(() => {})

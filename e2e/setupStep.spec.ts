@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { openSettings } from './settings'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -64,12 +65,13 @@ test('the setup command runs in a new ticket folder before the first role starts
     await addWorkspace(page)
 
     // Empty by default; set the command in the workspace settings.
-    await page.getByRole('button', { name: 'Workspace settings' }).click()
+    const dialog = await openSettings(page, 'Setup and tests')
     const command = page.getByRole('textbox', { name: 'Setup command for new ticket folders' })
     await expect(command).toHaveValue('')
     await command.fill(`node "${script.replaceAll(path.sep, '/')}"`)
-    await page.getByRole('button', { name: 'Save setup' }).click()
-    await expect(page.getByRole('button', { name: 'Save setup' })).toBeDisabled()
+    // Leaving the field saves it: there is no Save button.
+    await command.press('Tab')
+    await expect(dialog.getByRole('status')).toHaveText('Saved')
     await page.keyboard.press('Escape')
 
     await page.getByRole('button', { name: 'New ticket' }).click()

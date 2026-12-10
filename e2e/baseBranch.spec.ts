@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { openSettings } from './settings'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -62,13 +63,14 @@ test('adding on a feature branch defaults the base to main; changing it in setti
     await dialog.getByRole('button', { name: 'Add workspace' }).click()
     await expect(page.getByRole('button', { name: 'New ticket' })).toBeVisible()
 
-    await page.getByRole('button', { name: 'Workspace settings' }).click()
+    await openSettings(page, 'General')
     const select = page.getByRole('combobox', { name: /^Base branch/ })
     await expect(select).toHaveValue('main · on origin')
 
     await select.click()
     await page.getByRole('option', { name: 'feature/x' }).click()
-    await page.getByRole('button', { name: 'Save base branch' }).click()
+    // Choosing the branch saves it: no Save button.
+    await expect(page.getByRole('button', { name: 'Save base branch' })).toHaveCount(0)
     const warning = "Pull requests will fail: feature/x isn't on origin"
     await expect(page.getByText(warning)).toHaveCount(2)
     await page.keyboard.press('Escape')

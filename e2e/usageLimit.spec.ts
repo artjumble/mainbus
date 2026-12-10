@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { openSettings } from './settings'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -90,11 +91,12 @@ test('a usage limit pauses both working tickets with the reset time, and at the 
 
     // Room for one agent from now on: lowering the cap stops nothing, but only one may run once they resume.
     await page.getByRole('button', { name: /^← .* board$/ }).click()
-    await page.getByRole('button', { name: 'Workspace settings' }).click()
+    await openSettings(page, 'Agents')
     const cap = page.getByRole('textbox', { name: 'Agents running at once' })
     await cap.fill('1')
     await expect(cap).toHaveValue('1')
     await expect(cap).toBeEnabled()
+    await expect(page.getByRole('dialog', { name: 'Settings' }).getByRole('status')).toHaveText('Saved')
     await page.keyboard.press('Escape')
 
     // The first ticket's Planner runs into the limit.

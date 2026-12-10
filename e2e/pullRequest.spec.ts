@@ -5,6 +5,7 @@ import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
 import { switchOn } from './switches'
+import { openSettings } from './settings'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -46,7 +47,7 @@ async function launch(home: string, repo: string): Promise<{ app: ElectronApplic
 }
 
 async function switchPrsOn(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Workspace settings' }).click()
+  await openSettings(page, 'General')
   const toggle = page.getByRole('switch', { name: /^Open a PR when a ticket reaches Review/ })
   await expect(toggle).not.toBeChecked()
   await switchOn(toggle)

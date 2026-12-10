@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { openSettings } from './settings'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -79,7 +80,7 @@ test("a ticket's view shows its usage and where its time went, per role, after i
 
     // The workspace report. Its Export CSV opens a native save dialog, so it is only checked for being there.
     await page.getByRole('button', { name: /^← .* board$/ }).click()
-    await page.getByRole('button', { name: 'Workspace settings' }).click()
+    await openSettings(page, 'Usage and time')
     const report = page.getByRole('region', { name: 'Where time goes' })
     await expect(report.getByText(/1 ticket · .* median /)).toBeVisible()
     await expect(report.getByRole('button', { name: 'Export CSV' })).toBeVisible()

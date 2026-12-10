@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { openSettings } from './settings'
 import { WINDOW_SIZES, sizeEnv, sizeSuffix } from './windowSize'
 import { chooseFromMore } from './ticketActions'
 
@@ -50,8 +51,8 @@ async function launch(
   return { app, page }
 }
 
-async function openSettings(page: Page): Promise<Locator> {
-  await page.getByRole('button', { name: 'Workspace settings' }).click()
+async function openLineup(page: Page): Promise<Locator> {
+  await openSettings(page, 'Lineup')
   const roles = page.getByRole('list', { name: 'Roles' })
   await expect(roles.getByRole('button', { name: /^Edit / }).first()).toBeVisible()
   return roles
@@ -73,7 +74,7 @@ test('a new workspace has the default lineup, and edits to it are saved', async 
   try {
     let page: Page
     ;({ app, page } = await launch(home, repo))
-    let roles = await openSettings(page)
+    let roles = await openLineup(page)
     expect(await roleNames(roles)).toEqual(['Planner', 'Implementer', 'Reviewer'])
     await expect(page.getByRole('tabpanel', { name: 'Change' }).getByLabel('Ticket phase while this role works')).toHaveValue('planning')
     await expect(page.getByRole('tabpanel', { name: 'Change' }).getByLabel('Tool profile')).toHaveValue('read_only')
@@ -115,14 +116,17 @@ test('a new workspace has the default lineup, and edits to it are saved', async 
     await page.getByRole('tabpanel', { name: 'Change' }).getByLabel('Role name').fill('Builder')
     await page.getByRole('button', { name: 'Add role' }).click()
     await page.getByRole('tabpanel', { name: 'Change' }).getByLabel('Role name').fill('Doc writer')
-    await page.getByRole('button', { name: 'Save lineup' }).click()
-    await expect(page.getByRole('button', { name: 'Save lineup' })).toBeDisabled()
+    // Leaving the field saves the lineup: there is no Save button. Another page and back reads it from the engine.
+    await page.getByRole('tabpanel', { name: 'Change' }).getByLabel('Role name').press('Tab')
+    await expect(page.getByRole('button', { name: 'Save lineup' })).toHaveCount(0)
+    await openSettings(page, 'General')
+    await openLineup(page)
     await app.close()
     app = undefined
 
     // A restart reads back what was saved.
     ;({ app, page } = await launch(home, repo, false))
-    roles = await openSettings(page)
+    roles = await openLineup(page)
     expect(await roleNames(roles)).toEqual(['Reviewer', 'Planner', 'Builder', 'Doc writer'])
     await roles.getByRole('button', { name: 'Edit Builder' }).click()
     await expect(page.getByRole('tabpanel', { name: 'Change' }).getByLabel('Ticket phase while this role works')).toHaveValue('implementing')
@@ -272,10 +276,10 @@ test.describe('one app for the run tests', () => {
   test("the lineup settings show why a lineup can't be saved", async () => {
     // The last test leaves a ticket open; the workspace settings are on the board.
     await page.getByRole('button', { name: /^← .* board$/ }).click()
-    const roles = await openSettings(page)
+    const roles = await openLineup(page)
     await roles.getByRole('button', { name: 'Edit Reviewer' }).click()
     await page.getByRole('tabpanel', { name: 'Change' }).getByLabel('Role name').fill('implementer')
-    await page.getByRole('button', { name: 'Save lineup' }).click()
+    await page.getByRole('tabpanel', { name: 'Change' }).getByLabel('Role name').press('Tab')
     const alert = page.getByRole('alert')
     await expect(alert).toContainText('Two roles are called "Implementer". Give each role its own name.')
     await expect(alert).not.toContainText('Error invoking')

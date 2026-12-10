@@ -9,6 +9,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
 import { intakeEndpoint } from '../src/engine/intake/endpoint'
+import { openSettings } from './settings'
 
 const root = path.resolve(import.meta.dirname, '..')
 const bundle = path.join(root, 'out', 'cli', 'mainbus.cjs')
@@ -152,7 +153,7 @@ test('agents file tickets through the CLI and the MCP server, and the board show
     await page.getByRole('button', { name: /^← .* board$/ }).click()
 
     // The settings drawer shows the dev setup lines for this home.
-    await page.getByRole('button', { name: 'Workspace settings' }).click()
+    await openSettings(page, 'Agents')
     const connect = page.getByRole('region', { name: 'Connect agents' })
     await expect(connect.getByText(`--scope user mainbus-dev -- node ${bundle} mcp`, { exact: false })).toBeVisible()
     // The claude command carries it as --env; the shell line sets it its own way for the platform (the values are quoted
@@ -204,7 +205,7 @@ test("the settings say so when the app can't open its intake pipe, and the board
     await addWorkspace(page)
     await expect(page.getByRole('button', { name: 'New ticket' })).toBeVisible()
 
-    await page.getByRole('button', { name: 'Workspace settings' }).click()
+    await openSettings(page, 'Agents')
     const connect = page.getByRole('region', { name: 'Connect agents' })
     await expect(connect.getByText("Agents can't reach this board")).toBeVisible()
     await expect(connect.getByText(intakeEndpoint(home), { exact: false })).toBeVisible()

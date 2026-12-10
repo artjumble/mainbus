@@ -138,7 +138,7 @@ test('Options → Settings works from the expanded rail, which stays open while 
   await expect(rail).toHaveAttribute('data-expanded', 'true')
   await expect(menu).toContainText('bravo-repo')
   await page.getByRole('menuitem', { name: 'Settings' }).click()
-  await expect(page.getByRole('dialog', { name: 'Workspace settings' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
   await expect(rail.getByRole('button', { name: /^bravo-repo/ })).toHaveAttribute('aria-current', 'true')
 })
 

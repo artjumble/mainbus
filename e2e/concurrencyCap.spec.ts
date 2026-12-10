@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { openSettings } from './settings'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -53,15 +54,16 @@ test('with room for one agent, the second ticket shows Queued and starts when th
     const { page } = session
     await addWorkspace(page)
 
-    // The cap is three until the user changes it in the general settings; set it to one.
-    await page.getByRole('button', { name: 'Workspace settings' }).click()
+    // The cap is three until the user changes it in the settings; set it to one.
+    const dialog = await openSettings(page, 'Agents')
     const cap = page.getByRole('textbox', { name: 'Agents running at once' })
     await expect(cap).toHaveValue('3')
     await cap.fill('1')
     await expect(cap).toHaveValue('1')
     await expect(cap).toBeEnabled()
+    await expect(dialog.getByRole('status')).toHaveText('Saved')
     await page.keyboard.press('Escape')
-    await page.getByRole('button', { name: 'Workspace settings' }).click()
+    await openSettings(page, 'Agents')
     await expect(page.getByRole('textbox', { name: 'Agents running at once' })).toHaveValue('1')
     await page.keyboard.press('Escape')
 

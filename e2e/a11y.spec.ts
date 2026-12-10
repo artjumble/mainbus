@@ -6,6 +6,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Loc
 import { SMALL_WINDOW } from './windowSize'
 import { addWorkspace } from './addWorkspace'
 import { expectNoAxeViolations } from './axe'
+import { openSettings, showSettingsPage } from './settings'
 import { animationsSettled, boxStable, keyboardDragReady } from './waits'
 import { THEME_IDS, makeRepo, useTheme, type ThemeId } from './artboardHelpers'
 
@@ -250,16 +251,17 @@ test(`every screen passes axe, with colour contrast, and every control has a 44 
     await page.getByRole('button', { name: `Options for ${repoName}`, exact: true }).click()
     await page.getByRole('menuitem', { name: 'Settings' }).click()
     await expect(page.getByRole('menu')).toHaveCount(0)
+    await showSettingsPage(page, 'Permissions')
     await expect(page.getByRole('heading', { name: 'Always allowed in this workspace' })).toBeVisible()
+    await animationsSettled(page)
     await expectNoAxeViolations(page, 'the settings window')
     expect(await smallTargets(page, '[role="dialog"]'), 'small targets in the settings window').toEqual([])
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog', { name: 'Workspace settings' })).toBeHidden()
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeHidden()
 
-    // The Mainbus settings, from the rail.
-    const mainbusSettings = page.getByRole('navigation', { name: 'Workspaces' }).getByRole('button', { name: 'Mainbus settings' })
-    await mainbusSettings.click()
-    const drawer = page.getByRole('dialog', { name: 'Mainbus settings' })
+    // The Mainbus pages, from the rail's Settings button.
+    const mainbusSettings = page.getByRole('navigation', { name: 'Workspaces' }).getByRole('button', { name: 'Settings' })
+    const drawer = await openSettings(page, 'Appearance')
     await expect(drawer.getByRole('combobox', { name: 'Theme', exact: true })).toBeVisible()
     // Axe measures colours as they are on screen, so wait for the drawer to finish fading in.
     await animationsSettled(page)
@@ -295,7 +297,8 @@ test(`every screen passes axe, with colour contrast, and every control has a 44 
     await expect(rail2).toHaveAttribute('data-expanded', 'true')
     await page.getByRole('button', { name: `Options for ${repoName}`, exact: true }).click()
     await page.getByRole('menuitem', { name: 'Settings' }).click()
-    const segment = page.getByRole('dialog', { name: 'Workspace settings' }).locator('[data-category]').first()
+    await showSettingsPage(page, 'Usage and time')
+    const segment = page.getByRole('dialog', { name: 'Settings' }).locator('[data-category]').first()
     await segment.hover()
     const tooltip = page.getByRole('tooltip')
     await expect(tooltip).toBeVisible()
@@ -305,7 +308,7 @@ test(`every screen passes axe, with colour contrast, and every control has a 44 
     await animationsSettled(page)
     await expectNoAxeViolations(page, 'an open tooltip', ['color-contrast'])
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog', { name: 'Workspace settings' })).toBeHidden()
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeHidden()
   }, theme)
 })
 
