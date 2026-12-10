@@ -44,7 +44,8 @@ async function fill(): Promise<void> {
 
 test('offers the lineup defaults and the workspace presets', async () => {
   renderWithMantine(<NewTicketModal opened onClose={() => {}} />)
-  expect(optionLabels(await presetSelect())).toEqual(['Lineup defaults', 'Full', 'Docs', 'Old'])
+  const select = await presetSelect()
+  await vi.waitFor(() => expect(optionLabels(select)).toEqual(['Lineup defaults', 'Full', 'Docs', 'Old']))
   expect(await presetSelect()).toHaveValue('')
 })
 
