@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { boxStable } from './waits'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -60,7 +61,10 @@ test('unattended mode skips a ticket blocked by another, and starts it once the 
     await page.getByLabel('In your words').fill('Second job')
     await page.getByRole('button', { name: 'More options', exact: true }).click()
     await page.getByLabel('Column').selectOption('ready')
-    await page.getByRole('combobox', { name: /Blocked by/ }).click()
+    // The More options section is still sliding open; a click on the picker before it settles can open and close its list.
+    const picker = page.getByRole('combobox', { name: /Blocked by/ })
+    await boxStable(picker)
+    await picker.click()
     await page.getByRole('option', { name: '#1 First job' }).click()
     await page.getByRole('button', { name: 'Create', exact: true }).click()
     const second = column('Ready').getByText('Second job')
