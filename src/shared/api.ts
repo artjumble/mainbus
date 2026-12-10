@@ -83,7 +83,6 @@ export interface BaseBranchChoice {
   removed: { baseBranch: string; exists: boolean } | null
 }
 
-/** A workspace's local branches, and whether its base is on the remote. */
 export interface TicketLookup {
   workspaceId: string
   number: number
@@ -99,6 +98,7 @@ export interface FileInfo {
   canOpen: boolean
 }
 
+/** A workspace's local branches, and whether its base is on the remote. */
 export interface WorkspaceBranches {
   baseBranch: string
   branches: BranchOption[]

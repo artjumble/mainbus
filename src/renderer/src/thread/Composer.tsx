@@ -76,6 +76,8 @@ interface Props {
   ariaLabel?: string
   /** Focuses the box whenever this number changes to a positive one (and on mount when it already is one). */
   focusRequest?: number
+  /** Called after the box took the focus for a request. */
+  onFocusHandled?: () => void
 }
 
 const MENTION_LIST_WIDTH = 260
@@ -97,7 +99,8 @@ export function Composer({
   canSendEmpty = false,
   mentions,
   ariaLabel,
-  focusRequest = 0
+  focusRequest = 0,
+  onFocusHandled
 }: Props): ReactElement {
   const [text, setText] = useState('')
   const input = useRef<HTMLTextAreaElement>(null)
@@ -147,7 +150,12 @@ export function Composer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefill?.n])
   useEffect(() => {
-    if (focusRequest > 0) input.current?.focus()
+    if (focusRequest > 0) {
+      input.current?.focus()
+      onFocusHandled?.()
+    }
+    // The callback changing is not a request.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusRequest])
   const [sending, setSending] = useState(false)
   const [stopping, setStopping] = useState(false)

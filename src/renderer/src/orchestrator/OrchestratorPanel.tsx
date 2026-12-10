@@ -43,6 +43,7 @@ export function OrchestratorPanel({ open, onOpenChange }: Props): ReactElement {
   const needsYou = useMainbus((s) => s.workspaces.reduce((total, w) => total + w.needsYou, 0))
   const workspaceName = useMainbus((s) => s.workspace?.name ?? 'no workspace')
   const focusRequest = useMainbus((s) => s.orchestratorFocus)
+  const clearFocus = useMainbus((s) => s.clearOrchestratorFocus)
   // The ticket on screen, for the quick prompts: its number, and whether it has a report to summarize.
   const shownTicket = useMainbus((s) => (s.currentTicketId === null ? null : (s.tickets.find((t) => t.id === s.currentTicketId) ?? s.offBoardTicket)))
   const workspaces = useMainbus((s) => s.workspaces)
@@ -199,6 +200,7 @@ export function OrchestratorPanel({ open, onOpenChange }: Props): ReactElement {
           ariaLabel="Message the orchestrator"
           placeholder={`Ask for status, create tickets, start or stop agents (${shortcut('J')})`}
           focusRequest={focusRequest}
+          onFocusHandled={clearFocus}
           enterSends
           working={working}
           onStop={stop}
