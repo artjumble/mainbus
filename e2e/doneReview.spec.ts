@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { backAndClearSearch, openDoneTicket } from './doneHelpers'
 import { openTab } from './ticketPage'
 
 /**
@@ -43,23 +44,17 @@ async function ticketInReview(page: Page, title: string): Promise<void> {
   await expect(page.getByRole('region', { name: 'Review', exact: true }).getByText(title)).toBeVisible()
 }
 
-const done = (page: Page) => page.getByRole('region', { name: 'Done', exact: true })
 const review = (page: Page) => page.getByRole('region', { name: 'Review', exact: true })
 
 async function moveToDone(page: Page, title: string): Promise<void> {
-  // The expanded Done lane opens over Review while the pointer or focus is in it: leave it first.
-  await page.mouse.move(5, 5)
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await review(page).getByRole('button', { name: new RegExp(title) }).click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Move to Done' }).click()
   await expect(review(page).getByText(title)).toHaveCount(0)
-  await expect(page.getByText('Cleaning up…')).toHaveCount(0, { timeout: 30_000 })
+  await expect(page.getByTestId('done-working')).toHaveCount(0, { timeout: 30_000 })
 }
 
 async function openFromDone(page: Page, title: string): Promise<void> {
-  await done(page).hover()
-  await done(page).getByRole('button', { name: new RegExp(title) }).click()
-  await expect(page.getByRole('heading', { name: title })).toBeVisible()
+  await openDoneTicket(page, title)
 }
 
 test('two tickets reach Done: one review turn, one follow-up proposed for the ticket whose handoff asks for it', async () => {
@@ -117,7 +112,7 @@ test('two tickets reach Done: one review turn, one follow-up proposed for the ti
     await openFromDone(page, 'Alpha')
     await openTab(page, 'Usage and time')
     await expect(page.getByRole('region', { name: 'Activity' }).getByText('Reviewed by the orchestrator: 1 follow-up proposed')).toBeVisible()
-    await page.getByRole('button', { name: /^← .* board$/ }).click()
+    await backAndClearSearch(page)
     await openFromDone(page, 'Beta')
     await openTab(page, 'Usage and time')
     await expect(page.getByRole('region', { name: 'Activity' }).getByText('Reviewed by the orchestrator: no follow-ups proposed')).toBeVisible()

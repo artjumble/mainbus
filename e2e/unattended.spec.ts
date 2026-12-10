@@ -64,7 +64,7 @@ test('unattended mode works through Ready, allows what is not a hard stop, and i
     await createReadyTicket(page, 'First queued ticket')
     await createReadyTicket(page, 'Second queued ticket')
     const status = page.getByTestId('unattended-status')
-    await expect(status).toHaveText('Off')
+    await expect(status).toHaveText('Starts Ready tickets, approves low-risk prompts')
 
     // Switch it on: both tickets are worked through and land in Review, then the mode stays on and waits.
     await page.getByRole('switch', { name: 'Unattended' }).check()
@@ -96,7 +96,21 @@ test('unattended mode works through Ready, allows what is not a hard stop, and i
     ;({ page } = session)
     await expect(page.getByRole('region', { name: 'Review' }).getByText('First queued ticket')).toBeVisible()
     await expect(page.getByRole('switch', { name: 'Unattended' })).toBeChecked()
-    await expect(page.getByTestId('unattended-status')).not.toHaveText('Off')
+    await expect(page.getByTestId('unattended-status')).not.toHaveText('Starts Ready tickets, approves low-risk prompts')
+
+    // The board's empty inbox line sums up what Unattended approved, and links to the read-only log.
+    await expect(page.getByText(/Unattended approved \d+ low-risk prompts? in the last hour/)).toBeVisible()
+    await page.getByRole('button', { name: 'See what was approved' }).click()
+    await expect(page.getByRole('heading', { name: 'Approved by Unattended' })).toBeVisible()
+    const rows = page.getByRole('row').filter({ hasText: 'npm install left-pad' })
+    await expect(rows.filter({ hasText: 'Implementer' }).first()).toBeVisible()
+    expect(await rows.count()).toBeGreaterThanOrEqual(3)
+    await expect(page.getByRole('button', { name: /^(Allow|Deny|Remove)/ })).toHaveCount(0)
+    // A ticket's link opens its conversation; Back returns to the log.
+    await page.getByRole('button', { name: /^Open the conversation of #\d+ First queued ticket/ }).first().click()
+    await expect(page.getByText('Allowed by unattended mode: Implementer wants to run `npm install left-pad`')).toBeVisible()
+    await page.getByRole('button', { name: '← Approved by Unattended' }).click()
+    await expect(page.getByRole('heading', { name: 'Approved by Unattended' })).toBeVisible()
   } finally {
     await session?.app.close().catch(() => {})
     if (tmp) {

@@ -77,6 +77,7 @@ export function TicketView(): ReactElement {
   const workspace = useMainbus((s) => s.workspace)
   const closeTicket = useMainbus((s) => s.closeTicket)
   const fromArchive = useMainbus((s) => s.archiveOpen)
+  const fromApprovals = useMainbus((s) => s.approvalsOpen)
   const [widthRef, width] = useElementWidth()
   const narrow = isNarrowTicketView(width)
   // Narrow only: the side pane, opened over the conversation.
@@ -84,7 +85,7 @@ export function TicketView(): ReactElement {
 
   const back = (
     <Anchor component="button" type="button" size="sm" onClick={closeTicket} style={{ alignSelf: 'flex-start' }}>
-      {fromArchive ? '← Archive' : `← ${workspace?.name ?? 'Workspace'} board`}
+      {fromApprovals ? '← Approved by Unattended' : fromArchive ? '← Archive' : `← ${workspace?.name ?? 'Workspace'} board`}
     </Anchor>
   )
 
@@ -186,7 +187,7 @@ function TicketBody({
 }): ReactElement {
   const thread = useThread(ticket.id)
   // The tab the person picked; until then the state-dependent default (Conversation while a run is open, Outcome after the last hand-off).
-  const [picked, setPicked] = useState<TicketTab | null>(null)
+  const [picked, setPicked] = useState<TicketTab | null>(() => useMainbus.getState().openedTab)
   // Counts up each time "Edit" or "Add to your words" in the summary asks the Brief tab to open its editor or focus its box.
   const [specEditRequest, setSpecEditRequest] = useState(0)
   const [storedWidth, setStoredWidth] = useState(readContextWidth)

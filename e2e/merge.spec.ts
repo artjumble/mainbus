@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { doneLink } from './doneHelpers'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -85,7 +86,7 @@ test('Merge… on a ticket in Review of a repo with no remote puts its files in 
 
     // The ticket is Done.
     await page.getByRole('button', { name: /^← .* board$/ }).click()
-    await expect(page.getByRole('region', { name: 'Done' })).toContainText('1')
+    await expect(doneLink(page)).toHaveText(/^Done 1 /)
     await expect(page.getByRole('region', { name: 'Review' }).getByText('Add hello')).toHaveCount(0)
   } finally {
     await app?.close().catch(() => {})

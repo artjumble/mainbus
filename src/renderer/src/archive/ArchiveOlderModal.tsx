@@ -35,8 +35,8 @@ export function ArchiveOlderModal({ opened, onClose }: { opened: boolean; onClos
       await refreshBoard()
       announce(batch ? `Archived ${batch.count} Done ${batch.count === 1 ? 'ticket' : 'tickets'}` : 'No Done tickets to archive')
       onClose()
-      // The strip's button is gone with the modal's trigger: focus goes back to the Done lane.
-      setTimeout(() => document.querySelector<HTMLElement>('[data-done-lane]')?.focus(), 0)
+      // Back to the Archive page's button that opened it.
+      setTimeout(() => document.querySelector<HTMLElement>('[data-archive-older-button]')?.focus(), 0)
     } catch (err) {
       showError(err, "Can't archive these tickets")
     } finally {

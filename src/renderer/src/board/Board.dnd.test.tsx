@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { Column } from '../../../shared/domain'
 import { useMainbus } from '../store'
@@ -12,8 +12,6 @@ const initial = useMainbus.getState()
 
 /** Presses on the card, moves the pointer past the drag threshold, and reports the card wrapper's transform. */
 async function dragBy(title: RegExp): Promise<string> {
-  // Done's cards show only while it is open.
-  act(() => screen.getByRole('region', { name: 'Done' }).focus())
   const card = screen.getByRole('button', { name: title })
   const wrapper = card.closest<HTMLElement>('[data-ticket-card]')!.parentElement!
   await userEvent.pointer([
@@ -26,8 +24,7 @@ async function dragBy(title: RegExp): Promise<string> {
 
 test.each([
   ['backlog', 'not_started'],
-  ['review', 'ready_for_review'],
-  ['done', 'done']
+  ['review', 'ready_for_review']
 ] as const)('a card in %s can be picked up', async (column, phase) => {
   useMainbus.setState({ ...initial, workspace, workspaceLoaded: true, tickets: [makeTicket({ title: 'Drag me' }, { column, phase })] }, true)
   renderWithMantine(<Board />)
@@ -57,26 +54,23 @@ test.each([
 test('a card whose move the engine has not answered cannot be picked up', async () => {
   const ticket = makeTicket({ title: 'Drag me' }, { column: 'review', phase: 'ready_for_review' })
   useMainbus.setState(
-    { ...initial, workspace, workspaceLoaded: true, tickets: [ticket], pendingMoves: { [ticket.id]: 'done' } },
+    { ...initial, workspace, workspaceLoaded: true, tickets: [ticket], pendingMoves: { [ticket.id]: 'in_progress' } },
     true
   )
   renderWithMantine(<Board />)
   expect(await dragBy(/Drag me/)).toBe('')
 })
 
-const COLUMN_IDS = ['backlog', 'ready', 'in_progress', 'review', 'done']
+const COLUMN_IDS = ['backlog', 'ready', 'in_progress', 'review']
 
 /**
- * jsdom has no layout: give each column a rectangle, side by side, and every other element none. Done is a
- * 44 px strip at the right, and open, a full column that grows to the left over Review.
+ * jsdom has no layout: give each column (its grid cell and its lane) a rectangle, side by side, and every other
+ * element none.
  */
 function layOutColumns(): void {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    const labelled = this.getAttribute('aria-labelledby')
+    const labelled = this.getAttribute('aria-labelledby') ?? this.querySelector(':scope > section[aria-labelledby]')?.getAttribute('aria-labelledby') ?? null
     const at = labelled ? COLUMN_IDS.indexOf(labelled.replace('column-', '')) : -1
-    if (labelled === 'column-done') {
-      return this.dataset.expanded === 'true' ? new DOMRect(at * 240 + 44 - 220, 0, 220, 600) : new DOMRect(at * 240, 0, 44, 600)
-    }
     if (at >= 0) return new DOMRect(at * 240, 0, 220, 600)
     // A card sits in its column, 10 px from the left.
     const column = this.closest('section')?.getAttribute('aria-labelledby')
@@ -199,13 +193,6 @@ describe('moving a card by keyboard', () => {
     await vi.waitFor(() => expect(move).toHaveBeenCalledWith(ticket.id, 'review'))
   })
 
-  test('a card of yours is carried to the Done strip and dropped there', async () => {
-    const { ticket, move } = await carryYours(4)
-    await vi.waitFor(() => expect(announced()).toMatch(/is over Done/))
-    await userEvent.keyboard(' ')
-    await vi.waitFor(() => expect(move).toHaveBeenCalledWith(ticket.id, 'done'))
-  })
-
   test('a card of yours goes from Review to In progress by Arrow Left', async () => {
     const { ticket, move } = await carryYours(0, 'review')
     await userEvent.keyboard('{ArrowLeft}')
@@ -222,8 +209,9 @@ describe('moving a card by keyboard', () => {
     renderWithMantine(<Board />)
     handle(other.number).focus()
     await userEvent.keyboard(' ')
-    await userEvent.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}')
-    await vi.waitFor(() => expect(announced()).toMatch(/is over Done/))
+    await userEvent.keyboard('{ArrowRight}')
+    await vi.waitFor(() => expect(announced()).toMatch(/is over In progress/))
+    await userEvent.keyboard('{ArrowRight}')
     expect(announced()).not.toMatch(/Review/)
   })
 
@@ -284,7 +272,7 @@ describe('moving a card by keyboard', () => {
     const ticket = show()
     layOutColumns()
     renderWithMantine(<Board />)
-    const board = screen.getByRole('region', { name: 'Ready' }).parentElement!
+    const board = screen.getByRole('region', { name: 'Ready' }).parentElement!.parentElement!
     expect(board.style.overflowX).toBe('clip')
     handle(ticket.number).focus()
     await userEvent.keyboard(' ')
@@ -301,133 +289,6 @@ describe('moving a card by keyboard', () => {
     await userEvent.keyboard(' ')
     await userEvent.keyboard('{ArrowRight}{ArrowRight}')
     await vi.waitFor(() => expect(announced()).toMatch(/is over In progress, which proposes starting it/))
-    await userEvent.keyboard('{ArrowRight}')
-    await vi.waitFor(() => expect(announced()).toMatch(/is over Done/))
   })
 
-  test('Arrow Right from Review onto the closed Done strip opens it, and Space drops the card in Done', async () => {
-    const ticket = makeTicket({ title: 'Ship me' }, { column: 'review', phase: 'ready_for_review' })
-    useMainbus.setState({ ...initial, workspace, workspaceLoaded: true, boardLoaded: true, tickets: [ticket] }, true)
-    const move = vi.fn().mockResolvedValue('moved')
-    useMainbus.setState({ moveTicket: move })
-    layOutColumns()
-    renderWithMantine(<Board />)
-    const done = screen.getByRole('region', { name: 'Done' })
-    expect(done.dataset.expanded).toBe('false')
-    handle(ticket.number).focus()
-    await userEvent.keyboard(' ')
-    await userEvent.keyboard('{ArrowRight}')
-    await vi.waitFor(() => expect(announced()).toMatch(/is over Done/))
-    expect(done.dataset.expanded).toBe('true')
-    await userEvent.keyboard(' ')
-    await vi.waitFor(() => expect(move).toHaveBeenCalledWith(ticket.id, 'done'))
-    expect(announced()).toMatch(/was dropped on Done/)
-  })
-
-})
-
-test('a card dragged out of Done keeps Done open while the drag lasts, even with focus elsewhere', async () => {
-  const ticket = makeTicket({ title: 'Old work' }, { column: 'done', phase: 'done' })
-  useMainbus.setState({ ...initial, workspace, workspaceLoaded: true, boardLoaded: true, tickets: [ticket] }, true)
-  renderWithMantine(<Board />)
-  expect(await dragBy(/Old work/)).toMatch(/translate3d\(/)
-  act(() => screen.getByRole('textbox', { name: 'Search tickets' }).focus())
-  await new Promise((resolve) => setTimeout(resolve, 400))
-  expect(screen.getByRole('region', { name: 'Done' }).dataset.expanded).toBe('true')
-})
-
-describe('Done around the end of a drag', () => {
-  const doneTicket = (): ReturnType<typeof makeTicket> => makeTicket({ title: 'Old work' }, { column: 'done', phase: 'done' })
-  const show = (tickets: ReturnType<typeof makeTicket>[]): void =>
-    void useMainbus.setState({ ...initial, workspace, workspaceLoaded: true, boardLoaded: true, tickets }, true)
-  const done = (): HTMLElement => screen.getByRole('region', { name: 'Done' })
-  beforeEach(() => {
-    Element.prototype.scrollIntoView = vi.fn()
-  })
-  afterEach(() => vi.restoreAllMocks())
-
-  test('a card dragged out of Done and released with the pointer elsewhere collapses it', async () => {
-    show([doneTicket()])
-    renderWithMantine(<Board />)
-    expect(await dragBy(/Old work/)).toMatch(/translate3d\(/)
-    act(() => void fireEvent.pointerUp(document))
-    await vi.waitFor(() => expect(screen.getByRole('button', { name: /Old work/ }).closest<HTMLElement>('[style*="touch-action"]')!.style.transform).toBe(''))
-    await userEvent.unhover(done())
-    // dnd-kit hands focus back to the card it dropped; the user then moves on.
-    act(() => screen.getByRole('textbox', { name: 'Search tickets' }).focus())
-    await vi.waitFor(() => expect(done()).toHaveAttribute('data-expanded', 'false'), { timeout: 2000 })
-  })
-
-  test('a drag cancelled with Escape leaves Done open only while focus is in it', async () => {
-    const ticket = doneTicket()
-    show([ticket])
-    renderWithMantine(<Board />)
-    act(() => done().focus())
-    screen.getByRole('button', { name: `Move ticket #${ticket.number}` }).focus()
-    await userEvent.keyboard(' ')
-    await vi.waitFor(() => expect(document.body.querySelector('[id^="DndLiveRegion-"]')?.textContent).toMatch(/Picked up/))
-    await userEvent.keyboard('{Escape}')
-    await vi.waitFor(() => expect(document.body.querySelector('[id^="DndLiveRegion-"]')?.textContent).toMatch(/canceled/))
-    // Focus is back on the card, inside Done: it stays open. Once focus moves on, it collapses.
-    await new Promise((r) => setTimeout(r, 400))
-    expect(done()).toHaveAttribute('data-expanded', 'true')
-    act(() => screen.getByRole('textbox', { name: 'Search tickets' }).focus())
-    await vi.waitFor(() => expect(done()).toHaveAttribute('data-expanded', 'false'), { timeout: 2000 })
-  })
-
-  test('a card dropped into Done with the pointer left over it keeps it open until the pointer leaves', async () => {
-    const ticket = makeTicket({ title: 'Ship me' }, { column: 'review', phase: 'ready_for_review' })
-    show([ticket])
-    useMainbus.setState({ moveTicket: vi.fn().mockResolvedValue('moved') })
-    layOutColumns()
-    let pointerOver = false
-    const matches = Element.prototype.matches
-    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, sel: string) {
-      return sel === ':hover' ? pointerOver : matches.call(this, sel)
-    })
-    renderWithMantine(<Board />)
-    pointerOver = true
-    await userEvent.hover(done())
-    await vi.waitFor(() => expect(done()).toHaveAttribute('data-expanded', 'true'))
-    await userEvent.unhover(done())
-    pointerOver = false
-    await userEvent.hover(done())
-    pointerOver = true
-    screen.getByRole('button', { name: `Move ticket #${ticket.number}` }).focus()
-    await userEvent.keyboard(' ')
-    await userEvent.keyboard('{ArrowRight}')
-    await userEvent.keyboard(' ')
-    await vi.waitFor(() => expect(document.body.querySelector('[id^="DndLiveRegion-"]')?.textContent).toMatch(/dropped on Done/))
-    act(() => screen.getByRole('textbox', { name: 'Search tickets' }).focus())
-    await new Promise((r) => setTimeout(r, 700))
-    expect(done()).toHaveAttribute('data-expanded', 'true')
-    pointerOver = false
-    await userEvent.unhover(done())
-    await vi.waitFor(() => expect(done()).toHaveAttribute('data-expanded', 'false'), { timeout: 2000 })
-  })
-})
-
-describe('Done after its focused card leaves it', () => {
-  test('collapses once focus is no longer inside it, though no blur reached the column', async () => {
-    const ticket = makeTicket({ title: 'Leaving' }, { column: 'done', phase: 'done' })
-    useMainbus.setState({ ...initial, workspace, workspaceLoaded: true, boardLoaded: true, tickets: [ticket] }, true)
-    renderWithMantine(<Board />)
-    const done = screen.getByRole('region', { name: 'Done' })
-    act(() => done.focus())
-    await vi.waitFor(() => expect(done).toHaveAttribute('data-expanded', 'true'))
-    act(() => screen.getByRole('button', { name: /Leaving/ }).focus())
-    // The card moves to Ready: its element is removed while it holds focus, and no blur is dispatched.
-    act(() => useMainbus.setState({ tickets: [{ ...makeTicket({}, { column: 'ready' }), id: ticket.id }] }))
-    await vi.waitFor(() => expect(done).toHaveAttribute('data-expanded', 'false'), { timeout: 2000 })
-  })
-
-  test('stays open while focus really is inside it', async () => {
-    const ticket = makeTicket({ title: 'Staying' }, { column: 'done', phase: 'done' })
-    useMainbus.setState({ ...initial, workspace, workspaceLoaded: true, boardLoaded: true, tickets: [ticket] }, true)
-    renderWithMantine(<Board />)
-    const done = screen.getByRole('region', { name: 'Done' })
-    act(() => done.focus())
-    await new Promise((r) => setTimeout(r, 700))
-    expect(done).toHaveAttribute('data-expanded', 'true')
-  })
 })

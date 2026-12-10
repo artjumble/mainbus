@@ -140,7 +140,11 @@ export async function createTicket(page: Page, ticket: NewTicket): Promise<void>
   if (ticket.labels) await page.getByLabel('Labels').fill(ticket.labels)
   if (ticket.column) await page.getByLabel('Column').selectOption(ticket.column)
   await page.getByRole('button', { name: 'Create', exact: true }).click()
-  await expect(page.getByRole('button', { name: new RegExp(ticket.title) })).toBeVisible()
+  const card = page.getByRole('button', { name: new RegExp(ticket.title) })
+  // Backlog shows five cards: a sixth is behind "Show N more", which opens it.
+  await expect(card.or(page.getByRole('button', { name: /^Show \d+ more$/ }))).not.toHaveCount(0)
+  if ((await card.count()) === 0) await page.getByRole('button', { name: /^Show \d+ more$/ }).click()
+  await expect(card).toBeVisible()
 }
 
 /** Opens the ticket's card from the board. */
@@ -157,6 +161,8 @@ export async function backToBoard(page: Page): Promise<void> {
 export interface LaneLayout {
   /** Each lane's top and bottom, and the board's, in the window. */
   lanes: { top: number; bottom: number }[]
+  /** Each lane's grid cell: the full-height box that takes a drop anywhere in the lane's track. */
+  cells: { top: number; bottom: number }[]
   board: { top: number; bottom: number }
   /** The bottom of the board area: the window's height, less the board's bottom padding. */
   areaBottom: number
@@ -170,7 +176,14 @@ export interface LaneLayout {
 export function laneLayout(page: Page): Promise<LaneLayout> {
   return page.evaluate(() => {
     const lanes = Array.from(document.querySelectorAll<HTMLElement>('[data-lane]'))
-    const board = lanes[0]!.parentElement!
+    // The grid: the lane's parent on the empty board, its parent's parent (the lane sits in a cell) on the real one.
+    let board = lanes[0]!.parentElement!
+    while (getComputedStyle(board).display !== 'grid') board = board.parentElement!
+    const cellOf = (lane: Element): Element => {
+      let el = lane
+      while (el.parentElement !== board) el = el.parentElement!
+      return el
+    }
     const root = board.closest<HTMLElement>('main > *') ?? board
     const box = (el: Element): { top: number; bottom: number } => {
       const r = el.getBoundingClientRect()
@@ -178,6 +191,7 @@ export function laneLayout(page: Page): Promise<LaneLayout> {
     }
     return {
       lanes: lanes.map(box),
+      cells: lanes.map((l) => box(cellOf(l))),
       board: box(board),
       areaBottom: window.innerHeight - parseFloat(getComputedStyle(root).paddingBottom),
       laneBorders: lanes.flatMap((l) => [parseFloat(getComputedStyle(l).borderTopWidth), parseFloat(getComputedStyle(l).borderBottomWidth)]),
@@ -191,15 +205,20 @@ export function laneLayout(page: Page): Promise<LaneLayout> {
 }
 
 /**
- * Every lane runs the board's full height, and the board at least to the bottom of the window's board area; lanes
- * have no top or bottom border, and cards keep theirs.
+ * Every lane's cell runs the board's full height (a drop anywhere in the track lands), the board at least to the bottom
+ * of the window's board area; a lane itself starts at the board's top and ends at its content, never past the board;
+ * lanes have no top or bottom border, and cards keep theirs.
  */
 export async function expectFullHeightLanes(page: Page): Promise<LaneLayout> {
   const layout = await laneLayout(page)
-  expect(layout.lanes).toHaveLength(5)
+  expect(layout.lanes).toHaveLength(4)
   for (const lane of layout.lanes) {
     expect(lane.top).toBeCloseTo(layout.board.top, 0)
-    expect(lane.bottom).toBeCloseTo(layout.board.bottom, 0)
+    expect(lane.bottom).toBeLessThanOrEqual(layout.board.bottom + 1)
+  }
+  for (const cell of layout.cells) {
+    expect(cell.top).toBeCloseTo(layout.board.top, 0)
+    expect(cell.bottom).toBeCloseTo(layout.board.bottom, 0)
   }
   expect(layout.board.bottom).toBeGreaterThanOrEqual(layout.areaBottom - 1)
   for (const w of layout.laneBorders) expect(w).toBe(0)

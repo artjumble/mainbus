@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { backAndClearSearch, openDoneTicket } from './doneHelpers'
 import { chooseFromMore } from './ticketActions'
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -80,8 +81,7 @@ test("Delete… closes a ticket as Won't do; its dependents stay blocked until r
     await expect(column('Ready').getByText("Waits on #1 (won't do)")).toBeVisible()
 
     // Moving #1 out of Done clears it: no badge, and #2 is blocked by an ordinary open ticket again.
-    await column('Done').focus()
-    await page.getByRole('button', { name: /won't do:\s*Old plan/ }).click()
+    await openDoneTicket(page, 'Old plan')
     await chooseFromMore(page, 'Move to…', 'Backlog')
     await expect(page.locator('[data-wont-do-badge]')).toHaveCount(0)
     await expect(page.getByText("This ticket was closed as Won't do.")).toHaveCount(0)
@@ -92,7 +92,7 @@ test("Delete… closes a ticket as Won't do; its dependents stay blocked until r
     await again.getByRole('checkbox', { name: 'Remove #1 as its blocker' }).check()
     await again.getByRole('button', { name: "Move to Done as Won't do" }).click()
     await expect(again).toHaveCount(0)
-    await page.getByRole('button', { name: /^← .* board$/ }).click()
+    await backAndClearSearch(page)
     await expect(column('Ready').getByText('Follow-up')).toBeVisible()
     await expect(page.getByText(/Waits on #1/)).toHaveCount(0)
   } finally {

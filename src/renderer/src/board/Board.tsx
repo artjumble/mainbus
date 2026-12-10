@@ -3,7 +3,6 @@ import {
   KeyboardSensor,
   PointerSensor,
   rectIntersection,
-  useDndContext,
   useDraggable,
   useDroppable,
   useSensor,
@@ -43,7 +42,6 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type FocusEvent,
   type KeyboardEvent,
   type KeyboardEventHandler,
   type ReactElement,
@@ -55,68 +53,79 @@ import { agentsMayAct, canDropOn, lanesFor } from '../../../shared/owner'
 import type { ArchivedTicket, Column } from '../../../shared/domain'
 import { invoke } from '../api'
 import { useWorkspaceBranches } from '../workspace/useWorkspaceBranches'
-import { useExpandOnHover } from '../expandOnHover'
 import { showError } from '../notify'
 import { shortcut } from '../platform'
 import { useMainbus, type BoardTicket, type ManualColumn } from '../store'
+import { fleetCounts } from "./fleet"
+import targets from '../targets.module.css'
 import { NeedsYouInbox } from './inbox/NeedsYouInbox'
 import { NewTicketModal } from './NewTicketModal'
 import { MergeModal } from '../ticket/MergeModal'
 import { DeleteTicketModal } from '../ticket/DeleteTicketModal'
 import { ArchiveNotice } from '../archive/ArchiveNotice'
-import { ArchiveOlderModal } from '../archive/ArchiveOlderModal'
 import { cardRects, laneOf, makeCoordinates, slotIn } from './reorder'
 import { matchesSearch } from './search'
 import { matchesOwner, OWNER_FILTERS, readOwnerFilter, writeOwnerFilter, type OwnerFilter } from './ownerFilter'
 import { TicketCard } from './TicketCard'
 import { UnattendedSwitch } from './UnattendedSwitch'
 
-const COLUMNS: { id: Column; title: string }[] = [
+/** The lanes the board shows. Done has none: its tickets are reached by search, #links and the Done link. */
+const LANES: { id: Column; title: string }[] = [
   { id: 'backlog', title: 'Backlog' },
   { id: 'ready', title: 'Ready' },
   { id: 'in_progress', title: 'In progress' },
-  { id: 'review', title: 'Review' },
-  { id: 'done', title: 'Done' }
+  { id: 'review', title: 'Review' }
 ]
+
+/** Every column a card can be moved to, including Done, which only the menu and search reach. */
+const MOVE_TARGETS: { id: Column; title: string }[] = [...LANES, { id: 'done', title: 'Done' }]
+
+/** What an empty lane says, while nothing is searched. */
+const EMPTY_HINTS: Partial<Record<Column, string>> = {
+  backlog: 'New tickets land here',
+  ready: 'Drop a ticket here to queue it',
+  in_progress: 'Drop a ticket here to start it',
+  review: 'Finished work waits here for you'
+}
+
+/** How many Backlog cards show before "Show N more". */
+export const BACKLOG_SHOWN = 5
 
 /**
  * The lanes a card takes by hand: Backlog, Ready and Done for an agent's ticket (its other lanes follow its runs; In
  * progress takes a drop too, but proposes a start), and every lane for the user's own.
  */
-const menuLanes = (ticket: BoardTicket): { id: Column; title: string }[] => COLUMNS.filter((c) => lanesFor(ticket).includes(c.id))
+const menuLanes = (ticket: BoardTicket): { id: Column; title: string }[] => MOVE_TARGETS.filter((c) => lanesFor(ticket).includes(c.id))
 
 /** An agent's ticket in In progress (or waiting on the user, which the board shows there too) has a running agent: it takes the ticket view's confirmed move. The user's own has none. */
 const isLocked = (ticket: BoardTicket): boolean =>
   agentsMayAct(ticket) && (ticket.state.column === 'in_progress' || ticket.state.column === 'needs_you')
 
 /**
- * Over which lane a dragged card is. An agent's card goes by the largest overlap, among the lanes it may drop on. The
- * user's own card goes by the lane under its centre first (so a narrow strip, like Done, can be hit),
- * then by the largest overlap.
+ * Over which lane a dragged card is: the accepted lane under the pointer first (a card is wider than a narrow, empty
+ * lane, and would overlap its neighbours as much as the lane it is over), else the one under the card's centre, then
+ * the largest overlap. Which lanes accept the card depends on its owner.
  */
 const collisionDetection: CollisionDetection = (args) => {
   const yours = args.active.data.current?.yours === true
   const owner = { owner: yours ? ('human' as const) : ('agent' as const) }
   const accepted = args.droppableContainers.filter((c) => canDropOn(owner, String(c.id) as Column))
-  if (yours) {
-    const r = args.collisionRect
-    const cx = r.left + r.width / 2
-    const cy = r.top + r.height / 2
-    const under = accepted.find((c) => {
-      const d = args.droppableRects.get(c.id)
-      return d !== undefined && cx >= d.left && cx <= d.right && cy >= d.top && cy <= d.bottom
-    })
-    if (under) return [{ id: under.id, data: { droppableContainer: under, value: 1 } }]
-  }
+  const r = args.collisionRect
+  const at = args.pointerCoordinates ?? { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+  const under = accepted.find((c) => {
+    const d = args.droppableRects.get(c.id)
+    return d !== undefined && at.x >= d.left && at.x <= d.right && at.y >= d.top && at.y <= d.bottom
+  })
+  if (under) return [{ id: under.id, data: { droppableContainer: under, value: 1 } }]
   return rectIntersection({ ...args, droppableContainers: accepted })
 }
 
 /** What "Ask orchestrator to draft tickets" puts in the orchestrator's message box. */
 export const DRAFT_PREFILL = 'Draft tickets for '
 
-/** The width of Done, which is always a narrow strip. */
-const STRIP = '44px'
-const FULL_TRACK = 'minmax(120px, 1fr)'
+/** An empty lane's track; the others share the rest. */
+const EMPTY_TRACK = '120px'
+const FULL_TRACK = 'minmax(180px, 1fr)'
 
 /** The height of a column's sticky title row. The cards' `scroll-margin-top` clears it. */
 const TITLE_H = '2.5rem'
@@ -145,33 +154,28 @@ function stickyTitle(fill: string): CSSProperties {
 }
 
 /**
- * The board's grid: Done is a strip at the right, and the other full columns share the rest. `--column-width` is one
- * full column's width, the width Done opens to.
+ * The board's grid: each lane sizes to its content. An empty lane (`counts` of 0) is a narrow track with a hint; the
+ * others share the rest. No counts means every lane is full.
  */
-export function gridStyle(): CSSProperties {
-  const full = COLUMNS.length - 1
-  const strips = 1
-  const tracks = COLUMNS.map((c) => (c.id === 'done' ? STRIP : FULL_TRACK))
+export function gridStyle(counts?: Partial<Record<Column, number>>): CSSProperties {
+  const empty = LANES.map((c) => counts !== undefined && (counts[c.id] ?? 0) === 0)
+  const emptyCount = empty.filter(Boolean).length
   return {
     display: 'grid',
-    gridTemplateColumns: tracks.join(' '),
+    gridTemplateColumns: empty.map((e) => (e ? EMPTY_TRACK : FULL_TRACK)).join(' '),
     gap: 'var(--mantine-spacing-sm)',
     // The columns don't scroll sideways themselves, or they would be the scroll container the sticky titles stick in,
     // and they would never stick. When they don't fit, the board area scrolls: the grid keeps its smallest width.
     overflowX: 'clip',
     // Also vertically, as the old scroll container did: a card carried past the board's bottom must not grow the board area.
     overflowY: 'clip',
-    minWidth: `calc(${full} * 120px + ${strips} * ${STRIP} + ${COLUMNS.length - 1} * var(--mantine-spacing-sm))`,
-    // The board fills the height left under the usage banner, and each lane the board's: an empty lane is full height, and
-    // a drop anywhere in it lands in it. A lane with more cards makes the board taller, and the page scrolls.
+    minWidth: `calc(${emptyCount} * ${EMPTY_TRACK} + ${LANES.length - emptyCount} * 180px + ${LANES.length - 1} * var(--mantine-spacing-sm))`,
+    // The grid fills the height left under the usage banner, so each lane's cell takes a drop anywhere in its track,
+    // while the lane itself ends at its cards.
     flex: '1 0 auto',
     alignItems: 'stretch',
     // The containing block of the columns' visually hidden text, so it scrolls with the board, not the page.
-    position: 'relative',
-    // So 100cqw is the board's width, and Done open is exactly as wide as one of the other columns' tracks.
-    containerType: 'inline-size',
-    '--strip': STRIP,
-    '--column-width': `max(120px, calc((100cqw - ${strips} * var(--strip) - ${COLUMNS.length - 1} * var(--mantine-spacing-sm)) / ${full}))`
+    position: 'relative'
   } as CSSProperties
 }
 
@@ -184,62 +188,33 @@ const laneFill = (isOver = false): string => (isOver ? 'working.0' : LANE)
 /** A lane's fill as a CSS value, for the sticky title that has to match it. */
 const laneCss = (isOver = false): string => (isOver ? 'var(--mantine-color-working-0)' : LANE)
 
-/** What a strip shows: the count above the title set vertically. Done's, closed. */
-function StripBody({
-  title,
-  count,
-  headingId,
-  fill,
-  children
-}: {
-  title: string
-  count: number
-  headingId: string
-  /** The lane's fill, which the stuck strip keeps. */
-  fill?: string
-  children?: ReactNode
-}): ReactElement {
-  return (
-    <Stack
-      align="center"
-      gap="xs"
-      style={fill ? { ...stickyTitle(fill), height: 'auto', paddingBottom: 'var(--mantine-spacing-xs)' } : undefined}
-    >
-      <Text size="xs" c="dimmed" data-testid="column-count" aria-hidden>
-        {count}
-      </Text>
-      <Title order={3} size="xs" tt="uppercase" lts="0.04em" id={headingId} style={{ writingMode: 'vertical-rl' }}>
-        {title}
-      </Title>
-      {children}
-    </Stack>
-  )
-}
-
 /**
- * The lanes of a board with no tickets, drawn from the same tracks, fills and strips as the real one but inert:
- * no drop targets, no cards. Done is its strip.
+ * The lanes of a board with no tickets, drawn from the same tracks and fills as the real one but inert:
+ * no drop targets, no cards.
  */
 function PlaceholderLanes(): ReactElement {
   return (
     <Box aria-hidden style={{ ...gridStyle(), overflowX: 'hidden', minWidth: 0 }}>
-      {COLUMNS.map((c) => (
+      {LANES.map((c) => (
         <Paper key={c.id} component="section" data-lane radius={0} bg={laneFill()} p="xs">
-          {c.id === 'done' ? (
-            <StripBody title={c.title} count={0} headingId={`empty-${c.id}`} fill={laneCss()} />
-          ) : (
-            <Group justify="space-between" align="flex-start" wrap="nowrap" style={stickyTitle(laneCss())}>
-              <Title order={3} size="xs" tt="uppercase" lts="0.04em" id={`empty-${c.id}`}>
-                {c.title}
-              </Title>
-              <Text size="xs" c="dimmed" data-testid="column-count">
-                0
-              </Text>
-            </Group>
-          )}
+          <Group justify="space-between" align="center" wrap="nowrap" style={stickyTitle(laneCss())}>
+            <LaneTitle id={`empty-${c.id}`}>{c.title}</LaneTitle>
+            <Text size="xs" c="dimmed" data-testid="column-count">
+              0
+            </Text>
+          </Group>
         </Paper>
       ))}
     </Box>
+  )
+}
+
+/** A lane's heading: sentence case, 15 px bold. */
+function LaneTitle({ id, children }: { id: string; children: ReactNode }): ReactElement {
+  return (
+    <Title order={3} fz={15} fw={700} id={id}>
+      {children}
+    </Title>
   )
 }
 
@@ -283,8 +258,9 @@ interface DropAt {
 }
 
 const NO_IDS: string[] = []
+const NO_TICKETS: BoardTicket[] = []
 
-const columnTitle = (id: unknown): string => COLUMNS.find((c) => c.id === id)?.title ?? String(id)
+const columnTitle = (id: unknown): string => MOVE_TARGETS.find((c) => c.id === id)?.title ?? String(id)
 
 const SCREEN_READER_INSTRUCTIONS = {
   draggable:
@@ -316,6 +292,8 @@ export function Board(): ReactElement {
   const archivedCount = useMainbus((s) => s.archivedCount)
   const openArchive = useMainbus((s) => s.openArchive)
   const archiveHint = useArchiveHint(search, archivedCount)
+  const workspaces = useMainbus((s) => s.workspaces)
+  const fleet = fleetCounts(workspaces)
   const [creating, setCreating] = useState(false)
   // The ticket in Review whose Merge… dialog is open.
   const [mergeTarget, setMergeTarget] = useState<BoardTicket | null>(null)
@@ -323,15 +301,15 @@ export function Board(): ReactElement {
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null)
   const deleteTarget = deleteTargetId === null ? null : (tickets.find((t) => t.id === deleteTargetId) ?? null)
   const setDeleteTarget = useCallback((t: BoardTicket): void => setDeleteTargetId(t.id), [])
-  // "Archive all Done older than…" is open. Held here, not in the Done strip, which closes when focus leaves it.
-  const [archiveOlderOpen, setArchiveOlderOpen] = useState(false)
-  const openArchiveOlder = useCallback(() => setArchiveOlderOpen(true), [])
   const [ownerFilter, setOwnerFilterState] = useState<OwnerFilter>(() => readOwnerFilter(workspace?.id))
+  // Backlog shows its first few cards until "Show N more"; another workspace starts collapsed again.
+  const [backlogExpanded, setBacklogExpanded] = useState(false)
   const [filterWorkspaceId, setFilterWorkspaceId] = useState(workspace?.id)
   // Another workspace has its own remembered filter.
   if (filterWorkspaceId !== workspace?.id) {
     setFilterWorkspaceId(workspace?.id)
     setOwnerFilterState(readOwnerFilter(workspace?.id))
+    setBacklogExpanded(false)
   }
   const setOwnerFilter = (f: OwnerFilter): void => {
     setOwnerFilterState(f)
@@ -357,6 +335,8 @@ export function Board(): ReactElement {
   const moveTicket = useCallback(
     async (ticket: BoardTicket, target: Column, before: string | null = null): Promise<void> => {
       if (ticket.id in useMainbus.getState().pendingMoves || ticket.state.column === target) return
+      // A card that lands at the bottom of Backlog must not hide behind "Show N more".
+      if (target === 'backlog') setBacklogExpanded(true)
       try {
         const result = before === null ? await move(ticket.id, target) : await move(ticket.id, target, before)
         if (result === 'dirty') {
@@ -391,22 +371,9 @@ export function Board(): ReactElement {
 
   // Stable props and per-column arrays, so a refresh re-renders only the cards that changed.
   const onMove = useCallback((t: BoardTicket, to: Column) => void moveTicket(t, to), [moveTicket])
-  const onArchive =useCallback(async (t: BoardTicket): Promise<void> => {
-    const { announce, refreshBoard } = useMainbus.getState()
-    try {
-      await invoke('ticket.archive', [t.id])
-      await refreshBoard()
-      announce(`Archived #${t.number} ${t.title}`)
-    } catch (err) {
-      showError(err, "Can't archive this ticket")
-      return
-    }
-    // The card is gone, and focus with it: back to the Done lane, which opens, and from which Archive is a Tab away.
-    setTimeout(() => document.querySelector<HTMLElement>('[data-done-lane]')?.focus(), 0)
-  }, [])
   // Backlog and Ready in the user's order (a pending rank shows a card in its new place at once); the rest as the engine sends them.
   const inColumn = useMemo(() => {
-    const out = new Map<Column, BoardTicket[]>(COLUMNS.map((c) => [c.id, []]))
+    const out = new Map<Column, BoardTicket[]>(MOVE_TARGETS.map((c) => [c.id, []]))
     for (const t of tickets) out.get(boardLane(pendingMoves[t.id] ?? t.state.column))?.push(t)
     for (const [id, list] of out) {
       if (isRanked(id)) list.sort((a, b) => compareRank({ rank: pendingRanks[a.id] ?? a.rank, number: a.number }, { rank: pendingRanks[b.id] ?? b.rank, number: b.number }))
@@ -416,27 +383,35 @@ export function Board(): ReactElement {
   const byColumn = useMemo(
     () =>
       new Map(
-        COLUMNS.map((c) => [
+        MOVE_TARGETS.map((c) => [
           c.id,
           (inColumn.get(c.id) ?? []).filter((t) => matchesOwner(t, ownerFilter) && matchesSearch(t, search))
         ])
       ),
     [inColumn, search, ownerFilter]
   )
-  const shownCount = useMemo(() => [...byColumn.values()].reduce((n, list) => n + list.length, 0), [byColumn])
+  const shownCount = useMemo(() => LANES.reduce((n, c) => n + (byColumn.get(c.id)?.length ?? 0), 0), [byColumn])
   // Said to screen readers whenever a filter or search narrows the board; empty (nothing to say) otherwise.
   const filterStatus =
-    filtering ? `Showing ${shownCount} of ${tickets.length} tickets` : ''
+    filtering ? `Showing ${shownCount} of ${tickets.length - (inColumn.get('done')?.length ?? 0)} tickets` : ''
   // The whole order of each column, search or not, which the menu's positions and the announcements count in.
-  const orderIds = useMemo(() => new Map(COLUMNS.map((c) => [c.id, (inColumn.get(c.id) ?? []).map((t) => t.id)])), [inColumn])
+  const orderIds = useMemo(() => new Map(MOVE_TARGETS.map((c) => [c.id, (inColumn.get(c.id) ?? []).map((t) => t.id)])), [inColumn])
   const orderRef = useRef(orderIds)
   orderRef.current = orderIds
+  // Backlog shows only its first cards: a drop below the last shown one goes above the first hidden one.
+  const backlogCollapsed = !filtering && !backlogExpanded && (orderIds.get('backlog')?.length ?? 0) > BACKLOG_SHOWN
+  const backlogCollapsedRef = useRef(backlogCollapsed)
+  backlogCollapsedRef.current = backlogCollapsed
+  const doneTickets = inColumn.get('done') ?? NO_TICKETS
+  const doneMatches = byColumn.get('done') ?? NO_TICKETS
 
   /** Moves a card within its column from its menu, and says where it went. */
   const onReorder = useCallback(
     async (ticket: BoardTicket, before: string | null, position: number): Promise<void> => {
       const column = ticket.state.column
       try {
+        // A card moved past the shown ones keeps Backlog open, so it stays in sight.
+        if (column === 'backlog' && position > BACKLOG_SHOWN) setBacklogExpanded(true)
         await reorder(ticket.id, before)
         const total = orderRef.current.get(column)?.length ?? position
         setStatus(`#${ticket.number} moved to position ${position} of ${total} in ${columnTitle(column)}.`)
@@ -488,7 +463,8 @@ export function Board(): ReactElement {
     const rects = cardRects(laneOf(column), String(active.id))
     const moved = active.rect?.current?.translated
     const slot = moved ? slotIn(moved.top + moved.height / 2, rects) : rects.length
-    return { column, before: rects[slot]?.id ?? null, position: slot + 1, total }
+    const hidden = column === 'backlog' && backlogCollapsedRef.current && slot >= rects.length ? (ids[BACKLOG_SHOWN] ?? null) : null
+    return { column, before: rects[slot]?.id ?? hidden, position: slot + 1, total }
   }, [])
 
   const moved = useRef(false)
@@ -608,11 +584,11 @@ export function Board(): ReactElement {
       <VisuallyHidden role="status" aria-live="polite" data-testid="filter-announcer">
         {filterStatus}
       </VisuallyHidden>
-      {/* Stays at the top of the board area while the board scrolls: the workspace name, search, Unattended, settings and
-          New ticket. It spans the board edge to edge, on the page's own ground, so the cards don't show through. */}
-      <Group
+      {/* Stays at the top of the board area while the board scrolls, on the page's own ground so the cards don't show
+          through. Row 1: the workspace, the fleet, Unattended and New ticket. Row 2: search and the owner filter. */}
+      <Stack
         ref={headerRef}
-        justify="space-between"
+        gap="xs"
         data-testid="board-header"
         style={{
           position: 'sticky',
@@ -623,46 +599,57 @@ export function Board(): ReactElement {
           padding: 'var(--mantine-spacing-md) var(--mantine-spacing-md) var(--mantine-spacing-xs)'
         }}
       >
-        <Stack gap={0}>
-          <Title order={2}>{workspace?.name ?? 'Board'}</Title>
-          {workspace && (
-            <Text size="xs" c="dimmed">
-              <Text span ff="monospace" inherit>
+        <Group justify="space-between" align="flex-start" wrap="nowrap" data-testid="board-header-main">
+          <Stack gap={0} style={{ minWidth: 0 }}>
+            <Title order={2} fz={22} fw={700} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={workspace?.name ?? 'Board'}>
+              {workspace?.name ?? 'Board'}
+            </Title>
+            {workspace && (
+              <Text size="xs" c="dimmed" ff="monospace" truncate title={workspace.repoPath}>
                 {workspace.repoPath}
               </Text>
-              {empty ? ' · just added' : ' · local tickets'}
+            )}
+            {baseWarning && (
+              <Text size="xs" c="needs.7" role="status">
+                {baseWarning}
+              </Text>
+            )}
+          </Stack>
+          <Group gap="md" wrap="nowrap" align="center" style={{ flexShrink: 0 }}>
+            <Text size="sm" c="dimmed" data-fleet title="Agents in all workspaces" style={{ whiteSpace: 'nowrap' }}>
+              {`${fleet.working} working · ${fleet.idle} idle`}
             </Text>
-          )}
-          {baseWarning && (
-            <Text size="xs" c="needs.7" role="status">
-              {baseWarning}
-            </Text>
-          )}
-        </Stack>
-        <Group gap="md">
-          {!empty && (
-            <SegmentedControl
-              aria-label="Show tickets"
-              size="xs"
-              value={ownerFilter}
-              onChange={(v) => setOwnerFilter(v as OwnerFilter)}
-              data={OWNER_FILTERS}
-            />
-          )}
-          {!empty && (
-            <Stack gap={2}>
+            <UnattendedSwitch />
+            {/* The empty board offers its own New ticket button. */}
+            {!empty && (
+              <Button ref={newTicketRef} onClick={() => setCreating(true)}>
+                New ticket
+              </Button>
+            )}
+          </Group>
+        </Group>
+        {!empty && (
+          <Group gap="md" align="center" data-testid="board-filter-row">
             <TextInput
               ref={searchRef}
               aria-label="Search tickets"
-              placeholder={`Search (${shortcut('K')})`}
+              placeholder={`Search tickets (${shortcut('K')})`}
               value={search}
+              w={280}
               onChange={(e) => setSearch(e.currentTarget.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Escape') setSearch('')
-                // An archived ticket named by number opens on Enter, not while typing: #12 comes on the way to #123.
-                if (e.key === 'Enter' && archiveHint?.exact) {
-                  e.preventDefault()
-                  openTicket(archiveHint.exact.id)
+                // A Done or archived ticket named by number opens on Enter, not while typing: #12 comes on the way to #123.
+                if (e.key === 'Enter') {
+                  const number = /^#(\d+)$/.exec(search.trim())?.[1]
+                  const done = number !== undefined && doneMatches.length === 1 && doneMatches[0]!.number === Number(number) ? doneMatches[0]! : null
+                  if (done) {
+                    e.preventDefault()
+                    openTicket(done.id)
+                  } else if (archiveHint?.exact) {
+                    e.preventDefault()
+                    openTicket(archiveHint.exact.id)
+                  }
                 }
               }}
               rightSection={
@@ -678,31 +665,49 @@ export function Board(): ReactElement {
                 ) : null
               }
             />
-            <Text size="xs" role="status" data-testid="archive-hint">
-              {archiveHint?.exact ? (
-                <>
-                  #{archiveHint.exact.number} {archiveHint.exact.title} is archived.{' '}
-                  <Anchor component="button" type="button" size="xs" onClick={() => openTicket(archiveHint.exact!.id)}>
-                    Open it
+            <SegmentedControl
+              aria-label="Show tickets"
+              size="md"
+              // Each option is a 44 px target, so the control is as tall as the search box beside it.
+              classNames={{ label: targets.option }}
+              styles={{ root: { padding: 0 } }}
+              value={ownerFilter}
+              onChange={(v) => setOwnerFilter(v as OwnerFilter)}
+              data={OWNER_FILTERS}
+            />
+            <Stack gap={2} style={{ flex: '1 1 200px', minWidth: 0 }}>
+              {search.trim() !== '' && doneMatches.length > 0 && (
+                <Text size="xs" role="status" data-testid="done-hint">
+                  Done:{' '}
+                  {doneMatches.slice(0, 3).map((t, i) => (
+                    <Fragment key={t.id}>
+                      {i > 0 && ', '}
+                      <Anchor component="button" type="button" size="xs" onClick={() => openTicket(t.id)}>
+                        #{t.number} {t.title}
+                      </Anchor>
+                    </Fragment>
+                  ))}
+                  {doneMatches.length > 3 && ` and ${doneMatches.length - 3} more`}
+                </Text>
+              )}
+              <Text size="xs" role="status" data-testid="archive-hint">
+                {archiveHint?.exact ? (
+                  <>
+                    #{archiveHint.exact.number} {archiveHint.exact.title} is archived.{' '}
+                    <Anchor component="button" type="button" size="xs" onClick={() => openTicket(archiveHint.exact!.id)}>
+                      Open it
+                    </Anchor>
+                  </>
+                ) : archiveHint && archiveHint.total > 0 ? (
+                  <Anchor component="button" type="button" size="xs" onClick={() => openArchive(search.trim())}>
+                    {archiveHint.total} more in the Archive
                   </Anchor>
-                </>
-              ) : archiveHint && archiveHint.total > 0 ? (
-                <Anchor component="button" type="button" size="xs" onClick={() => openArchive(search.trim())}>
-                  {archiveHint.total} more in the Archive
-                </Anchor>
-              ) : null}
-            </Text>
+                ) : null}
+              </Text>
             </Stack>
-          )}
-          <UnattendedSwitch />
-          {/* The empty board offers its own New ticket button. */}
-          {!empty && (
-            <Button ref={newTicketRef} onClick={() => setCreating(true)}>
-              New ticket
-            </Button>
-          )}
-        </Group>
-      </Group>
+          </Group>
+        )}
+      </Stack>
 
       <ArchiveNotice />
 
@@ -742,15 +747,15 @@ export function Board(): ReactElement {
         >
           <Box
             style={{
-              ...gridStyle(),
+              ...gridStyle(Object.fromEntries(LANES.map((c) => [c.id, byColumn.get(c.id)?.length ?? 0]))),
               transition: reducedMotion ? 'none' : 'grid-template-columns 150ms ease'
             }}
           >
-            {COLUMNS.map((c) => {
+            {LANES.map((c) => {
               const props: ColumnProps = {
                 id: c.id,
                 title: c.title,
-                tickets: byColumn.get(c.id) ?? [],
+                tickets: byColumn.get(c.id) ?? NO_TICKETS,
                 columnIds: orderIds.get(c.id) ?? NO_IDS,
                 dropBefore: drop?.column === c.id ? drop.before : undefined,
                 pendingMoves,
@@ -761,13 +766,26 @@ export function Board(): ReactElement {
                 onReorder,
                 onPropose,
                 onMerge: setMergeTarget,
-                onArchive,
                 onDelete: setDeleteTarget
               }
-              return c.id === 'done' ? (
-                <DoneColumn key={c.id} {...props} onArchiveOlder={openArchiveOlder} />
-              ) : (
-                <BoardColumn key={c.id} {...props} />
+              return (
+                <BoardColumn
+                  key={c.id}
+                  {...props}
+                  collapsed={c.id === 'backlog' && backlogCollapsed}
+                  expandable={c.id === 'backlog' && !filtering && (orderIds.get('backlog')?.length ?? 0) > BACKLOG_SHOWN}
+                  onToggleMore={() => setBacklogExpanded((v) => !v)}
+                  footer={
+                    c.id === 'review' ? (
+                      <DoneLink
+                        count={doneTickets.length}
+                        archived={archivedCount}
+                        cleaningUp={doneTickets.some((t) => pendingMoves[t.id] === 'done')}
+                        onOpen={() => openArchive()}
+                      />
+                    ) : undefined
+                  }
+                />
               )
             })}
           </Box>
@@ -775,7 +793,6 @@ export function Board(): ReactElement {
       )}
 
       <NewTicketModal opened={creating} onClose={closeNewTicket} />
-      <ArchiveOlderModal opened={archiveOlderOpen} onClose={() => setArchiveOlderOpen(false)} />
       {mergeTarget !== null && <MergeModal opened ticket={mergeTarget} onClose={() => setMergeTarget(null)} />}
       {deleteTarget !== null && (
         <DeleteTicketModal
@@ -788,8 +805,8 @@ export function Board(): ReactElement {
             setTimeout(() => document.querySelector<HTMLElement>(`[data-card-title="${id}"]`)?.focus(), 0)
           }}
           onClosed={() => {
-            // The card moved to Done and focus with it: to the Done lane, as after Archive.
-            setTimeout(() => document.querySelector<HTMLElement>('[data-done-lane]')?.focus(), 0)
+            // The card moved to Done and focus with it: to the Done link.
+            setTimeout(() => document.querySelector<HTMLElement>('[data-done-link]')?.focus(), 0)
           }}
         />
       )}
@@ -815,9 +832,25 @@ interface ColumnProps {
   onPropose: (ticket: BoardTicket) => void
   /** Opens Merge… for a ticket in Review. */
   onMerge: (ticket: BoardTicket) => void
-  /** Archives a Done ticket: it leaves the board for the Archive. */
-  onArchive: (ticket: BoardTicket) => void
   onDelete: (ticket: BoardTicket) => void
+}
+
+/** The link under Review's cards: how many tickets are Done and how many are archived. It opens the Archive. */
+function DoneLink({ count, archived, cleaningUp, onOpen }: { count: number; archived: number; cleaningUp: boolean; onOpen: () => void }): ReactElement | null {
+  if (count === 0 && archived === 0) return null
+  return (
+    <Group gap="xs" mt="xs" wrap="nowrap">
+      <Anchor component="button" type="button" size="sm" data-done-link onClick={onOpen}>
+        {`Done ${count} · Archive ${archived}`}
+      </Anchor>
+      {cleaningUp && (
+        <span data-testid="done-working">
+          <Loader size={12} aria-hidden />
+          <VisuallyHidden>Cleaning up</VisuallyHidden>
+        </span>
+      )}
+    </Group>
+  )
 }
 
 const BoardColumn = memo(function BoardColumn({
@@ -829,52 +862,61 @@ const BoardColumn = memo(function BoardColumn({
   filtering,
   columnIds,
   dropBefore,
+  collapsed = false,
+  expandable = false,
+  onToggleMore,
+  footer,
   onOpen,
   onMove,
   onReorder,
   onPropose,
   onMerge,
-  onArchive,
   onDelete
-}: ColumnProps): ReactElement {
-  // Every lane is a droppable; which ones a card may land on is `collisionDetection`'s call, by the card's owner.
+}: ColumnProps & { collapsed?: boolean; expandable?: boolean; onToggleMore?: () => void; footer?: ReactNode }): ReactElement {
+  // The droppable is the lane's whole grid cell, so a drop below a short lane still lands in it; the lane inside ends at its cards.
   const { setNodeRef, isOver } = useDroppable({ id })
   const headingId = `column-${id}`
+  const shown = collapsed ? tickets.slice(0, BACKLOG_SHOWN) : tickets
   return (
-    <Paper
-      ref={setNodeRef}
-      component="section"
-      aria-labelledby={headingId}
-      data-lane
-      p="xs"
-      radius={0}
-      bg={laneFill(isOver)}
-    >
-      <Group justify="space-between" align="flex-start" wrap="nowrap" style={stickyTitle(laneCss(isOver))}>
-        <Title order={3} size="xs" tt="uppercase" lts="0.04em" id={headingId}>
-          {title}
-        </Title>
-        <Text size="xs" c="dimmed" data-testid="column-count" aria-hidden>
-          {tickets.length}
-        </Text>
-        <VisuallyHidden>{ticketCount(tickets.length)}</VisuallyHidden>
-      </Group>
-      <ColumnCards
-        tickets={tickets}
-        pendingMoves={pendingMoves}
-        recentlyChanged={recentlyChanged}
-        filtering={filtering}
-        columnIds={columnIds}
-        dropBefore={dropBefore}
-        onOpen={onOpen}
-        onMove={onMove}
-        onReorder={onReorder}
-        onPropose={onPropose}
-        onMerge={onMerge}
-        onArchive={onArchive}
-        onDelete={onDelete}
-      />
-    </Paper>
+    <Box ref={setNodeRef} style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+      <Paper
+        component="section"
+        aria-labelledby={headingId}
+        data-lane
+        p="xs"
+        radius={0}
+        bg={laneFill(isOver)}
+      >
+        <Group justify="space-between" align="center" wrap="nowrap" style={stickyTitle(laneCss(isOver))}>
+          <LaneTitle id={headingId}>{title}</LaneTitle>
+          <Text size="xs" c="dimmed" data-testid="column-count" aria-hidden>
+            {tickets.length}
+          </Text>
+          <VisuallyHidden>{ticketCount(tickets.length)}</VisuallyHidden>
+        </Group>
+        <ColumnCards
+          id={id}
+          tickets={shown}
+          pendingMoves={pendingMoves}
+          recentlyChanged={recentlyChanged}
+          filtering={filtering}
+          columnIds={columnIds}
+          dropBefore={dropBefore}
+          onOpen={onOpen}
+          onMove={onMove}
+          onReorder={onReorder}
+          onPropose={onPropose}
+          onMerge={onMerge}
+          onDelete={onDelete}
+        />
+        {expandable && (
+          <Anchor component="button" type="button" size="sm" mt="xs" data-backlog-more onClick={onToggleMore}>
+            {collapsed ? `Show ${tickets.length - BACKLOG_SHOWN} more` : 'Show fewer'}
+          </Anchor>
+        )}
+        {footer}
+      </Paper>
+    </Box>
   )
 })
 
@@ -886,6 +928,7 @@ function DropIndicator(): ReactElement {
 const ticketCount = (n: number): string => (n === 1 ? '1 ticket' : `${n} tickets`)
 
 function ColumnCards({
+  id,
   tickets,
   pendingMoves,
   recentlyChanged,
@@ -897,17 +940,13 @@ function ColumnCards({
   onReorder,
   onPropose,
   onMerge,
-  onArchive,
-  onDelete,
-  hidden = false
-}: Omit<ColumnProps, 'id' | 'title'> & { hidden?: boolean }): ReactElement {
+  onDelete
+}: Omit<ColumnProps, 'title'>): ReactElement {
   return (
-    // Hidden: out of sight, out of the tab order and away from screen readers, but still there for dnd-kit to
-    // give focus back to a card dropped in a closed Done.
-    <Stack gap="xs" inert={hidden} display={hidden ? 'none' : undefined}>
+    <Stack gap="xs">
       {tickets.length === 0 && (
         <Text size="xs" c="dimmed" ta="center" py="md">
-          {filtering ? 'No matches' : 'Nothing here'}
+          {filtering ? 'No matches' : (EMPTY_HINTS[id] ?? 'Nothing here')}
         </Text>
       )}
       {tickets.map((t) => (
@@ -924,7 +963,6 @@ function ColumnCards({
             onReorder={onReorder}
             onPropose={onPropose}
             onMerge={onMerge}
-            onArchive={onArchive}
             onDelete={onDelete}
           />
         </Fragment>
@@ -935,154 +973,10 @@ function ColumnCards({
 }
 
 /**
- * Done, whose cards are rarely needed, is a narrow strip with its title and count. It opens to a full column
- * over Review, without moving the other columns: on hover, while focus is inside it, and while a card is
- * dragged over it or out of it. Closed, its cards are hidden from sight, the tab order and screen readers.
+ * Cards can be dragged, except in In progress; only drop targets are restricted. The same move is also
+ * reachable without dragging: a menu opened by right-click, the context-menu key or Shift+F10 on the focused card.
+ * A card being moved can't be moved again until the engine answers.
  */
-const DoneColumn = memo(function DoneColumn({ id, title, tickets, pendingMoves, onArchiveOlder, ...rest }: ColumnProps & { onArchiveOlder: () => void }): ReactElement {
-  const { setNodeRef, isOver, active } = useDroppable({ id })
-  const { measureDroppableContainers } = useDndContext()
-  const reducedMotion = useReducedMotion()
-  const [hovered, setHovered] = useState(false)
-  const [focused, setFocused] = useState(false)
-  // A Done card being dragged out must not vanish under the pointer.
-  const draggingFromHere = active != null && tickets.some((t) => t.id === active.id)
-  const open = useExpandOnHover(isOver || focused || draggingFromHere, hovered)
-  const elRef = useRef<HTMLElement | null>(null)
-
-  // A drag can end without the column seeing pointerleave or blur: the dragged card leaves the column, or is
-  // unmounted, still holding focus. Trust the document, not the flags.
-  // Stable, so dnd-kit's ref is not called with null and the node again on every render of a drag.
-  const setRefs = useCallback(
-    (node: HTMLElement | null): void => {
-      elRef.current = node
-      setNodeRef(node)
-    },
-    [setNodeRef]
-  )
-  const resync = useCallback((): void => {
-    const el = elRef.current
-    if (!el) return
-    setHovered(el.matches(':hover'))
-    setFocused(el.contains(document.activeElement))
-  }, [])
-  const dragging = active != null
-  const wasDragging = useRef(false)
-  useEffect(() => {
-    const ended = wasDragging.current && !dragging
-    wasDragging.current = dragging
-    if (!ended) return
-    const timer = setTimeout(resync, 0)
-    return () => clearTimeout(timer)
-  }, [dragging, resync])
-  // The card that held focus may go on being removed after the drop, once the engine has moved it.
-  useEffect(() => {
-    if (focused) resync()
-  }, [tickets, focused, resync])
-  const cleaningUp = tickets.some((t) => pendingMoves[t.id] === 'done')
-  const archivedCount = useMainbus((s) => s.archivedCount)
-  const openArchive = useMainbus((s) => s.openArchive)
-  const headingId = `column-${id}`
-  const countId = `column-${id}-count`
-
-  // With no animation there is no transitionend: measure the new width straight away.
-  useEffect(() => {
-    if (reducedMotion) measureDroppableContainers([id])
-  }, [open, reducedMotion, measureDroppableContainers, id])
-
-  function onBlur(e: FocusEvent<HTMLElement>): void {
-    if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false)
-  }
-
-  const style: CSSProperties = {
-    // The track stays as wide as the strip; open, the negative margin makes it grow to the left, over Review.
-    width: open ? 'var(--column-width)' : 'var(--strip)',
-    marginLeft: open ? 'calc(var(--strip) - var(--column-width))' : 0,
-    position: 'relative',
-    zIndex: 2,
-    // Clipped while it widens or narrows; but a card dragged out of it is still its child, and must stay in sight.
-    // Clip, not hidden: hidden would make the lane the scroll container the sticky title sticks in.
-    overflow: draggingFromHere ? 'visible' : 'clip',
-    boxShadow: open ? 'var(--mantine-shadow-md)' : undefined,
-    // Open, its edge over Review, a lane of the same fill, shows as a line too; never a top or bottom border.
-    borderLeft: open ? '1px solid var(--mainbus-color-card-border)' : undefined,
-    transition: reducedMotion ? 'none' : 'width 150ms ease, margin-left 150ms ease'
-  }
-
-  return (
-    <Paper
-      ref={setRefs}
-      component="section"
-      aria-labelledby={headingId}
-      aria-describedby={countId}
-      tabIndex={0}
-      className="mantine-focus-auto"
-      data-expanded={open}
-      data-done-lane
-      data-lane
-      p="xs"
-      radius={0}
-      // Opaque, so open it covers Review.
-      bg={isOver ? 'working.0' : LANE}
-      style={style}
-      onPointerEnter={() => setHovered(true)}
-      onPointerLeave={() => setHovered(false)}
-      onFocus={() => setFocused(true)}
-      onBlur={onBlur}
-      // dnd-kit measures droppables when a drag starts; Done widens during one, and once it has its final width a
-      // drop anywhere in it must land in it, so measure it again then.
-      onTransitionEnd={(e) => {
-        if (e.target === e.currentTarget && e.propertyName === 'width') measureDroppableContainers([id])
-      }}
-    >
-      {open ? (
-        <Group justify="space-between" align="flex-start" wrap="nowrap" style={stickyTitle(laneCss(isOver))}>
-          <Title order={3} size="xs" tt="uppercase" lts="0.04em" id={headingId}>
-            {title}
-          </Title>
-          <Text size="xs" c="dimmed" data-testid="column-count" aria-hidden>
-            {tickets.length}
-          </Text>
-        </Group>
-      ) : (
-        <StripBody title={title} count={tickets.length} headingId={headingId} fill={laneCss(isOver)}>
-          {cleaningUp && (
-            <span data-testid="done-working">
-              <Loader size={12} aria-hidden />
-              <VisuallyHidden>Cleaning up</VisuallyHidden>
-            </span>
-          )}
-        </StripBody>
-      )}
-      <VisuallyHidden id={countId}>{ticketCount(tickets.length)}</VisuallyHidden>
-      {/* Outside the cards, which are inert while Done is closed; only an open Done shows it. */}
-      {open && archivedCount > 0 && (
-        <Button
-          variant="subtle"
-          size="compact-xs"
-          data-archive-button
-          onClick={() => openArchive()}
-          styles={{ root: { marginBottom: 'var(--mantine-spacing-xs)' } }}
-        >
-          Archive ({archivedCount})
-        </Button>
-      )}
-      {open && tickets.length > 0 && (
-        <Button
-          variant="subtle"
-          size="compact-xs"
-          data-archive-older-button
-          onClick={onArchiveOlder}
-          styles={{ root: { marginBottom: 'var(--mantine-spacing-xs)' } }}
-        >
-          Archive older…
-        </Button>
-      )}
-      <ColumnCards tickets={tickets} pendingMoves={pendingMoves} {...rest} hidden={!open} />
-    </Paper>
-  )
-})
-
 interface DraggableProps {
   ticket: BoardTicket
   /** Where the card is being moved, while the engine has not answered; null otherwise. */
@@ -1098,7 +992,6 @@ interface DraggableProps {
   onPropose: (ticket: BoardTicket) => void
   /** Opens Merge… for a ticket in Review. */
   onMerge: (ticket: BoardTicket) => void
-  onArchive: (ticket: BoardTicket) => void
   /** Opens Delete… (the dialog that closes the ticket as Won't do). */
   onDelete: (ticket: BoardTicket) => void
 }
@@ -1119,7 +1012,6 @@ const DraggableTicket = memo(function DraggableTicket({
   onReorder,
   onPropose,
   onMerge,
-  onArchive,
   onDelete
 }: DraggableProps): ReactElement {
   const moving = movingTo !== null
@@ -1165,18 +1057,23 @@ const DraggableTicket = memo(function DraggableTicket({
         setMenuOpen(false)
         const back = opener.current
         opener.current = null
-        // A card moved to another column is a new element: find its title again.
+        // A card moved to another column is a new element: find its title again. One moved to Done has none: focus
+        // goes to the Done link.
         setTimeout(() => {
           const target =
             back instanceof HTMLElement && back.isConnected
               ? back
               : document.querySelector<HTMLElement>(`[data-card-title="${ticket.id}"]`)
-          // In a closed Done the card can't take focus: focusing the column opens it, then the card can.
-          const closed = target?.closest('[inert]')?.closest<HTMLElement>('section')
-          if (closed) {
-            closed.focus()
-            setTimeout(() => target?.focus(), 0)
-          } else target?.focus()
+          if (target) target.focus()
+          else {
+            // The card is gone: if it is in Done now (the engine may have answered already), the link is where focus goes.
+            const state = useMainbus.getState()
+            const done = state.pendingMoves[ticket.id] === 'done' || state.tickets.find((t) => t.id === ticket.id)?.state.column === 'done'
+            if (done) {
+              document.querySelector<HTMLElement>('[data-done-link]')?.focus()
+              state.announce(`#${ticket.number} moved to Done.`)
+            }
+          }
         }, 0)
       }}
       position="bottom-start"
@@ -1195,7 +1092,6 @@ const DraggableTicket = memo(function DraggableTicket({
           transform: !locked && transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
           opacity: isDragging ? 0.8 : 1,
           position: 'relative',
-          // Above Done, open over Review.
           zIndex: isDragging ? 3 : undefined,
           // Scrolled into view (focus, a search result), the card stops below the sticky header and titles.
           scrollMarginTop: `calc(${HEADER_H} + ${TITLE_H} + var(--mantine-spacing-xs))`,
@@ -1284,11 +1180,6 @@ const DraggableTicket = memo(function DraggableTicket({
         {!locked && ticket.state.column === 'review' && ticket.branch !== null && (
           <Menu.Item disabled={moving} onClick={() => onMerge(ticket)}>
             Merge…
-          </Menu.Item>
-        )}
-        {!locked && ticket.state.column === 'done' && (
-          <Menu.Item disabled={moving} onClick={() => onArchive(ticket)}>
-            Archive
           </Menu.Item>
         )}
         {!locked && <Menu.Divider />}

@@ -613,3 +613,32 @@ export const archiveBatches = sqliteTable(
   },
   (t) => [index('archive_batches_workspace_idx').on(t.workspaceId, t.createdAt)]
 )
+
+/** What Unattended mode allowed on its own: one row per approved permission request, written when it is allowed. */
+export const autoApprovals = sqliteTable(
+  'auto_approvals',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    ticketId: text('ticket_id')
+      .notNull()
+      .references(() => tickets.id, { onDelete: 'cascade' }),
+    agentRunId: text('agent_run_id')
+      .notNull()
+      .references(() => agentRuns.id, { onDelete: 'cascade' }),
+    role: text('role').notNull(),
+    tool: text('tool').notNull(),
+    /** The shell command; null for other tools. */
+    command: text('command'),
+    /** The file a file tool touched; null for other tools. */
+    path: text('path'),
+    /** A clipped JSON of the input of a tool that is neither a shell nor a file tool; never a file's contents. */
+    input: text('input'),
+    /** The check that flagged the request without making it a hard stop; null when none did. */
+    reason: text('reason'),
+    createdAt: text('created_at').notNull()
+  },
+  (t) => [index('auto_approvals_workspace_idx').on(t.workspaceId, t.createdAt), index('auto_approvals_ticket_idx').on(t.ticketId)]
+)

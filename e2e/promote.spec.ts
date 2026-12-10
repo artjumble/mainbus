@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { doneLink } from './doneHelpers'
 import { openTab } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -89,9 +90,8 @@ test("an Investigate ticket's report is promoted into a Change ticket in Ready w
     await expect(page.getByRole('button', { name: 'Make a ticket from this report', exact: true })).toHaveCount(0)
 
     await page.getByRole('button', { name: /^← .* board$/ }).click()
-    // Done is a narrow strip: its cards show while it is hovered.
-    await page.getByRole('region', { name: 'Done' }).hover()
-    await expect(page.getByRole('region', { name: 'Done' }).getByText('Why is login slow')).toBeVisible()
+    // Done is no lane: the Done link counts the original.
+    await expect(doneLink(page)).toHaveText(/^Done 1 /)
     const ready = page.getByRole('region', { name: 'Ready' })
     await expect(ready.getByText('Speed up login')).toBeVisible()
 

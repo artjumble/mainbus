@@ -1,6 +1,7 @@
 import { Anchor, Box, Button, Group, Paper, Stack, Text, Title, UnstyledButton } from '@mantine/core'
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import type { NeedsYouItem, PermissionItem, QuestionItem, StuckItem } from '../../../../shared/needsYou'
+import { approvedSummary } from '../../../../shared/autoApprovals'
 import { permissionRequestOf } from '../../../../shared/permissionRequest'
 import { invoke } from '../../api'
 import { useMainbus } from '../../store'
@@ -285,6 +286,11 @@ function StuckCardItem({ item, now, onGone }: { item: StuckItem; now: number; on
 /** The empty band: one 40 px line with a muted summary. */
 function EmptyInbox(): ReactElement {
   const working = useMainbus((s) => s.workspaces.find((w) => w.id === s.workspace?.id)?.working ?? 0)
+  const approved = useMainbus((s) => s.approved)
+  const openApprovals = useMainbus((s) => s.openApprovals)
+  const now = useNow()
+  // The times, not a count, so the number ages out each minute without another read.
+  const lastHour = approved.recent.filter((at) => now - new Date(at).getTime() < 3_600_000).length
   return (
     <Group
       id={INBOX_ID}
@@ -304,9 +310,15 @@ function EmptyInbox(): ReactElement {
       <Text size="sm" fw={700}>
         Nothing needs you
       </Text>
-      <Text size="sm" c="dimmed">
+      <Text size="sm" c="dimmed" truncate style={{ minWidth: 0 }}>
         {working > 0 ? `${working} ${working === 1 ? 'agent' : 'agents'} working` : 'No agents working'}
+        {lastHour > 0 ? ` · ${approvedSummary(lastHour)}` : ''}
       </Text>
+      {approved.total > 0 ? (
+        <Anchor component="button" type="button" size="sm" onClick={openApprovals} ml="auto" style={{ flexShrink: 0 }}>
+          See what was approved
+        </Anchor>
+      ) : null}
     </Group>
   )
 }

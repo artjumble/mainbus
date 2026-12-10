@@ -6,6 +6,7 @@ import { invoke } from '../api'
 import { WontDoBadge, WontDoReason } from '../board/WontDoBadge'
 import { showError } from '../notify'
 import { useMainbus } from '../store'
+import { ArchiveOlderModal } from './ArchiveOlderModal'
 import { groupByMonth } from './groupByMonth'
 
 const PAGE = 50
@@ -36,6 +37,8 @@ export function ArchiveView(): ReactElement {
   const [restoring, setRestoring] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const headingRef = useRef<HTMLHeadingElement>(null)
+  // "Archive all Done older than…" is open.
+  const [archiveOlderOpen, setArchiveOlderOpen] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
   const pendingFocus = useRef<FocusTarget | null>(null)
   // The count the store held when the list was read: a change to it we didn't make (a ticket archived meanwhile) re-reads.
@@ -152,6 +155,7 @@ export function ArchiveView(): ReactElement {
 
   return (
     <Stack gap="md" px="md" py="md">
+      <ArchiveOlderModal opened={archiveOlderOpen} onClose={() => setArchiveOlderOpen(false)} />
       <Anchor component="button" type="button" size="sm" onClick={closeArchive} style={{ alignSelf: 'flex-start' }}>
         {`← ${workspace?.name ?? 'Workspace'} board`}
       </Anchor>
@@ -185,6 +189,9 @@ export function ArchiveView(): ReactElement {
           disabled={rows.length === 0}
           onChange={(e) => setSelected(e.currentTarget.checked ? new Set(rows.map((t) => t.id)) : new Set())}
         />
+        <Button variant="default" size="compact-sm" data-archive-older-button onClick={() => setArchiveOlderOpen(true)}>
+          Archive older…
+        </Button>
         <Button
           size="compact-sm"
           disabled={selected.size === 0 || restoring}

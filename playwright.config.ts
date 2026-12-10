@@ -17,8 +17,9 @@ const SERIAL_SPECS = [
   '**/tray.spec.ts', // tray, OS notifications and window visibility
   '**/appWindow.spec.ts', // maximized OS window state
   '**/loadingButtons.spec.ts', // hover-revealed buttons
-  '**/doneColumn.spec.ts', // hover, focus and drag opening of Done, with a wait on its collapse timer
-  '**/archive.spec.ts', // opens Done by focus to reach its cards and the Archive button
+  '**/doneColumn.spec.ts', // focus after Move to Done, with cleanup timing
+  '**/archive.spec.ts', // focus and the Done link
+  '**/redesignPhase3.spec.ts', // rail hover, and layout reads at two window sizes
   '**/workspaceRailExpand.spec.ts', // rail hover and focus expansion
   '**/keyboard.spec.ts', // focus rings and Tab order
   '**/fieldLabels.spec.ts', // hover and focus tooltips

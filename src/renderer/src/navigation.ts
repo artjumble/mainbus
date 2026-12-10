@@ -18,6 +18,7 @@ export async function navigateTo(nav: AppNavigation): Promise<void> {
   // What a notification opens is not "from the Archive": closing it goes to the board.
   useMainbus.getState().closeArchive()
   useMainbus.getState().closeInsights()
+  useMainbus.getState().closeApprovals()
   if (nav.to === 'ticket') {
     useMainbus.getState().openTicket(nav.ticketId)
     return

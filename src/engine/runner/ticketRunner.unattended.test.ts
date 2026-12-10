@@ -26,6 +26,9 @@ describe('TicketRunner in unattended mode', () => {
       text: 'Allowed by unattended mode: Implementer wants to run `npm install zod`'
     })
     expect(await repos.allowRules.list(ticket.workspaceId)).toEqual([])
+    expect(await repos.autoApprovals.list(ticket.workspaceId)).toMatchObject([
+      { ticketId: ticket.id, role: 'Implementer', tool: 'Bash', command: 'npm install zod', path: null, reason: null }
+    ])
   })
 
   it('a request covered by an allow rule is allowed by the rule, with no notice', async () => {
@@ -33,6 +36,7 @@ describe('TicketRunner in unattended mode', () => {
     const { spec } = await started()
     expect(await spec.onPermission(permission('npm test -- login'))).toEqual({ allow: true })
     expect(count(await thread(), 'notice')).toBe(0)
+    expect(await repos.autoApprovals.count(ticket.workspaceId)).toBe(0)
   })
 
   it.each([
@@ -48,6 +52,7 @@ describe('TicketRunner in unattended mode', () => {
     const decision = await waitForPending()
     expect(decision).toMatchObject({ kind: 'permission', question: describeRequest(permission(command), 'Implementer') })
     expect(count(await thread(), 'notice')).toBe(0)
+    expect(await repos.autoApprovals.count(ticket.workspaceId)).toBe(0)
   })
 
   it("a write through $TEMP into the ticket's scratch folder is not a hard stop; one climbing out of it is", async () => {
@@ -66,12 +71,14 @@ describe('TicketRunner in unattended mode', () => {
     expect(await spec.onPermission({ ...permission('npm test'), input: { command: 'npm test', run_in_background: true } })).toMatchObject({ allow: false })
     expect(await repos.decisions.pending(ticket.id)).toEqual([])
     expect(count(await thread(), 'notice')).toBe(0)
+    expect(await repos.autoApprovals.count(ticket.workspaceId)).toBe(0)
   })
 
   it('allows an automatic guard reason without a card', async () => {
     const { spec } = await started()
     expect(await spec.onPermission(permission('git reset --hard'))).toEqual({ allow: true })
     expect(await repos.decisions.pending(ticket.id)).toEqual([])
+    expect(await repos.autoApprovals.list(ticket.workspaceId)).toMatchObject([{ command: 'git reset --hard', reason: 'Discards uncommitted work with git reset --hard' }])
   })
 
   it('a cd back to the worktree from a subfolder raises no hard stop; the same cd from the worktree itself does', async () => {

@@ -3,7 +3,6 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { keyboardDragReady } from './waits'
 import { addWorkspace } from './addWorkspace'
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -73,17 +72,10 @@ test('unattended mode skips a ticket blocked by another, and starts it once the 
     await expect(page.getByTestId('unattended-status')).toHaveText(/Waiting for Ready tickets/)
     await expect(second).toBeVisible()
 
-    // #1 moves to Done by keyboard; #2 starts by itself, lands in Review, and the chip is gone.
-    const announced = page.locator('[id^="DndLiveRegion"]')
-    await column('Review').getByRole('button', { name: /^Move ticket #1/ }).focus()
-    await page.keyboard.press('Space')
-    await expect(announced).toContainText('Picked up ticket #1 First job')
-    // dnd-kit starts listening for the next key a moment after it announces the pick-up.
-    await keyboardDragReady(page)
-    await page.keyboard.press('ArrowRight')
-    await expect(announced).toContainText('ticket #1 First job is over Done')
-    await page.keyboard.press('Space')
-    await expect(announced).toContainText('ticket #1 First job was dropped on Done')
+    // #1 moves to Done by its card menu (Done is no lane); #2 starts by itself, lands in Review, and the chip is gone.
+    await column('Review').getByRole('button', { name: /First job/ }).click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Move to Done', exact: true }).click()
+    await expect(page.locator('[data-done-link]')).toHaveText(/^Done 1 /)
 
     await expect(column('Review').getByText('Second job')).toBeVisible({ timeout: 30_000 })
     await expect(page.getByText('Waits on #1')).toHaveCount(0)

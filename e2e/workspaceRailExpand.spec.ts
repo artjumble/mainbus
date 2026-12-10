@@ -84,7 +84,7 @@ test('hovering the rail opens it over the board without moving the board, and a 
   const main = page.getByRole('main')
   const backlog = page.getByRole('heading', { level: 2, name: 'alpha-repo' })
   // The rail's width eases over 150 ms: wait for the final width rather than reading it once.
-  await expect.poll(async () => (await rail.boundingBox())!.width).toBeLessThanOrEqual(72)
+  await expect.poll(async () => (await rail.boundingBox())!.width).toBeLessThanOrEqual(64)
   const mainBox = await main.boundingBox()
   const backlogBox = await backlog.boundingBox()
 
@@ -101,7 +101,7 @@ test('hovering the rail opens it over the board without moving the board, and a 
   await expect(page.getByRole('heading', { level: 2, name: 'bravo-repo' })).toBeVisible()
   await page.mouse.move(700, 500)
   await expect(rail).toHaveAttribute('data-expanded', 'false')
-  await expect.poll(async () => (await rail.boundingBox())!.width).toBeLessThanOrEqual(72)
+  await expect.poll(async () => (await rail.boundingBox())!.width).toBeLessThanOrEqual(64)
 })
 
 test('Tab into the rail opens it, Enter switches workspace, and Tab out closes it', async () => {

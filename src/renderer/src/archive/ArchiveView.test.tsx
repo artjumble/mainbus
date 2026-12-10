@@ -150,3 +150,19 @@ test('opening a row opens the ticket; the back link returns to the board', async
   expect(useMainbus.getState().archiveOpen).toBe(false)
   expect(listCalls().length).toBeGreaterThan(0)
 })
+
+test('Archive older… opens the dialog that counts and archives Done tickets by age', async () => {
+  mockInvoke.mockImplementation(async (command: string, ...args: unknown[]) => {
+    if (command === 'archive.countOlder') return 3
+    if (command === 'archive.olderThan') return { id: 'b1', workspaceId: 'w', kind: 'bulk', olderThanDays: args[0], count: 3, createdAt: '' }
+    if (command === 'archive.list') return { tickets: archived, total: archived.length }
+    if (command === 'board.get') return { tickets: [], archived: archived.length }
+    return undefined
+  })
+  renderWithMantine(<ArchiveView />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Archive older…' }))
+  expect(await screen.findByText('3 Done tickets reached Done more than 14 days ago.')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Archive 3 tickets' }))
+  await vi.waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('archive.olderThan', 14))
+  await vi.waitFor(() => expect(useMainbus.getState().announcement?.text).toBe('Archived 3 Done tickets'))
+})

@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { doneLink, openDoneTicket } from './doneHelpers'
 import type { MainbusApi } from '../src/shared/api'
 import { openTab } from './ticketPage'
 
@@ -119,11 +120,8 @@ test('a pasted screenshot reaches every role without a card, one attached mid-ru
     await page.getByRole('button', { name: /^← .* board$/ }).click()
     await page.getByRole('button', { name: /Fix the login page/ }).click({ button: 'right' })
     await page.getByRole('menuitem', { name: 'Move to Done' }).click()
-    const done = page.getByRole('region', { name: 'Done' })
-    // Done is a narrow strip: its cards show while it is hovered.
-    await done.hover()
-    await expect(done.getByText('Fix the login page')).toBeVisible()
-    await done.getByRole('button', { name: /Fix the login page/ }).click()
+    await expect(doneLink(page)).toHaveText('Done 1 · Archive 0')
+    await openDoneTicket(page, 'Fix the login page')
     await openTab(page, 'Brief')
     await expect(attachments.getByRole('img', { name: 'image.png' })).toBeVisible()
     await expect(attachments.getByRole('img', { name: 'second.png' })).toBeVisible()

@@ -81,7 +81,7 @@ test('the orchestrator panel answers from the board and keeps its thread in the 
     await expect.poll(() => html.evaluate((el) => el.clientWidth)).toBeLessThan(1000)
     const aside = (await panel.boundingBox())!
     // The columns' own scroll area: the nearest ancestor of a column that scrolls sideways.
-    const board = await page.getByRole('region', { name: 'Done' }).evaluate((column) => {
+    const board = await page.getByRole('region', { name: 'Review' }).evaluate((column) => {
       const view = column.ownerDocument.defaultView!
       let el = column.parentElement
       while (el && view.getComputedStyle(el).overflowX !== 'auto') el = el.parentElement
