@@ -138,8 +138,8 @@ export function NewTicketModal({ opened, onClose }: Props): ReactElement {
     return openBlockers(
       blockedBy.flatMap((id) => {
         const t = tickets.find((x) => x.id === id)
-        if (!t || t.manualColumn === 'done') return []
-        return [{ id: t.id, number: t.number, title: t.title, done: false, wontDo: false, archived: false }]
+        if (!t || (t.manualColumn === 'done' && !t.outcome)) return []
+        return [{ id: t.id, number: t.number, title: t.title, done: false, wontDo: t.outcome === 'wont_do', archived: false }]
       })
     )
   }

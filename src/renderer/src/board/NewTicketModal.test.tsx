@@ -313,3 +313,15 @@ test('a failed start after a good create closes the dialog and says the ticket w
   expect(await screen.findByText('Created #5, but could not start it')).toBeInTheDocument()
   expect(onClose).toHaveBeenCalled()
 })
+
+test("Create and start asks about a Won't do blocker before creating anything", async () => {
+  useMainbus.setState({ tickets: [{ id: 't1', number: 7, title: 'Dropped', manualColumn: 'done', outcome: 'wont_do' } as never] })
+  renderWithMantine(<NewTicketModal opened onClose={() => {}} />)
+  await readyToCreate()
+  await openMore()
+  await userEvent.click(await screen.findByRole('combobox', { name: /Blocked by/ }))
+  await userEvent.click(await screen.findByRole('option', { name: /#7 Dropped/ }))
+  await userEvent.click(screen.getByRole('button', { name: 'Create and start' }))
+  expect(await screen.findByText(/won't do/)).toBeInTheDocument()
+  expect(mockInvoke).not.toHaveBeenCalledWith('ticket.create', expect.anything())
+})
