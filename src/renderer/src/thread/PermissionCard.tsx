@@ -55,7 +55,7 @@ export function PermissionChoices({
 /** A tool-permission request from the agent, inline in the thread. */
 export function PermissionCard({ decision }: Props): ReactElement {
   return (
-    <Paper withBorder p="sm" radius="md" data-event="permission" bg="var(--mantine-color-needs-0)">
+    <Paper withBorder p="sm" radius="md" data-event="permission" bg="var(--mainbus-attention-fill)" style={{ borderColor: "var(--mainbus-attention-border)" }}>
       <Stack gap="xs">
         <PermissionAsk decision={decision} />
         {decision.status === 'deferred' && <DeferredNote decision={decision} />}

@@ -3,7 +3,18 @@ import userEvent from '@testing-library/user-event'
 import { invoke } from '../api'
 import { useMainbus } from '../store'
 import { expectNoAxeViolations, makeDecision, makeEvent, makeTicket, renderWithMantine } from '../test-utils'
-import { ContextPane, entryTime } from './ContextPane'
+import type { ComponentProps } from 'react'
+import { Activity, ContextPane as Brief, entryTime } from './ContextPane'
+
+/** The Brief tab with the Activity (which lives on the Usage and time tab), so one render covers both. */
+function ContextPane(props: ComponentProps<typeof Activity>) {
+  return (
+    <>
+      <Brief ticket={props.ticket} />
+      <Activity {...props} />
+    </>
+  )
+}
 
 vi.mock('../api', () => ({ invoke: vi.fn(), onEngineEvent: vi.fn(), isSetupRequired: () => false }))
 const mockInvoke = invoke as unknown as ReturnType<typeof vi.fn>
@@ -37,7 +48,10 @@ test('ContextPane shows "Your words" read-only with timestamps for later additio
   expect(within(words).getByRole('time')).toHaveAttribute('datetime', '2026-10-30T11:30:00.000Z')
   expect(within(words).getByText('Also keep the contrast high')).toBeInTheDocument()
 
-  // The spec edits through ticket.update.
+  // The spec reads as text, and Edit opens it; Save writes through ticket.update.
+  expect(screen.getByText('Add a theme toggle')).toBeInTheDocument()
+  expect(screen.queryByRole('textbox', { name: 'Spec' })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Edit' }))
   const spec = screen.getByRole('textbox', { name: 'Spec' })
   expect(spec).toHaveValue('Add a theme toggle')
   const save = screen.getByRole('button', { name: 'Save spec' })
@@ -45,6 +59,17 @@ test('ContextPane shows "Your words" read-only with timestamps for later additio
   await userEvent.type(spec, ' with a switch')
   await userEvent.click(save)
   expect(mockInvoke).toHaveBeenCalledWith('ticket.update', ticket.id, { spec: 'Add a theme toggle with a switch' })
+})
+
+test('Cancel leaves the spec editor without saving; an empty spec reads "No spec"', async () => {
+  renderWithMantine(<ContextPane ticket={ticket} events={[]} decisions={[]} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Edit' }))
+  await userEvent.type(screen.getByRole('textbox', { name: 'Spec' }), ' more')
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByRole('textbox', { name: 'Spec' })).not.toBeInTheDocument()
+  expect(mockInvoke).not.toHaveBeenCalled()
+  renderWithMantine(<ContextPane ticket={{ ...ticket, spec: '' }} events={[]} decisions={[]} />)
+  expect(screen.getByText('No spec')).toBeInTheDocument()
 })
 
 test('adding to your words appends intent and clears the box', async () => {
@@ -398,8 +423,8 @@ describe('a Done ticket', () => {
     renderWithMantine(<ContextPane ticket={done} events={[]} decisions={[]} />)
     expect(screen.queryByRole('textbox', { name: 'Add to your words' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Save spec' })).not.toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: 'Spec' })).toHaveAttribute('readonly')
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Spec' })).not.toBeInTheDocument()
     for (const box of screen.getAllByRole('checkbox')) expect(box).toBeDisabled()
     expect(screen.queryByText(/Drop images here/)).not.toBeInTheDocument()
     expect(screen.getByText('Add a theme toggle')).toBeInTheDocument()
@@ -408,8 +433,7 @@ describe('a Done ticket', () => {
   test.each(['backlog', 'ready', 'review'] as const)('a %s ticket keeps its edit controls', (column) => {
     renderWithMantine(<ContextPane ticket={makeTicket({ ...ticket }, { column })} events={[]} decisions={[]} />)
     expect(screen.getByRole('textbox', { name: 'Add to your words' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save spec' })).toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: 'Spec' })).not.toHaveAttribute('readonly')
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument()
   })
 })
 

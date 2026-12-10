@@ -1,4 +1,4 @@
-import { Alert, Anchor, Badge, Box, Button, Center, Flex, Group, Loader, Menu, Stack, Text, Title, Tooltip } from '@mantine/core'
+import { Alert, Anchor, Badge, Box, Button, Center, Flex, Group, Loader, Menu, Stack, Tabs, Text, Title, Tooltip } from '@mantine/core'
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import { invoke } from '../api'
 import { attachToTicket, useImagePaste } from '../attachments/files'
@@ -17,7 +17,14 @@ import { Composer } from '../thread/Composer'
 import { liveLine } from '../thread/liveLine'
 import { Thread } from '../thread/Thread'
 import { useThread } from '../thread/useThread'
-import { ContextPane } from './ContextPane'
+import { Activity, ContextPane } from './ContextPane'
+import { BriefSummary } from './BriefSummary'
+import { OutcomeTab, latestHandoff } from './OutcomeTab'
+import { TimeSection, useTicketTime } from './TimeSection'
+import { UsageSection } from './UsageSection'
+import { TAB_LABELS, defaultTab, relativeTime, replyTarget, type TicketTab } from './ticketTabs'
+import { formatCost, ticketUsage } from '../../../shared/usageTotals'
+import { formatMinutes } from '../../../shared/timeBreakdown'
 import { ContextResizeHandle } from './ContextResizeHandle'
 import { DEFAULT_CONTEXT_WIDTH, clampContextWidth, maxContextWidth, readContextWidth, writeContextWidth } from './contextWidth'
 import { useHoldMenu } from './HoldMenu'
@@ -27,7 +34,6 @@ import { ticketActions, type ActionId } from './ticketActions'
 import { runSettingsName } from '../../../shared/runSettings'
 import { DeleteTicketModal } from './DeleteTicketModal'
 import { WontDoBadge, WontDoReason } from '../board/WontDoBadge'
-import { YoursPanel } from './YoursPanel'
 import { movesToReady } from './HandToAgentsModal'
 import { PromoteModal } from './PromoteModal'
 import { PreviousRunView } from './PreviousRunView'
@@ -179,6 +185,10 @@ function TicketBody({
   onCloseDetails: () => void
 }): ReactElement {
   const thread = useThread(ticket.id)
+  // The tab the person picked; until then the state-dependent default (Conversation while a run is open, Outcome after the last hand-off).
+  const [picked, setPicked] = useState<TicketTab | null>(null)
+  // Counts up each time "Edit" or "Add to your words" in the summary asks the Brief tab to open its editor or focus its box.
+  const [specEditRequest, setSpecEditRequest] = useState(0)
   const [storedWidth, setStoredWidth] = useState(readContextWidth)
   const contextMax = maxContextWidth(viewWidth)
   const contextWidth = clampContextWidth(storedWidth, viewWidth)
@@ -394,13 +404,24 @@ function TicketBody({
   const activeRole = mine ? undefined : ticket.lineup.find((r) => r.active)
   // No run has happened: the thread is replaced by the panel that offers Start (so the controls row doesn't).
   const emptyPanel = thread !== null && thread.events.length === 0 && canStart && !ended
-  const composerLabel = ended
-    ? 'Message to start a new run'
-    : canStart
-      ? 'First message (starts the lineup)'
-      : activeRole
-        ? `Message the ${activeRole.name}`
-        : 'Message the agent'
+  const runCount = new Set(Object.values(thread?.runs ?? {}).map((r) => r.ticketRunId)).size
+  const reply = replyTarget({
+    canStart,
+    ended,
+    activeRole: activeRole?.name,
+    firstRole: ticket.lineup[0]?.name,
+    runs: runCount,
+    resumable: canContinue || pausedByUser || pausedByLimit === true,
+    pendingQuestion: (thread?.decisions ?? []).some((d) => d.kind === 'question' && (d.status === 'pending' || d.status === 'deferred'))
+  })
+  const handoff = thread ? latestHandoff(thread.events, thread.runs) : null
+  const tab: TicketTab = picked ?? defaultTab({ mine, agentStatus, done: isDone || ticket.archivedAt !== null, hasHandoff: handoff !== null })
+  const hasRuns = runCount > 0
+  const time = useTicketTime(ticket.id, thread?.events ?? [], hasRuns)
+  const usageTotal = thread ? ticketUsage(thread.events, thread.runs).total : null
+  const usageLabel = [usageTotal && usageTotal.costUsd !== null ? formatCost(usageTotal.costUsd) : null, time ? formatMinutes(time.totalMs) : null].filter(Boolean).join(' · ')
+  const showSummary = tab === 'outcome' || tab === 'conversation'
+  const replyShown = showSummary
   const composerPlaceholder = canStart && !ended ? 'Optional instructions for the lineup' : 'Steer it, answer a question, add context'
 
   const focusMore = useCallback(() => moreRef.current?.focus(), [])
@@ -535,13 +556,10 @@ function TicketBody({
       <Group gap="sm" align="flex-start" wrap="nowrap" justify="space-between">
         <Stack gap={4} miw={0}>
           {back}
-          <Group gap="sm" align="baseline">
-            <Text c="dimmed">#{ticket.number}</Text>
-            <Title order={2} size="h3" tabIndex={-1} style={{ outline: 'none' }}>
-              {ticket.title}
-            </Title>
-          </Group>
-          <Group gap="xs" align="center">
+          <Title order={2} size="h3" tabIndex={-1} style={{ outline: 'none' }}>
+            {ticket.title}
+          </Title>
+          <Group gap="xs" align="center" data-meta-line>
             {mine ? (
               <YouBadge />
             ) : (
@@ -557,9 +575,14 @@ function TicketBody({
             {!mine && <StuckChip stuck={ticket.stuck} />}
             <FreshnessChip freshness={ticket.freshness} done={ticket.manualColumn === 'done'} />
             <Text size="sm" c="var(--mainbus-text-muted)">
-              {[kindLabel, settingsName].filter(Boolean).join(' · ')}
+              {[`#${ticket.number}`, kindLabel, settingsName].filter(Boolean).join(' · ')}
             </Text>
             {ticket.pr && <PrLink pr={ticket.pr} size="sm" />}
+            {handoff && (
+              <Text size="sm" c="var(--mainbus-text-muted)">
+                {`${handoff.role} handed off ${relativeTime(handoff.at)}`}
+              </Text>
+            )}
             {ticket.archivedAt !== null && (
               <Badge variant="light" color="gray" size="sm" radius="sm" tt="none">
                 Archived
@@ -569,7 +592,7 @@ function TicketBody({
         </Stack>
         {viewing === null && (
         <Group gap="sm" wrap="nowrap" style={{ flexShrink: 0 }} data-ticket-actions>
-          {narrow && (
+          {narrow && showSummary && (
             <Button
               size="compact-sm"
               variant="default"
@@ -624,139 +647,234 @@ function TicketBody({
     </Stack>
   )
 
+  const conversation = (
+    <>
+      {!mine && <LineupStrip roles={ticket.lineup} />}
+      {mine && thread && thread.events.length === 0 ? (
+        <Center flex={1} mih={0} p="md">
+          <Text size="sm" c="dimmed">
+            No agent works on this ticket. Hand it to agents to start a conversation.
+          </Text>
+        </Center>
+      ) : emptyPanel ? (
+        <NobodyWorking
+          workspaceName={workspace?.name ?? 'workspace'}
+          roles={ticket.lineup.map((r) => r.name)}
+          busy={busy || moving}
+          onStart={start}
+          onRunSettings={() => setSettingsOpen(true)}
+        />
+      ) : thread ? (
+        <Thread events={thread.events} decisions={thread.decisions} runs={thread.runs} onViewRun={viewRun} fold />
+      ) : (
+        <Center flex={1}>
+          <Loader />
+        </Center>
+      )}
+      {/* Always mounted, so a screen reader announces the line when it appears, politely. */}
+      <div role="status">
+        {agentStatus === 'working' && activeRole && thread && (
+          <Group gap="xs" px="md" py={4} data-live-line>
+            <Loader size={12} type="dots" aria-hidden />
+            <Text size="sm" c="dimmed" fs="italic">
+              {liveLine(thread.events, activeRole.name, ticket.worktreePath)}
+            </Text>
+          </Group>
+        )}
+      </div>
+    </>
+  )
+
+  const panel = { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } as const
+  const scrolling = { ...panel, overflowY: 'auto', position: 'relative' } as const
+
+  /** Goes to a tab, and to the run's thread when `runId` is given (the Activity links). */
+  function showRun(runId: string): void {
+    setPicked('conversation')
+    viewRun(runId)
+  }
+
+  const summary = (
+    <BriefSummary
+      ticket={ticket}
+      readOnly={isDone}
+      onAddWords={() => {
+        setPicked('brief')
+        setTimeout(() => document.querySelector<HTMLElement>('[aria-label="Add to your words"]')?.focus(), 50)
+      }}
+      onEditSpec={() => {
+        setPicked('brief')
+        setSpecEditRequest((n) => n + 1)
+      }}
+      onShowBrief={() => setPicked('brief')}
+    />
+  )
+
   return (
     <>
       {header}
-    <Flex flex={1} mih={0} pos="relative">
-      {(!narrow || detailsOpen) && (
-        <Box
-          id={DETAILS_ID}
-          w={narrow ? `min(${DEFAULT_CONTEXT_WIDTH}px, 100%)` : contextWidth}
-          tabIndex={narrow ? -1 : undefined}
-          ref={detailsRef}
-          onKeyDown={(e) => {
-            if (narrow && e.key === 'Escape') {
-              e.stopPropagation()
-              onCloseDetails()
-              document.querySelector<HTMLElement>('[data-details-toggle]')?.focus()
-            }
-          }}
-          style={{
-            flexShrink: 0,
-            overflowY: 'auto',
-            borderRight: '1px solid var(--mantine-color-default-border)',
-            outline: 'none',
-            // A containing block, so absolutely positioned descendants (the visually hidden dictation status) are clipped here, not extending Main's scroll height.
-            position: 'relative',
-            ...(narrow
-              ? { position: 'absolute', top: 0, bottom: 0, left: 0, zIndex: 20, background: 'var(--mantine-color-body)', boxShadow: 'var(--mantine-shadow-md)' }
-              : {})
-          }}
-        >
-          <ContextPane ticket={ticket} events={thread?.events ?? []} decisions={thread?.decisions ?? []} runs={thread?.runs} onViewRun={viewRun} />
-        </Box>
-      )}
-      {!narrow && <ContextResizeHandle width={contextWidth} max={contextMax} onChange={onContextWidthChange} />}
-      {viewing !== null && thread ? (
-        <PreviousRunView runId={viewing} thread={thread} onBack={() => setViewing(null)} />
-      ) : (
-        <Flex direction="column" flex={1} miw={0}>
-          {!mine && <LineupStrip roles={ticket.lineup} />}
-          {moveMenu.dialogs}
-          {holdMenu.dialogs}
-          <RunSettingsModal
-            opened={settingsOpen}
-            onClose={() => setSettingsOpen(false)}
-            ticket={ticket}
-            editable={runSettingsEditable(ticket.state) && !busy && !isDone}
-          />
-          <DeleteTicketModal
-            ticket={ticket}
-            opened={deleting}
-            onClose={() => {
-              setDeleting(false)
-              setTimeout(() => moreRef.current?.focus(), 0)
-            }}
-          />
-          <PromoteModal opened={promoting && canPromote} ticketId={ticket.id} onClose={() => setPromoting(false)} />
-          <StartBlockedModal
-            opened={askingStart && canStart}
-            open={openBlocked}
-            onClose={() => setAskingStart(false)}
-            onStart={() => {
-              setAskingStart(false)
-              void control('agent.start', 'Could not start', true)
-            }}
-          />
-          <MergeModal opened={merging && canMerge} ticket={ticket} onClose={() => setMerging(false)} />
-          <UpdateFromMainModal
-            opened={updating && canUpdate}
-            base={ticket.freshness?.baseBranch ?? 'main'}
-            behind={ticket.freshness?.behind ?? 0}
-            openRole={runOpen ? (activeRole?.name ?? 'role') : null}
-            onClose={() => setUpdating(false)}
-            onUpdate={updateFromMain}
-          />
-          <SkipModal
-            opened={skipping && runOpen && activeRole !== undefined}
-            role={activeRole?.name ?? ''}
-            next={ticket.skipTo}
-            onClose={() => setSkipping(false)}
-            onSkip={skip}
-          />
-          {mine ? (
-            <YoursPanel ticket={ticket} busy={busy || moving} onMarkDone={markDone} onHandToAgents={handToAgents} />
-          ) : emptyPanel ? (
-            <NobodyWorking
-              workspaceName={workspace?.name ?? 'workspace'}
-              roles={ticket.lineup.map((r) => r.name)}
-              busy={busy || moving}
-              onStart={start}
-              onRunSettings={() => setSettingsOpen(true)}
-            />
-          ) : thread ? (
-            <Thread events={thread.events} decisions={thread.decisions} runs={thread.runs} onViewRun={viewRun} />
-          ) : (
-            <Center flex={1}>
-              <Loader />
-            </Center>
-          )}
-          {/* Always mounted, so a screen reader announces the line when it appears, politely. */}
-          <div role="status">
-            {agentStatus === 'working' && activeRole && thread && (
-              <Group gap="xs" px="md" py={4} data-live-line>
-                <Loader size={12} type="dots" aria-hidden />
-                <Text size="sm" c="dimmed" fs="italic">
-                  {liveLine(thread.events, activeRole.name, ticket.worktreePath)}
-                </Text>
-              </Group>
+      {moveMenu.dialogs}
+      {holdMenu.dialogs}
+      <RunSettingsModal
+        opened={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        ticket={ticket}
+        editable={runSettingsEditable(ticket.state) && !busy && !isDone}
+      />
+      <DeleteTicketModal
+        ticket={ticket}
+        opened={deleting}
+        onClose={() => {
+          setDeleting(false)
+          setTimeout(() => moreRef.current?.focus(), 0)
+        }}
+      />
+      <PromoteModal opened={promoting && canPromote} ticketId={ticket.id} onClose={() => setPromoting(false)} />
+      <StartBlockedModal
+        opened={askingStart && canStart}
+        open={openBlocked}
+        onClose={() => setAskingStart(false)}
+        onStart={() => {
+          setAskingStart(false)
+          void control('agent.start', 'Could not start', true)
+        }}
+      />
+      <MergeModal opened={merging && canMerge} ticket={ticket} onClose={() => setMerging(false)} />
+      <UpdateFromMainModal
+        opened={updating && canUpdate}
+        base={ticket.freshness?.baseBranch ?? 'main'}
+        behind={ticket.freshness?.behind ?? 0}
+        openRole={runOpen ? (activeRole?.name ?? 'role') : null}
+        onClose={() => setUpdating(false)}
+        onUpdate={updateFromMain}
+      />
+      <SkipModal
+        opened={skipping && runOpen && activeRole !== undefined}
+        role={activeRole?.name ?? ''}
+        next={ticket.skipTo}
+        onClose={() => setSkipping(false)}
+        onSkip={skip}
+      />
+      <Tabs
+        value={tab}
+        onChange={(v) => v && setPicked(v as TicketTab)}
+        keepMounted={false}
+        activateTabWithKeyboard
+        style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
+      >
+        <Tabs.List px="md" aria-label="Ticket" data-ticket-tabs>
+          <Tabs.Tab value="outcome" data-ticket-tab="outcome">
+            {TAB_LABELS.outcome}
+          </Tabs.Tab>
+          <Tabs.Tab value="conversation" data-ticket-tab="conversation">
+            {TAB_LABELS.conversation}
+            {runCount > 0 && (
+              <Text span size="sm" c="var(--mainbus-text-muted)">
+                {` (${runCount} ${runCount === 1 ? 'run' : 'runs'})`}
+              </Text>
             )}
-          </div>
-          <Box p="md" style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}>
-            {isDone ? (
-              <Text size="sm" c="dimmed">
-                {ticket.outcome ? "This ticket was closed as Won't do." : 'This ticket is done.'}
+          </Tabs.Tab>
+          <Tabs.Tab value="brief" data-ticket-tab="brief">
+            {TAB_LABELS.brief}
+          </Tabs.Tab>
+          <Tabs.Tab value="usage" data-ticket-tab="usage">
+            {TAB_LABELS.usage}
+            {usageLabel !== '' && (
+              <Text span size="sm" c="var(--mainbus-text-muted)">
+                {` (${usageLabel})`}
               </Text>
-            ) : mine ? (
-              <Text size="sm" c="dimmed">
-                No agent works on this ticket. Hand it to agents to message one.
-              </Text>
-            ) : (
-              <Composer
-                onSend={send}
-                onAttach={attach}
-                label={composerLabel}
-                placeholder={composerPlaceholder}
-                sendLabel={canStart && !ended ? 'Send and start' : 'Send'}
+            )}
+          </Tabs.Tab>
+        </Tabs.List>
+        <Flex flex={1} mih={0} pos="relative">
+          <Flex direction="column" flex={1} miw={0} mih={0}>
+            <Tabs.Panel value="outcome" style={panel}>
+              <OutcomeTab
+                ticket={ticket}
+                events={thread?.events ?? []}
+                runs={thread?.runs ?? {}}
+                busy={busy || moving}
+                onMarkDone={markDone}
+                onHandToAgents={handToAgents}
+                onShowConversation={() => setPicked('conversation')}
               />
+            </Tabs.Panel>
+            <Tabs.Panel value="conversation" style={panel}>
+              {viewing !== null && thread ? <PreviousRunView runId={viewing} thread={thread} onBack={() => setViewing(null)} /> : conversation}
+            </Tabs.Panel>
+            <Tabs.Panel value="brief" style={scrolling}>
+              <ContextPane ticket={ticket} specEditRequest={specEditRequest} />
+            </Tabs.Panel>
+            <Tabs.Panel value="usage" style={scrolling}>
+              <Stack gap="lg" p="md" maw={760} style={{ overflowWrap: 'anywhere' }}>
+                <UsageSection events={thread?.events ?? []} runs={thread?.runs ?? NO_RUNS} defaultOpen />
+                <TimeSection ticketId={ticket.id} events={thread?.events ?? []} runs={thread?.runs ?? NO_RUNS} defaultOpen time={hasRuns ? time : null} />
+                <Activity ticket={ticket} events={thread?.events ?? []} decisions={thread?.decisions ?? []} runs={thread?.runs} onViewRun={showRun} />
+              </Stack>
+            </Tabs.Panel>
+            {/* One reply box for the page, so its draft survives a change of tab; hidden on the tabs that have no conversation. */}
+            {viewing === null && (
+              <Box p="md" data-reply-box style={{ borderTop: '1px solid var(--mantine-color-default-border)', display: replyShown ? undefined : 'none' }}>
+                {isDone ? (
+                  <Text size="sm" c="dimmed">
+                    {ticket.outcome ? "This ticket was closed as Won't do." : 'This ticket is done.'}
+                  </Text>
+                ) : mine ? (
+                  <Text size="sm" c="dimmed">
+                    No agent works on this ticket. Hand it to agents to message one.
+                  </Text>
+                ) : (
+                  <Composer
+                    onSend={send}
+                    onAttach={attach}
+                    label={reply.label}
+                    labelNote={reply.note}
+                    placeholder={composerPlaceholder}
+                    sendLabel={reply.sendLabel}
+                  />
+                )}
+              </Box>
             )}
-          </Box>
+          </Flex>
+          {showSummary && (!narrow || detailsOpen) && (
+            <>
+              {!narrow && <ContextResizeHandle side="right" width={contextWidth} max={contextMax} onChange={onContextWidthChange} />}
+              <Box
+                id={DETAILS_ID}
+                w={narrow ? `min(${DEFAULT_CONTEXT_WIDTH}px, 100%)` : contextWidth}
+                mih={0}
+                tabIndex={narrow ? -1 : undefined}
+                ref={detailsRef}
+                onKeyDown={(e) => {
+                  if (narrow && e.key === 'Escape') {
+                    e.stopPropagation()
+                    onCloseDetails()
+                    document.querySelector<HTMLElement>('[data-details-toggle]')?.focus()
+                  }
+                }}
+                style={{
+                  flexShrink: 0,
+                  overflowY: 'auto',
+                  borderLeft: '1px solid var(--mantine-color-default-border)',
+                  outline: 'none',
+                  // A containing block, so absolutely positioned descendants (the visually hidden dictation status) are clipped here, not extending Main's scroll height.
+                  position: 'relative',
+                  ...(narrow
+                    ? { position: 'absolute', top: 0, bottom: 0, right: 0, zIndex: 20, background: 'var(--mantine-color-body)', boxShadow: 'var(--mantine-shadow-md)' }
+                    : {})
+                }}
+              >
+                {summary}
+              </Box>
+            </>
+          )}
         </Flex>
-      )}
-    </Flex>
+      </Tabs>
     </>
   )
 }
+
+const NO_RUNS: Record<string, never> = {}
 
 /** In place of an empty thread: nobody has worked this ticket yet, and how to start. */
 function NobodyWorking({

@@ -6,16 +6,15 @@ import { invoke } from '../api'
 import { TimeBar, TimeLegend } from './TimeBar'
 
 /**
- * Where the ticket's time went: collapsed to start with, in the ticket view only (never on cards, the rail or chips).
- * Read from the engine when opened, and again while open as the thread grows. Hidden before the first run.
+ * The ticket's time breakdown, read from the engine when `enabled` and again when the number of finished turns and usage
+ * reports changes (not on every partial event). Null until it is read.
  */
-export function TimeSection({ ticketId, events, runs }: { ticketId: string; events: StoredEvent[]; runs: Record<string, ThreadRun> }): ReactElement | null {
-  const [open, setOpen] = useState(false)
+export function useTicketTime(ticketId: string, events: StoredEvent[], enabled: boolean): TicketTime | null {
   const [time, setTime] = useState<TicketTime | null>(null)
-  const started = Object.keys(runs).length > 0
-
+  let key = 0
+  for (const { event } of events) if (event.kind === 'usage' || event.kind === 'turn_end') key++
   useEffect(() => {
-    if (!open || !started) return
+    if (!enabled) return
     let live = true
     invoke('ticket.time', ticketId)
       .then((t) => live && setTime(t))
@@ -23,7 +22,32 @@ export function TimeSection({ ticketId, events, runs }: { ticketId: string; even
     return () => {
       live = false
     }
-  }, [open, started, ticketId, events.length])
+  }, [enabled, ticketId, key])
+  return time
+}
+
+/**
+ * Where the ticket's time went: collapsed to start with, in the ticket view only (never on cards, the rail or chips).
+ * Read from the engine when opened, and again while open as the thread grows. Hidden before the first run.
+ */
+export function TimeSection({
+  ticketId,
+  events,
+  runs,
+  defaultOpen = false,
+  time: given
+}: {
+  ticketId: string
+  events: StoredEvent[]
+  runs: Record<string, ThreadRun>
+  defaultOpen?: boolean
+  /** The time already read by the caller (the tab's label uses it too); absent: this section reads it itself. */
+  time?: TicketTime | null
+}): ReactElement | null {
+  const [open, setOpen] = useState(defaultOpen)
+  const started = Object.keys(runs).length > 0
+  const own = useTicketTime(ticketId, events, given === undefined && open && started)
+  const time = given === undefined ? own : given
 
   if (!started) return null
   return (

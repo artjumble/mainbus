@@ -43,6 +43,11 @@ interface Props {
   reveal?: { id: string; n: number } | null
   /** Opens a run's thread on its own, read-only: the "View previous run" link of a replacement. Absent: no link. */
   onViewRun?: (runId: string) => void
+  /**
+   * The ticket page's grouping: a group of tool rows also holds the thinking between them, and shows the unattended-mode
+   * allowances as one badge instead of a notice line each. Implies `summariseTools`.
+   */
+  fold?: boolean
   /** A past run's thread: no link to another run, and no card that asks the user anything. */
   readOnly?: boolean
 }
@@ -61,6 +66,7 @@ export function Thread({
   decisions,
   runs,
   summariseTools: summarise = false,
+  fold = false,
   proposals = NO_PROPOSALS,
   edits = NO_EDITS,
   reveal = null,
@@ -108,8 +114,8 @@ export function Thread({
     else if (event.kind === 'tool_call') called.add(event.id)
   }
   const decisionById = new Map(decisions.map((d) => [d.id, d]))
-  const notes = useMemo(() => annotate(events, runs), [events, runs])
-  const groups = useToolGroups(events, notes, results, called, summarise)
+  const notes = useMemo(() => annotate(events, runs, { fold }), [events, runs, fold])
+  const groups = useToolGroups(events, notes, results, called, summarise || fold)
 
   return (
     <Box ref={scroller} onScroll={onScroll} style={{ flex: 1, minHeight: 0, minWidth: 0, overflowY: 'auto', overflowX: 'hidden', position: 'relative' }}>
@@ -153,12 +159,17 @@ type ToolResult = { ok: boolean; summary: string }
 
 const eventKey = (stored: StoredEvent): string => `${stored.runId}:${stored.seq}:${stored.event.kind}`
 
-/** One tool row inside a summarised group. */
+/** One row inside a summarised group: a tool call, or in a folded group the thinking and the unattended-mode notices. */
 interface ToolItem {
   key: string
+  kind: 'tool' | 'thinking' | 'notice'
   name: string
   input: unknown
   result: ToolResult | undefined
+  /** Thinking and notice rows: the text. */
+  text?: string | null
+  durationMs?: number
+  partial?: boolean
 }
 
 /**
@@ -181,9 +192,13 @@ function useToolGroups(
     if (start === undefined) return
     let item: ToolItem
     if (event.kind === 'tool_call') {
-      item = { key: eventKey(stored), name: event.name, input: event.input, result: results.get(event.id) }
+      item = { key: eventKey(stored), kind: 'tool', name: event.name, input: event.input, result: results.get(event.id) }
     } else if (event.kind === 'tool_result' && !called.has(event.id)) {
-      item = { key: eventKey(stored), name: 'Tool', input: undefined, result: event }
+      item = { key: eventKey(stored), kind: 'tool', name: 'Tool', input: undefined, result: event }
+    } else if (event.kind === 'thinking') {
+      item = { key: eventKey(stored), kind: 'thinking', name: '', input: undefined, result: undefined, text: event.text, durationMs: event.durationMs, partial: event.partial }
+    } else if (event.kind === 'notice') {
+      item = { key: eventKey(stored), kind: 'notice', name: '', input: undefined, result: undefined, text: event.text }
     } else {
       return
     }
@@ -199,7 +214,7 @@ function useToolGroups(
     const same =
       prev !== undefined &&
       prev.length === items.length &&
-      prev.every((p, j) => p.key === items[j]!.key && p.input === items[j]!.input && p.result === items[j]!.result)
+      prev.every((p, j) => p.key === items[j]!.key && p.input === items[j]!.input && p.result === items[j]!.result && p.text === items[j]!.text && p.partial === items[j]!.partial)
     const group = same ? prev : items
     groups.set(start, group)
     next.set(key, group)
@@ -211,8 +226,22 @@ function useToolGroups(
 /** A group of tool rows of one run as one collapsed line, such as "Read 3 files, looked at the board". */
 const ToolGroup = memo(function ToolGroup({ role, items }: { role: string; items: ToolItem[] }): ReactElement {
   const [opened, setOpened] = useState(false)
-  const running = items.some((t) => t.result === undefined)
-  const failed = items.some((t) => t.result && !t.result.ok)
+  const tools = items.filter((t) => t.kind === 'tool')
+  const allowed = items.filter((t) => t.kind === 'notice').length
+  const running = tools.some((t) => t.result === undefined)
+  const failed = tools.some((t) => t.result && !t.result.ok)
+  // Only notices (no tool call in the group): plain lines.
+  if (tools.length === 0) {
+    return (
+      <Stack gap={2}>
+        {items.map((t) => (
+          <Text key={t.key} size="xs" c="dimmed" data-event="notice" className={classes.wrap}>
+            {t.text}
+          </Text>
+        ))}
+      </Stack>
+    )
+  }
   return (
     <Stack gap={2}>
       <RoleTag role={role} />
@@ -223,8 +252,20 @@ const ToolGroup = memo(function ToolGroup({ role, items }: { role: string; items
               {opened ? '▾' : '▸'}
             </Text>
             <Text size="sm" c="dimmed" truncate style={{ flex: 1, minWidth: 0 }}>
-              {summariseTools(items)}
+              {summariseTools(tools)}
             </Text>
+            {allowed > 0 && (
+              <Badge
+                color="gray"
+                variant="outline"
+                size="sm"
+                data-unattended-badge
+                aria-label={allowed === 1 ? 'Allowed by unattended mode' : `Allowed by unattended mode, ${allowed} requests`}
+                {...ROW_BADGE}
+              >
+                Allowed by unattended mode
+              </Badge>
+            )}
             {running && <Loader size={12} type="dots" />}
             {failed && (
               <Badge color="needs" variant="light" size="sm" data-failed-tag {...ROW_BADGE}>
@@ -235,9 +276,17 @@ const ToolGroup = memo(function ToolGroup({ role, items }: { role: string; items
         </UnstyledButton>
         <Collapse expanded={opened} keepMounted={false}>
           <Stack gap={4} p="xs" pt={0}>
-            {items.map((t) => (
-              <ToolRow key={t.key} name={t.name} input={t.input} result={t.result} />
-            ))}
+            {items.map((t) =>
+              t.kind === 'tool' ? (
+                <ToolRow key={t.key} name={t.name} input={t.input} result={t.result} />
+              ) : t.kind === 'thinking' ? (
+                <ThinkingBlock key={t.key} text={t.text ?? null} durationMs={t.durationMs} partial={t.partial} />
+              ) : (
+                <Text key={t.key} size="xs" c="dimmed" data-event="notice" className={classes.wrap}>
+                  {t.text}
+                </Text>
+              )
+            )}
           </Stack>
         </Collapse>
       </Paper>

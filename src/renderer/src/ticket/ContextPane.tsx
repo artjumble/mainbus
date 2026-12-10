@@ -1,6 +1,6 @@
 import { Anchor, Badge, Box, Button, Checkbox, Code, Group, List, Stack, Text, Timeline, Title } from '@mantine/core'
 import { DictationTextarea } from '../voice/DictationTextarea'
-import { useState, type ReactElement, type ReactNode } from 'react'
+import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
 import { ANSWERED_VIA_PHRASES, type BranchFreshness, type Criterion, type Decision, type TicketRef } from '../../../shared/domain'
 import type { StoredEvent, ThreadRun } from '../../../shared/events'
 import { agentsMayAct } from '../../../shared/owner'
@@ -14,8 +14,7 @@ import { showError } from '../notify'
 import { useMainbus, type BoardTicket } from '../store'
 import { PERMISSION_ANSWERS } from '../thread/PermissionCard'
 import { AgentText } from '../thread/Thread'
-import { TimeSection } from './TimeSection'
-import { UsageSection } from './UsageSection'
+import { VerdictTag } from './VerdictTag'
 import { mergedText } from '../../../shared/merge'
 import { doneReviewedText } from '../../../shared/doneReview'
 
@@ -29,16 +28,16 @@ interface Props {
   onViewRun?: (runId: string) => void
 }
 
-/** The left side of the ticket: what an agent filed and what the person asked for, the spec, criteria, images, labels and what has happened so far. */
-export function ContextPane({ ticket, events, decisions, runs, onViewRun }: Props): ReactElement {
+/** The Brief tab: what an agent filed and what the person asked for, the spec, criteria, images, blockers, labels and branch. */
+export function ContextPane({ ticket, specEditRequest = 0 }: { ticket: BoardTicket; /** Counts up each time the spec's Edit is asked for from elsewhere. */ specEditRequest?: number }): ReactElement {
   // A Done ticket is read-only: its controls are hidden or disabled until it is moved back.
   const readOnly = ticket.state.column === 'done'
   return (
     // Long unbroken text (a path, URL or hash) wraps instead of widening the column; the property is inherited.
-    <Stack gap="lg" p="md" style={{ overflowWrap: 'anywhere' }}>
+    <Stack gap="lg" p="md" maw={760} style={{ overflowWrap: 'anywhere' }}>
       <Promotion ticket={ticket} />
       <YourWords ticket={ticket} readOnly={readOnly} />
-      <Spec ticket={ticket} readOnly={readOnly} />
+      <Spec ticket={ticket} readOnly={readOnly} editRequest={specEditRequest} />
       <InvestigationReport ticket={ticket} />
       <Criteria ticket={ticket} readOnly={readOnly} />
       <Section title="Attachments">
@@ -47,14 +46,11 @@ export function ContextPane({ ticket, events, decisions, runs, onViewRun }: Prop
       <BlockedBy ticket={ticket} readOnly={readOnly} />
       <Labels labels={ticket.labels} />
       <Branch ticket={ticket} />
-      <UsageSection events={events} runs={runs ?? NO_RUNS} />
-      <TimeSection ticketId={ticket.id} events={events} runs={runs ?? NO_RUNS} />
-      <Activity ticket={ticket} events={events} decisions={decisions} runs={runs} onViewRun={onViewRun} />
     </Stack>
   )
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }): ReactElement {
+export function Section({ title, children }: { title: string; children: ReactNode }): ReactElement {
   return (
     <Box component="section" aria-label={title}>
       <Title order={3} size="xs" tt="uppercase" lts="0.04em" c="dimmed" mb={6}>
@@ -188,14 +184,24 @@ function Added({ at }: { at: string }): ReactElement {
   )
 }
 
-function Spec({ ticket, readOnly }: { ticket: BoardTicket; readOnly: boolean }): ReactElement {
-  // null means "no edit in progress": the box follows the ticket.
+function Spec({ ticket, readOnly, editRequest }: { ticket: BoardTicket; readOnly: boolean; editRequest: number }): ReactElement {
+  // null means "no edit in progress": the read view shows the ticket's spec.
   const [draft, setDraft] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const dirty = draft !== null && draft !== ticket.spec
 
+  useEffect(() => {
+    if (editRequest > 0 && !readOnly) setDraft((d) => d ?? ticket.spec)
+    // Only a new request opens the editor.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editRequest])
+
   async function save(): Promise<void> {
     if (draft === null || saving) return
+    if (!dirty) {
+      setDraft(null)
+      return
+    }
     setSaving(true)
     try {
       await invoke('ticket.update', ticket.id, { spec: draft })
@@ -207,28 +213,45 @@ function Spec({ ticket, readOnly }: { ticket: BoardTicket; readOnly: boolean }):
     }
   }
 
+  if (draft === null) {
+    return (
+      <Section title="Spec">
+        <Stack gap="xs">
+          {ticket.spec.trim() === '' ? (
+            <Text size="sm" c="var(--mainbus-text-muted)">
+              No spec
+            </Text>
+          ) : (
+            <Text size="sm" style={{ whiteSpace: 'pre-wrap' }} data-spec-read>
+              {ticket.spec}
+            </Text>
+          )}
+          {!readOnly && (
+            <Button w="fit-content" size="compact-sm" variant="default" onClick={() => setDraft(ticket.spec)}>
+              Edit
+            </Button>
+          )}
+        </Stack>
+      </Section>
+    )
+  }
   return (
     <Stack gap="xs">
-      <DictationTextarea
-        label="Spec"
-        autosize
-        minRows={3}
-        maxRows={14}
-        value={draft ?? ticket.spec}
-        readOnly={readOnly}
-        onValueChange={setDraft}
-      />
-      {!readOnly && (
-        <Button w="fit-content" size="compact-sm" disabled={!dirty} loading={saving} onClick={() => void save()}>
+      <DictationTextarea label="Spec" autosize minRows={3} maxRows={14} value={draft} onValueChange={setDraft} autoFocus />
+      <Group gap="xs">
+        <Button size="compact-sm" disabled={!dirty} loading={saving} onClick={() => void save()}>
           Save spec
         </Button>
-      )}
+        <Button size="compact-sm" variant="default" disabled={saving} onClick={() => setDraft(null)}>
+          Cancel
+        </Button>
+      </Group>
     </Stack>
   )
 }
 
 /** The ticket's acceptance criteria as tickable checkboxes; saved as soon as one is ticked. Shared by the side pane and a human ticket's panel. */
-export function CriteriaChecklist({ ticket, readOnly }: { ticket: BoardTicket; readOnly: boolean }): ReactElement {
+export function CriteriaChecklist({ ticket, readOnly, verdicts = false }: { ticket: BoardTicket; readOnly: boolean; /** A verdict tag (and its reason) beside each criterion. */ verdicts?: boolean }): ReactElement {
   async function toggle(position: number, checked: boolean): Promise<void> {
     const criteria: Criterion[] = ticket.criteria.map((c) => (c.position === position ? { ...c, checked } : c))
     try {
@@ -241,13 +264,16 @@ export function CriteriaChecklist({ ticket, readOnly }: { ticket: BoardTicket; r
   return (
     <Stack gap={6} style={{ overflowWrap: 'anywhere' }}>
       {ticket.criteria.map((c) => (
-        <Checkbox
-          key={c.position}
-          label={c.text}
-          checked={c.checked}
-          disabled={readOnly}
-          onChange={(e) => void toggle(c.position, e.currentTarget.checked)}
-        />
+        <Group key={c.position} gap="xs" wrap="nowrap" align="flex-start" justify="space-between">
+          <Checkbox
+            label={c.text}
+            checked={c.checked}
+            disabled={readOnly}
+            onChange={(e) => void toggle(c.position, e.currentTarget.checked)}
+            style={{ minWidth: 0 }}
+          />
+          {verdicts && <VerdictTag criterion={c} />}
+        </Group>
       ))}
     </Stack>
   )
@@ -258,7 +284,7 @@ function Criteria({ ticket, readOnly }: { ticket: BoardTicket; readOnly: boolean
   if (ticket.criteria.length === 0 || !agentsMayAct(ticket)) return null
   return (
     <Section title="Acceptance criteria">
-      <CriteriaChecklist ticket={ticket} readOnly={readOnly} />
+      <CriteriaChecklist ticket={ticket} readOnly={readOnly} verdicts />
     </Section>
   )
 }
@@ -387,17 +413,22 @@ interface Context {
   runs: Record<string, ThreadRun>
 }
 
+/** Who made the ticket, as the first line of its Activity. */
+export function createdByText(ticket: BoardTicket): string {
+  const first = ticket.intent[0]
+  return first?.source
+    ? `Filed by ${first.source.agent}`
+    : first?.via === 'orchestrator'
+      ? 'Created by the orchestrator at your request'
+      : 'Created by you'
+}
+
 /**
  * What happened to the ticket, oldest first: who created it, runs starting, handoffs, replacements, stops and the
  * person's answers.
  */
 function activityEntries(events: StoredEvent[], decisions: Decision[], go: Go, { ticket, workspaceName, runs }: Context): Entry[] {
-  const first = ticket.intent[0]
-  const created = first?.source
-    ? `Filed by ${first.source.agent}`
-    : first?.via === 'orchestrator'
-      ? 'Created by the orchestrator at your request'
-      : 'Created by you'
+  const created = createdByText(ticket)
   const entries: Entry[] = [{ at: ticket.createdAt, title: created }]
   // The ticket runs seen so far: each role's run is its own run, but only the first of a ticket run is "started".
   const seen = new Set<string>()
@@ -521,7 +552,8 @@ interface Go {
 
 const NO_RUNS: Record<string, ThreadRun> = {}
 
-function Activity({ ticket, events, decisions, runs = NO_RUNS, onViewRun }: Props): ReactElement {
+/** What has happened to the ticket, oldest first, with links to the runs and proposals involved. */
+export function Activity({ ticket, events, decisions, runs = NO_RUNS, onViewRun }: Props): ReactElement {
   const revealProposal = useMainbus((s) => s.revealProposal)
   const workspaceName = useMainbus((s) => s.workspace?.name ?? 'workspace')
   const go: Go = {
