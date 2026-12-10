@@ -315,7 +315,7 @@ test('a failed start after a good create closes the dialog and says the ticket w
 })
 
 test("Create and start asks about a Won't do blocker before creating anything", async () => {
-  useMainbus.setState({ tickets: [{ id: 't1', number: 7, title: 'Dropped', manualColumn: 'done', outcome: 'wont_do' } as never] })
+  useMainbus.setState({ tickets: [{ id: 't1', number: 7, title: 'Dropped', manualColumn: 'done', outcome: { kind: 'wont_do', reason: null, at: '2026-01-01' } } as never] })
   renderWithMantine(<NewTicketModal opened onClose={() => {}} />)
   await readyToCreate()
   await openMore()

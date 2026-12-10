@@ -139,7 +139,7 @@ export function NewTicketModal({ opened, onClose }: Props): ReactElement {
       blockedBy.flatMap((id) => {
         const t = tickets.find((x) => x.id === id)
         if (!t || (t.manualColumn === 'done' && !t.outcome)) return []
-        return [{ id: t.id, number: t.number, title: t.title, done: false, wontDo: t.outcome === 'wont_do', archived: false }]
+        return [{ id: t.id, number: t.number, title: t.title, done: false, wontDo: t.outcome?.kind === 'wont_do', archived: false }]
       })
     )
   }
