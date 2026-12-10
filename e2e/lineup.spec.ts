@@ -7,6 +7,7 @@ import { addWorkspace } from './addWorkspace'
 import { openSettings } from './settings'
 import { WINDOW_SIZES, sizeEnv, sizeSuffix } from './windowSize'
 import { chooseFromMore } from './ticketActions'
+import { openTab, replyBox, showTab } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -60,6 +61,8 @@ async function openLineup(page: Page): Promise<Locator> {
 
 /** Expects the ticket view's lineup strip to read `items`, one "Name Status" per role, in order. */
 async function expectStrip(page: Page, items: string[]): Promise<void> {
+  // The strip is on the Conversation tab (a handed-off ticket opens on Outcome).
+  await showTab(page, 'Conversation')
   await expect(page.getByRole('list', { name: 'Lineup' }).getByRole('listitem')).toHaveText(items, { useInnerText: true })
 }
 
@@ -171,7 +174,7 @@ test.describe('one app for the run tests', () => {
 
     // Before the first run the strip shows the workspace lineup, none of it started.
     await expectStrip(page, ['Planner ○ Not started', 'Implementer ○ Not started', 'Reviewer ○ Not started'])
-    await expect(page.getByLabel('First message (starts the lineup)')).toBeVisible()
+    await expect(replyBox(page)).toBeVisible()
     await page.getByRole('button', { name: 'Start', exact: true }).click()
 
     const steps = [
@@ -196,11 +199,11 @@ test.describe('one app for the run tests', () => {
       await expect(page.getByRole('region', { name: 'In progress' }).getByText(phase, { exact: true })).toBeVisible()
       await page.getByRole('button', { name: /Add hello file/ }).click()
 
-      const composer = page.getByLabel(`Message the ${role}`)
+      const composer = replyBox(page)
       await composer.fill(`Go on, ${phase}`)
       await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
       // The composer clears once the message has gone through (its label then names the next role).
-      await expect(page.getByRole('main').getByRole('textbox', { name: /^Message/ })).toHaveValue('')
+      await expect(page.getByRole('main').getByRole('textbox', { name: /^(Message|Reply to) / })).toHaveValue('')
     }
 
     await expect(page.getByText('Ready for review', { exact: true })).toBeVisible()
@@ -247,7 +250,7 @@ test.describe('one app for the run tests', () => {
     await expect(page.getByText('Implementer: adding the file.')).toBeVisible()
     await expectStrip(page, ['Implementer • Working', 'Reviewer ○ Not started'])
     await expect(page.getByText('IMPLEMENTER', { exact: true })).toBeVisible()
-    await page.getByLabel('Message the Implementer').fill('Go on')
+    await replyBox(page).fill('Go on')
     await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
 
     // The handoff divider names both roles, with the summary collapsed under it.
@@ -258,7 +261,7 @@ test.describe('one app for the run tests', () => {
     await expect(handoff.getByText('Added hello.txt', { exact: true })).toBeVisible()
 
     await expect(page.getByText('Reviewer: checking the change.')).toBeVisible()
-    await page.getByLabel('Message the Reviewer').fill('Go on')
+    await replyBox(page).fill('Go on')
     await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
     await expect(page.getByText('Ready for review', { exact: true })).toBeVisible()
 
@@ -303,15 +306,20 @@ test('the Reviewer ticks a criterion and hands a problem back once, and the tick
 
     // Planner, Implementer and the Reviewer's first message are several role turns: allow for a loaded machine.
     await expect(page.getByText('Reviewer: checking the change.')).toBeVisible({ timeout: 20_000 })
+    // The checklist is on the Brief tab.
     const exists = page.getByRole('checkbox', { name: 'hello.txt exists' })
     const newline = page.getByRole('checkbox', { name: 'It ends with a newline' })
+    await openTab(page, 'Brief')
     await expect(exists).not.toBeChecked()
-    await page.getByLabel('Message the Reviewer').fill('Go on')
+    await openTab(page, 'Conversation')
+    await replyBox(page).fill('Go on')
     await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
 
     // The checklist updates live, and the thread says who checked what.
+    await openTab(page, 'Brief')
     await expect(exists).toBeChecked()
     await expect(newline).not.toBeChecked()
+    await openTab(page, 'Conversation')
     await expect(page.getByText('Reviewer checked: hello.txt exists', { exact: true })).toBeVisible()
 
     // The hand-back divider names both roles, with the problem collapsed under it.
@@ -387,7 +395,7 @@ for (const size of WINDOW_SIZES) {
       await expect(skipped.getByText('A summary the fake runtime wrote.', { exact: true })).toBeVisible()
 
       // The Implementer hands off as usual; skipping the Reviewer, the last role, sends the ticket to Review.
-      await page.getByLabel('Message the Implementer').fill('Go on')
+      await replyBox(page).fill('Go on')
       await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
       await expect(page.getByText('Reviewer: checking the change.')).toBeVisible()
       await chooseFromMore(page, /^Skip to /)

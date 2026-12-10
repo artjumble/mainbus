@@ -124,6 +124,7 @@ describe('the Make a ticket button and the links between the tickets', () => {
     original.promotion = { from: null, to: { id: created.id, number: 2, title: 'Speed up login', archived: false } }
     useMainbus.setState({ tickets: [original, created] })
     renderWithMantine(<TicketView />)
+    await userEvent.click(await screen.findByRole('tab', { name: 'Brief' }))
     expect(await screen.findByText('Ticket made from this report:')).toBeInTheDocument()
     expect(promoteButton()).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: '#2 Speed up login' }))
@@ -143,7 +144,7 @@ describe('the Make a ticket button and the links between the tickets', () => {
     const created = makeTicket({ title: 'Speed up login', number: 2, promotedFrom: original.id, report: '# Findings\n\nIt is **X**.' })
     created.promotion = { from: { id: original.id, number: 1, title: 'Why is login slow', archived: false }, to: null }
     useMainbus.setState({ workspace, tickets: [original, created], currentTicketId: created.id })
-    renderWithMantine(<ContextPane ticket={created} events={[]} decisions={[]} />)
+    renderWithMantine(<ContextPane ticket={created} />)
     await userEvent.click(screen.getByRole('button', { name: '#1 Why is login slow' }))
     expect(useMainbus.getState().currentTicketId).toBe(original.id)
     expect(screen.getByText('Made from the report of')).toBeInTheDocument()
@@ -155,7 +156,7 @@ describe('the Make a ticket button and the links between the tickets', () => {
   test('an ordinary ticket shows neither', () => {
     const t = makeTicket({ title: 'Plain' })
     useMainbus.setState({ workspace, tickets: [t] })
-    renderWithMantine(<ContextPane ticket={t} events={[]} decisions={[]} />)
+    renderWithMantine(<ContextPane ticket={t} />)
     expect(screen.queryByRole('region', { name: 'Promotion' })).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Investigation report' })).not.toBeInTheDocument()
   })

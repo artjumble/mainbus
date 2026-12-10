@@ -45,6 +45,8 @@ interface Props {
   placeholder?: string
   /** A visible label above the box, which is also its accessible name; without one the placeholder names it. */
   label?: string
+  /** Muted words after the label, such as "(starts run 3)"; the accessible name is the label and the note together. */
+  labelNote?: string
   /** What the button reads; its accessible name begins with "Send" either way. */
   sendLabel?: string
   /** Enter sends and Shift+Enter starts a new line, instead of Ctrl+Enter (⌘+Enter on macOS) sending. */
@@ -79,6 +81,7 @@ export function Composer({
   onSend,
   placeholder = 'Message',
   label,
+  labelNote,
   sendLabel = 'Send',
   enterSends = false,
   working = false,
@@ -100,7 +103,7 @@ export function Composer({
   const [activeId, setActiveId] = useState<string | null>(null)
   const caretAfter = useRef<number | null>(null)
   const combobox = useCombobox()
-  const dictation = useDictation({ inputRef: input, setValue: setText, label: label ?? placeholder })
+  const dictation = useDictation({ inputRef: input, setValue: setText, label: label === undefined ? placeholder : labelNote ? `${label} ${labelNote}` : label })
   const filtered = useMemo(
     () => (mentions && active ? filterMentionOptions(mentions.options, active.query) : []),
     [mentions, active]
@@ -253,7 +256,18 @@ export function Composer({
   const box = (
     <Textarea
       ref={input}
-      label={label}
+      label={
+        label !== undefined && labelNote ? (
+          <>
+            <Text span fw={600} c="var(--mantine-color-text)" inherit>
+              {label}
+            </Text>
+            {` ${labelNote}`}
+          </>
+        ) : (
+          label
+        )
+      }
       labelProps={{ fz: 'xs', c: 'dimmed', mb: 4 }}
       aria-label={label === undefined ? placeholder : undefined}
       aria-autocomplete={mentions ? 'list' : undefined}

@@ -3,7 +3,7 @@ import { invoke, onNavigate } from './api'
 import { showError } from './notify'
 import { useMainbus } from './store'
 
-/** Shows what the main process asked for: a ticket, or the board's Needs you column, in the right workspace. */
+/** Shows what the main process asked for: a ticket, or the board's Needs you inbox, in the right workspace. */
 export async function navigateTo(nav: AppNavigation): Promise<void> {
   if (nav.to === 'appSettings') {
     useMainbus.getState().openSettings('appearance')
@@ -22,9 +22,11 @@ export async function navigateTo(nav: AppNavigation): Promise<void> {
     return
   }
   useMainbus.getState().closeTicket()
-  // The board shows on the next render; then the column is brought into view.
+  // The board shows on the next render; then the inbox is brought into view and takes focus.
   requestAnimationFrame(() => {
-    document.getElementById('column-needs_you')?.scrollIntoView?.({ block: 'nearest', inline: 'center' })
+    const inbox = document.getElementById('needs-you-inbox')
+    inbox?.scrollIntoView?.({ block: 'nearest' })
+    inbox?.focus({ preventScroll: true })
   })
 }
 

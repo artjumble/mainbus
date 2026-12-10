@@ -76,6 +76,8 @@ describe('Update from main in the ticket view', () => {
   test('lists the conflicting files, and updating from Review asks, then starts the update', async () => {
     const ticket = show({ column: 'review', phase: 'ready_for_review', agentStatus: 'handed_off' })
     renderWithMantine(<TicketView />)
+    // The conflicting files are on the Brief tab; the summary beside Outcome has only the count.
+    await userEvent.click(await screen.findByRole('tab', { name: 'Brief' }))
     expect(await screen.findByText('3 commits behind origin/main.')).toBeInTheDocument()
     expect(screen.getByText('migrations/journal.txt')).toBeInTheDocument()
 

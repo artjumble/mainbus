@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { replyBox } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 const axeSource = fs.readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8')
@@ -56,28 +57,34 @@ test('a permission for a heredoc command shows as a code block, and an orchestra
     await page.getByLabel('In your words').fill('Add a limiter')
     await page.getByRole('button', { name: 'Create' }).click()
     await page.getByRole('button', { name: /Alpha/ }).click()
-    await page.getByLabel('First message (starts the lineup)').fill('Please add the limiter')
+    await replyBox(page).fill('Please add the limiter')
     await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
     await expect(page.locator('[data-event="permission"]')).toContainText('Planner wants to run')
     await page.getByRole('button', { name: /^← .* board$/ }).click()
 
-    // The panel's card: the command is a code block with Copy, capped with Show all, and the reason below.
-    const waiting = page.getByRole('region', { name: 'Waiting on you' })
-    const card = waiting.locator('[data-event="waiting-decision"]')
+    // The inbox's card: the full command is in a monospace box (one line, the whole of it on hover and a toggle away), the reason
+    // below it, and the answer buttons in view with no scrolling.
+    const inbox = page.getByRole('region', { name: 'Needs you' })
+    const card = inbox.locator('[data-needs-card="permission"]')
     await expect(card).toHaveCount(1)
-    await expect(card.getByText('Planner wants to run')).toBeVisible()
-    const block = card.locator('pre code')
-    await expect(block).toContainText("cat > src/limiter.ts <<'EOF'")
-    await expect(block).toContainText('export const DEFAULT_MAX = 5')
-    await expect(block.locator('[class*="hljs-"]').first()).toBeVisible()
-    await expect(card.getByRole('button', { name: 'Copy command' })).toBeVisible()
-    await expect(card.getByRole('button', { name: 'Show all' })).toBeVisible()
+    await expect(card.getByText('Alpha wants to run')).toBeVisible()
+    await expect(card.locator('[data-needs-command]')).toHaveAttribute('title', /cat > src\/limiter\.ts <<'EOF'[\s\S]*export const DEFAULT_MAX = 5/)
     await expect(card.getByText('Writes a file with a heredoc')).toBeVisible()
-    // The command is capped at 6 lines in the panel, so the answer buttons are in view without scrolling the group.
     await expect(card.getByRole('button', { name: 'Allow once' })).toBeInViewport({ ratio: 1 })
+    await card.getByRole('button', { name: 'Show full command' }).click()
+    await expect(card.getByRole('button', { name: 'Show full command' })).toHaveAttribute('aria-expanded', 'true')
+    await expect(card.locator('[data-needs-command]')).toContainText('export const DEFAULT_MAX = 5')
+    await expectNoAxeViolations(page, 'the permission card in the inbox')
+
+    // The ticket's thread is the other place: there the command is a highlighted code block with Copy, capped with Show all.
+    await page.getByRole('button', { name: 'Open ticket #1 Alpha' }).click()
+    const threadCard = page.locator('[data-event="permission"]')
+    const block = threadCard.locator('pre code')
+    await expect(block).toContainText("cat > src/limiter.ts <<'EOF'")
+    await expect(block.locator('[class*="hljs-"]').first()).toBeVisible()
+    await expect(threadCard.getByRole('button', { name: 'Copy command' })).toBeVisible()
     await expectNoAxeViolations(page, 'the permission card with a code block')
-    await card.getByRole('button', { name: 'Show all' }).click()
-    await expect(card.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true')
+    await page.getByRole('button', { name: /^← .* board$/ }).click()
 
     // An orchestrator reply with a fenced block is highlighted, with its language and Copy.
     const panel = page.getByRole('complementary', { name: 'Orchestrator' })
@@ -100,7 +107,7 @@ test('a permission for a heredoc command shows as a code block, and an orchestra
   }
 })
 
-test('answering two permissions in the panel, the third card arrives with its buttons in view; a new one after keyboard scrolling shows a pill', async () => {
+test('answering permissions in the inbox one after another, each card arrives with its buttons in view', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mainbus-e2e-'))
   let app: ElectronApplication | undefined
   try {
@@ -128,29 +135,23 @@ test('answering two permissions in the panel, the third card arrives with its bu
     await page.getByLabel('In your words').fill('Add a limiter')
     await page.getByRole('button', { name: 'Create' }).click()
     await page.getByRole('button', { name: /Alpha/ }).click()
-    await page.getByLabel('First message (starts the lineup)').fill('Please add the limiter')
+    await replyBox(page).fill('Please add the limiter')
     await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
     await expect(page.locator('[data-event="permission"]')).toContainText('Planner wants to run')
     await page.getByRole('button', { name: /^← .* board$/ }).click()
 
-    const waiting = page.getByRole('region', { name: 'Waiting on you' })
-    const cards = waiting.locator('[data-event="waiting-decision"]')
+    const cards = page.getByRole('region', { name: 'Needs you' }).locator('[data-needs-card]')
     await expect(cards).toHaveCount(1)
     await cards.first().getByRole('button', { name: 'Allow once' }).click()
     await expect(cards.first().getByText('Reads recent history')).toBeVisible()
     await cards.first().getByRole('button', { name: 'Allow once' }).click()
 
-    // The third, long card arrives with its answer buttons in view, with no scrolling.
+    // The third, long command arrives on one line, with its answer buttons in view, with no scrolling.
     const third = cards.filter({ hasText: 'Writes a file with a heredoc' })
     await expect(third).toHaveCount(1)
     await expect(third.getByRole('button', { name: 'Allow once' })).toBeInViewport({ ratio: 1 })
-
-    // The user scrolls by keyboard, then answers; the fourth card arrives while they are reading, so a pill offers it.
-    await third.getByRole('button', { name: 'Allow once' }).focus()
-    await page.keyboard.press('PageDown')
     await third.getByRole('button', { name: 'Allow once' }).click()
-    await expect(waiting.getByText('Runs the tests')).toBeAttached()
-    await expect(page.getByRole('button', { name: /New: #\d+ is waiting on you/ })).toBeVisible()
+    await expect(cards.filter({ hasText: 'Runs the tests' })).toHaveCount(1)
   } finally {
     await app?.close().catch(() => {})
     try {

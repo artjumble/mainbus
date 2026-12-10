@@ -195,7 +195,7 @@ export function laneLayout(page: Page): Promise<LaneLayout> {
  */
 export async function expectFullHeightLanes(page: Page): Promise<LaneLayout> {
   const layout = await laneLayout(page)
-  expect(layout.lanes).toHaveLength(6)
+  expect(layout.lanes).toHaveLength(5)
   for (const lane of layout.lanes) {
     expect(lane.top).toBeCloseTo(layout.board.top, 0)
     expect(lane.bottom).toBeCloseTo(layout.board.bottom, 0)

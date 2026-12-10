@@ -53,3 +53,11 @@ export function placement(column: { id: string; rank: number }[], movingId: stri
   if (mid > prev && mid < next) return { rank: mid, rebalance: [] }
   return { rank: i + 0.5, rebalance: others.map((t, k) => ({ id: t.id, rank: k + 1 })) }
 }
+
+/**
+ * The lane a ticket shows in on the board. The board has no Needs you lane: what agents wait on is in the inbox above
+ * it, and the ticket itself stays in In progress.
+ */
+export function boardLane(column: Column): Column {
+  return column === 'needs_you' ? 'in_progress' : column
+}

@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { replyBox } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -75,18 +76,15 @@ test('the rail adds a second workspace, switches between them, and counts a deci
     await page.getByLabel('In your words').fill('Add hello.txt')
     await page.getByRole('button', { name: 'Create' }).click()
     await page.getByRole('button', { name: /Add hello file/ }).click()
-    await page.getByLabel('First message (starts the lineup)').fill('Please add hello.txt')
+    await replyBox(page).fill('Please add hello.txt')
     await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
     await expect(page.locator('[data-event="decision"]')).toContainText('Where should hello.txt go?')
     await page.getByRole('button', { name: /^← .* board$/ }).click()
 
     // Its badge counts it; answering with Later… > Tomorrow takes it away.
     await expect(entryA.getByLabel('1 need you')).toBeVisible()
-    const needsYou = page.getByRole('region', { name: 'Needs you' })
-    await needsYou.getByRole('button', { name: 'Answer' }).click()
-    const popover = page.getByRole('dialog')
-    await popover.getByRole('button', { name: 'Later…' }).click()
-    await popover.getByRole('menuitem', { name: 'Tomorrow' }).click()
+    await page.getByRole('region', { name: 'Needs you' }).getByRole('button', { name: 'Later', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Tomorrow' }).click()
     await expect(entryA.getByLabel(/need you/)).toHaveCount(0)
 
     // Look at the other workspace, with the orchestrator collapsed to its strip.

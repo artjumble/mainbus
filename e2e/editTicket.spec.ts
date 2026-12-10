@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { openTab } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -78,21 +79,24 @@ test('asked to drop part of a Backlog ticket, the orchestrator edits its spec an
     // The ticket shows the change and the new entry of the user's words.
     await receipt.getByRole('button', { name: '#1' }).click()
     await expect(page.getByRole('heading', { name: 'Build a login form' })).toBeVisible()
-    const spec = page.getByRole('textbox', { name: 'Spec' })
-    await expect(spec).toHaveValue('Build a login form.\nTests cover the bad password.')
+    await openTab(page, 'Brief')
+    const spec = page.locator('[data-spec-read]')
+    await expect(spec).toHaveText('Build a login form.\nTests cover the bad password.')
     const criteria = page.getByRole('region', { name: 'Acceptance criteria' })
     await expect(criteria.getByRole('checkbox')).toHaveCount(2)
     const words = page.getByRole('region', { name: 'Your words' })
     await expect(words.getByText(ASK, { exact: true })).toBeVisible()
+    await openTab(page, 'Usage and time')
     await expect(page.getByRole('region', { name: 'Activity' }).getByText(/^Edited by the orchestrator at your request: spec, criteria/)).toBeVisible()
 
     // Undo puts both back and removes the entry.
     await receipt.getByRole('button', { name: 'Undo' }).click()
     await expect(receipt).toContainText('Undone: #1')
-    await expect(spec).toHaveValue(SPEC)
+    await expect(page.getByRole('region', { name: 'Activity' }).getByText('Undone', { exact: true })).toBeVisible()
+    await openTab(page, 'Brief')
+    await expect(spec).toHaveText(SPEC)
     await expect(criteria.getByRole('checkbox')).toHaveCount(3)
     await expect(words.getByText(ASK, { exact: true })).toHaveCount(0)
-    await expect(page.getByRole('region', { name: 'Activity' }).getByText('Undone', { exact: true })).toBeVisible()
   } finally {
     await app?.close()
     try {

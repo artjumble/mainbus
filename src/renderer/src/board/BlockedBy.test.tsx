@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { invoke } from '../api'
-import { ContextPane } from '../ticket/ContextPane'
+import { Activity, ContextPane } from '../ticket/ContextPane'
 import { useMainbus } from '../store'
 import { makeTicket, renderWithMantine } from '../test-utils'
 import { NewTicketModal } from './NewTicketModal'
@@ -45,7 +45,7 @@ describe('the Blocked by chip', () => {
 describe('the ticket view picker', () => {
   test('lists the other tickets by number and title, Done ones marked, and saves the choice at once', async () => {
     useMainbus.setState({ tickets: others })
-    renderWithMantine(<ContextPane ticket={makeTicket({ id: 'c', number: 3, title: 'Screen' })} events={[]} decisions={[]} />)
+    renderWithMantine(<ContextPane ticket={makeTicket({ id: 'c', number: 3, title: 'Screen' })} />)
     const section = screen.getByRole('region', { name: 'Blocked by' })
     await userEvent.click(within(section).getByRole('combobox', { name: /Blocked by/ }))
     expect(await screen.findByRole('option', { name: '#1 Schema' })).toBeInTheDocument()
@@ -58,14 +58,14 @@ describe('the ticket view picker', () => {
   test('shows the saved blockers', () => {
     useMainbus.setState({ tickets: others })
     const t = makeTicket({ id: 'c', number: 3, blockedBy: [{ id: 'a', number: 1, title: 'Schema', done: false, wontDo: false, archived: false }] })
-    renderWithMantine(<ContextPane ticket={t} events={[]} decisions={[]} />)
+    renderWithMantine(<ContextPane ticket={t} />)
     expect(within(screen.getByRole('region', { name: 'Blocked by' })).getAllByText('#1 Schema').length).toBeGreaterThan(0)
   })
 
   test('a refused change is reported', async () => {
     useMainbus.setState({ tickets: others })
     mockInvoke.mockRejectedValue(new Error("#2 is already blocked by #3, so #3 can't be blocked by #2"))
-    renderWithMantine(<ContextPane ticket={makeTicket({ id: 'c', number: 3 })} events={[]} decisions={[]} />)
+    renderWithMantine(<ContextPane ticket={makeTicket({ id: 'c', number: 3 })} />)
     await userEvent.click(within(screen.getByRole('region', { name: 'Blocked by' })).getByRole('combobox', { name: /Blocked by/ }))
     await userEvent.click(await screen.findByRole('option', { name: '#2 Api (Done)' }))
     expect(await screen.findByText(/can't be blocked by #2/)).toBeInTheDocument()
@@ -78,7 +78,7 @@ describe('the ticket view picker', () => {
         { id: 'n2', at: '2026-10-31T11:00:00.000Z', kind: 'unblocked', via: null, blockers: [{ number: 1, title: 'Schema' }, { number: 2, title: 'Api' }] }
       ]
     })
-    renderWithMantine(<ContextPane ticket={t} events={[]} decisions={[]} />)
+    renderWithMantine(<Activity ticket={t} events={[]} decisions={[]} />)
     const activity = screen.getByRole('region', { name: 'Activity' })
     expect(within(activity).getByText('Started while blocked by #1 (you chose to start anyway)')).toBeInTheDocument()
     expect(within(activity).getByText('Unblocked: #1, #2 are Done')).toBeInTheDocument()

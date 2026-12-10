@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { openTab } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -83,6 +84,7 @@ test('unattended mode works through Ready, allows what is not a hard stop, and i
 
     // The install was allowed without a card, and the thread says so.
     await review.getByText('First queued ticket').click()
+    await openTab(page, 'Conversation')
     await expect(page.getByText('Allowed by unattended mode: Implementer wants to run `npm install left-pad`')).toBeVisible()
     await expect(page.locator('[data-event="permission"]')).toHaveCount(0)
 

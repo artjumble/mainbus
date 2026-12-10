@@ -5,6 +5,7 @@ import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
 import { openSettings } from './settings'
+import { replyBox } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -101,7 +102,7 @@ test('a usage limit pauses both working tickets with the reset time, and at the 
 
     // The first ticket's Planner runs into the limit.
     await page.getByRole('button', { name: /First ticket/ }).click()
-    await page.getByLabel('Message the Planner').fill('Go ahead')
+    await replyBox(page).fill('Go ahead')
     await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
 
     // Both tickets pause with the reason and the reset time; nothing needs the user, and the banner says so.
@@ -115,6 +116,7 @@ test('a usage limit pauses both working tickets with the reset time, and at the 
     await expect(inProgress.getByText(`Usage limit; resumes at ${at}`)).toHaveCount(2)
     await expect(inProgress.getByText('Paused', { exact: true })).toHaveCount(2)
     await expect(page.getByRole('region', { name: 'Needs you' }).getByRole('button')).toHaveCount(0)
+    await expect(page.getByText('Nothing needs you')).toBeVisible()
     await expect(page.getByRole('region', { name: 'Needs you' }).getByText('First ticket')).toHaveCount(0)
 
     // The clock reaches the reset: the first ticket, paused first, resumes; the second waits for the only slot.
@@ -123,7 +125,7 @@ test('a usage limit pauses both working tickets with the reset time, and at the 
     await expect(banner).toBeEmpty()
     await page.getByRole('button', { name: /First ticket/ }).click()
     await expect(page.getByText('Planner: back after the reset.')).toBeVisible()
-    await page.getByLabel('Message the Planner').fill('Carry on')
+    await replyBox(page).fill('Carry on')
     await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
 
     // The first reaches Review, then the second starts and finishes the same way.
@@ -131,7 +133,7 @@ test('a usage limit pauses both working tickets with the reset time, and at the 
     await expect(page.getByRole('region', { name: 'Review' }).getByText('First ticket')).toBeVisible()
     await page.getByRole('button', { name: /Second ticket/ }).click()
     await expect(page.getByText('Planner: back after the reset.')).toBeVisible()
-    await page.getByLabel('Message the Planner').fill('Carry on')
+    await replyBox(page).fill('Carry on')
     await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
     await page.getByRole('button', { name: /^← .* board$/ }).click()
     const review = page.getByRole('region', { name: 'Review' })

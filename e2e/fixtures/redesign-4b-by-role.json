@@ -1,0 +1,26 @@
+{
+  "Planner": [
+    { "emit": { "kind": "session", "sessionId": "e2e-4b-planner" } },
+    { "waitForSend": true },
+    { "emit": { "kind": "tool_call", "id": "t1", "name": "Read", "input": { "file_path": "src/app.ts" } } },
+    { "emit": { "kind": "tool_result", "id": "t1", "ok": true, "summary": "40 lines" } },
+    { "emit": { "kind": "thinking", "text": null, "durationMs": 3000 } },
+    { "emit": { "kind": "tool_call", "id": "t2", "name": "Bash", "input": { "command": "pnpm install left-pad" } } },
+    { "requestPermission": { "toolName": "Bash", "input": { "command": "pnpm install left-pad" }, "toolUseId": "t2" } },
+    { "emit": { "kind": "tool_result", "id": "t2", "ok": true, "summary": "installed" } },
+    { "emit": { "kind": "message", "text": "Planner: the plan is ready." } },
+    { "callTool": "handoff", "args": { "summary": "Plan: add the module", "notesForNext": "none" } },
+    { "emit": { "kind": "turn_end", "ok": true } }
+  ],
+  "Implementer": [
+    { "emit": { "kind": "message", "text": "Implementer: the module is in." } },
+    { "callTool": "handoff", "args": { "summary": "Added the module", "notesForNext": "none" } },
+    { "emit": { "kind": "turn_end", "ok": true } }
+  ],
+  "Reviewer": [
+    { "emit": { "kind": "session", "sessionId": "e2e-4b-reviewer" } },
+    { "callTool": "setCriterionVerdict", "args": { "index": 0, "verdict": "met", "reason": "Checked by hand" } },
+    { "callTool": "handoff", "args": { "summary": "Reviewed: the first criterion holds", "notesForNext": "none" } },
+    { "emit": { "kind": "turn_end", "ok": true } }
+  ]
+}

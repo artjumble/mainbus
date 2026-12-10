@@ -68,3 +68,10 @@ test('nothing shows before the first run', () => {
   renderWithMantine(<TimeSection ticketId="t" events={[]} runs={{}} />)
   expect(screen.queryByRole('region', { name: 'Time' })).not.toBeInTheDocument()
 })
+
+test('defaultOpen: it asks the engine at once and shows the total', async () => {
+  renderWithMantine(<TimeSection ticketId="t" events={events} runs={runs} defaultOpen />)
+  expect(mockInvoke).toHaveBeenCalledWith('ticket.time', 't')
+  const section = screen.getByRole('region', { name: 'Time' })
+  await waitFor(() => expect(within(section).getByText(/45 min in 1 run and 2 roles/)).toBeVisible())
+})

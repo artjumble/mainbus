@@ -2,7 +2,6 @@ import { act, fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState, type ReactElement } from 'react'
 import type { EngineEvent } from '../../../shared/api'
-import type { Decision } from '../../../shared/domain'
 import type { OrchestratorThread, StoredEvent, ThreadEvent } from '../../../shared/events'
 import { latestOfEachFamily, orchestratorModelState } from '../../../shared/orchestratorModel'
 import type { Proposal } from '../../../shared/proposals'
@@ -297,263 +296,48 @@ test('a revealed proposal is scrolled into view once, as its card arrives', asyn
   await vi.waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(2))
 })
 
-describe('Waiting on you', () => {
-  const decision = (id: string, createdAt: string, over: Partial<Decision> = {}): Decision => ({
-    id,
-    deferredUntil: null,
-    ticketId: 't',
-    agentRunId: 'r',
-    kind: 'question',
-    question: `Question ${id}?`,
-    request: null,
-    options: ['Yes', 'No'],
-    recommended: null,
-    allowAlways: true,
-    status: 'pending',
-    answer: null,
-    createdAt,
-    answeredAt: null,
-    answeredBy: null,
-    answeredVia: null,
-    ...over
-  })
+describe('the Needs you pointer', () => {
+  const pending = makeDecision({ id: 'q', question: 'Which database?' })
+  const waitingTicket = (): BoardTicket =>
+    makeTicket({ title: 'Login', pendingDecisions: [pending] }, { column: 'needs_you', phase: 'waiting_on_you', agentStatus: 'waiting_on_you' })
+  const summary = (needsYou: number, id = workspace.id) => ({ id, name: 'W', repoPath: '/r', needsYou, working: 0, waiting: needsYou, idle: 0 }) as never
 
-  function board(): { a: BoardTicket; b: BoardTicket } {
-    const a = makeTicket(
-      { title: 'Login', pendingDecisions: [decision('late', '2026-11-01T12:00:00.000Z')] },
-      { column: 'needs_you' }
-    )
-    const b = makeTicket(
-      {
-        title: 'Logout',
-        pendingDecisions: [decision('early', '2026-11-01T11:00:00.000Z', { kind: 'permission', options: [] })],
-        lineup: [{ id: 'r1', name: 'Reviewer', status: 'working', active: true, replacements: 0 }]
-      },
-      { column: 'needs_you' }
-    )
-    useMainbus.setState({ tickets: [a, b] })
-    return { a, b }
-  }
-
-  test('lists every pending decision oldest first, each linking to its ticket', async () => {
+  test('shows no decision cards, whatever waits, and no pointer while the user is on the board', async () => {
     history()
-    const { a, b } = board()
+    useMainbus.setState({ tickets: [waitingTicket()], workspace, workspaces: [summary(1)] })
     renderWithMantine(<Panel />)
-    const group = await screen.findByRole('region', { name: 'Waiting on you' })
-    const cards = within(group).getAllByText(/^Question /)
-    expect(cards.map((c) => c.textContent)).toEqual(['Question early?', 'Question late?'])
-    expect(within(group).getByText(/Reviewer/)).toBeInTheDocument()
-    expect(within(group).getByText(/^◆ Logout/)).toBeInTheDocument()
-    // The oldest first: Logout's, then Login's.
-    const links = within(group).getAllByRole('button', { name: 'Open ticket for full context' })
-    await userEvent.click(links[1]!)
-    expect(useMainbus.getState().currentTicketId).toBe(a.id)
-    expect(links).toHaveLength(2)
-    expect(b.number).not.toBe(a.number)
-  })
-
-  test('answers one via the orchestrator, and drops one answered elsewhere; hides when empty', async () => {
-    history()
-    const { a, b } = board()
-    renderWithMantine(<Panel />)
-    const group = await screen.findByRole('region', { name: 'Waiting on you' })
-
-    await userEvent.click(within(group).getByRole('radio', { name: 'No' }))
-    await userEvent.click(within(group).getByRole('button', { name: 'Answer' }))
-    expect(mockInvoke).toHaveBeenCalledWith('decision.answer', 'late', { kind: 'option', index: 1 }, 'orchestrator')
-
-    // The engine's board now has it answered; the permission one was answered on the board.
-    act(() => useMainbus.setState({ tickets: [{ ...a, pendingDecisions: [], state: { ...a.state, phase: 'implementing' } }, b] }))
-    expect(within(group).queryByText('Question late?')).not.toBeInTheDocument()
-    // A receipt says what was answered and where the ticket went.
-    expect(screen.getByText('✓ Answered: No. Login is back in Implementing.')).toBeInTheDocument()
-    await userEvent.click(within(group).getByRole('button', { name: 'Deny' }))
-    expect(mockInvoke).toHaveBeenCalledWith('decision.answer', 'early', { kind: 'permission', choice: 'deny' }, 'orchestrator')
-
-    act(() => useMainbus.setState({ tickets: [{ ...a, pendingDecisions: [] }, { ...b, pendingDecisions: [] }] }))
+    await screen.findByRole('button', { name: 'Collapse orchestrator panel' })
     expect(screen.queryByRole('region', { name: 'Waiting on you' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Allow once' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Which database?')).not.toBeInTheDocument()
+    expect(screen.queryByText(/waiting in Needs you/)).not.toBeInTheDocument()
   })
 
-  describe('a new card', () => {
-    const longCommand = Array.from({ length: 40 }, (_, i) => `echo line ${i}`).join('\n')
-    const bashRequest = { role: 'Implementer', tool: 'Bash', command: longCommand, path: null, input: null, reason: null }
-    const realScroll = Element.prototype.scrollIntoView
-    afterEach(() => {
-      Element.prototype.scrollIntoView = realScroll
-    })
-
-    /** The board with one pending question, then a new long-command permission arriving on it. */
-    async function arrive(): Promise<{ t: BoardTicket; scroll: ReturnType<typeof vi.fn> }> {
-      history()
-      const t = makeTicket({ title: 'Login', pendingDecisions: [decision('q', '2026-11-01T10:00:00.000Z')] }, { column: 'needs_you' })
-      useMainbus.setState({ tickets: [t] })
-      const scroll = vi.fn()
-      Element.prototype.scrollIntoView = scroll
-      renderWithMantine(<Panel />)
-      await screen.findByRole('region', { name: 'Waiting on you' })
-      return { t, scroll }
-    }
-    const newPermission = (t: BoardTicket): BoardTicket => ({
-      ...t,
-      pendingDecisions: [
-        ...t.pendingDecisions,
-        decision('p', '2026-11-01T11:00:00.000Z', { kind: 'permission', options: [], request: bashRequest })
-      ]
-    })
-
-    test('is scrolled into view, its command capped at 6 lines with Show all, and its buttons in a sticky row', async () => {
-      const { t, scroll } = await arrive()
-      expect(scroll).not.toHaveBeenCalled()
-      act(() => useMainbus.setState({ tickets: [newPermission(t)] }))
-      await vi.waitFor(() => expect(scroll).toHaveBeenCalledTimes(1))
-      expect(scroll.mock.contexts[0]).toHaveAttribute('data-decision-id', 'p')
-      expect(scroll).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' })
-      const group = screen.getByRole('region', { name: 'Waiting on you' })
-      expect(within(group).getByRole('button', { name: 'Show all' })).toBeInTheDocument()
-      const actions = group.querySelector('[data-decision-id="p"] [data-decision-actions]')!
-      expect(within(actions as HTMLElement).getByRole('button', { name: 'Allow once' })).toBeInTheDocument()
-      expect(screen.queryByText(/New: #/)).not.toBeInTheDocument()
-    })
-
-    test('jumps instead of smooth scrolling under reduced motion', async () => {
-      const realMatch = window.matchMedia
-      window.matchMedia = ((q: string) => ({ ...realMatch(q), matches: q.includes('reduce') })) as typeof window.matchMedia
-      try {
-        const { t, scroll } = await arrive()
-        act(() => useMainbus.setState({ tickets: [newPermission(t)] }))
-        await vi.waitFor(() => expect(scroll).toHaveBeenCalledWith({ block: 'nearest', behavior: 'auto' }))
-      } finally {
-        window.matchMedia = realMatch
-      }
-    })
-
-    test('does not scroll while focus is in the group; a New pill offers it instead', async () => {
-      const { t, scroll } = await arrive()
-      const group = screen.getByRole('region', { name: 'Waiting on you' })
-      within(group).getByRole('radio', { name: 'Yes' }).focus()
-      act(() => useMainbus.setState({ tickets: [newPermission(t)] }))
-      const pill = await screen.findByRole('button', { name: /New: #\d+ is waiting on you/ })
-      expect(scroll).not.toHaveBeenCalled()
-      await userEvent.click(pill)
-      expect(scroll).toHaveBeenCalledTimes(1)
-      expect(screen.queryByRole('button', { name: /New: #/ })).not.toBeInTheDocument()
-    })
-
-    const settle = () => act(() => new Promise<void>((r) => setTimeout(r, 350)))
-    const waitingBox = () => document.querySelector('[data-waiting-box]') as HTMLElement
-
-    test('a scroll nobody caused (dragging the scrollbar) counts as manual: a New pill, no jump', async () => {
-      const { t, scroll } = await arrive()
-      await settle()
-      fireEvent.scroll(waitingBox())
-      act(() => useMainbus.setState({ tickets: [newPermission(t)] }))
-      await screen.findByRole('button', { name: /New: #\d+ is waiting on you/ })
-      expect(scroll).not.toHaveBeenCalled()
-    })
-
-    test('scrolling by keyboard counts as manual', async () => {
-      const { t, scroll } = await arrive()
-      fireEvent.keyDown(waitingBox(), { key: 'PageDown' })
-      act(() => useMainbus.setState({ tickets: [newPermission(t)] }))
-      await screen.findByRole('button', { name: /New: #\d+ is waiting on you/ })
-      expect(scroll).not.toHaveBeenCalled()
-    })
-
-    test('the code’s own scrolls do not count as manual', async () => {
-      const { t, scroll } = await arrive()
-      await settle()
-      act(() => useMainbus.setState({ tickets: [newPermission(t)] }))
-      await vi.waitFor(() => expect(scroll).toHaveBeenCalledTimes(1))
-      // The smooth scroll's own events, and the clamp after a card leaves, are ignored.
-      fireEvent.scroll(waitingBox())
-      act(() => useMainbus.setState({ tickets: [t] }))
-      fireEvent.scroll(waitingBox())
-      await settle()
-      const next = decision('n', '2026-11-01T12:00:00.000Z')
-      act(() => useMainbus.setState({ tickets: [{ ...t, pendingDecisions: [...t.pendingDecisions, next] }] }))
-      await vi.waitFor(() => expect(scroll).toHaveBeenCalledTimes(2))
-      expect(screen.queryByRole('button', { name: /New: #/ })).not.toBeInTheDocument()
-    })
-
-    test('pending cards come before receipts', async () => {
-      const { t } = await arrive()
-      await userEvent.click(screen.getByRole('radio', { name: 'No' }))
-      await userEvent.click(screen.getByRole('button', { name: 'Answer' }))
-      act(() => useMainbus.setState({ tickets: [{ ...newPermission(t), pendingDecisions: newPermission(t).pendingDecisions.slice(1) }] }))
-      const card = document.querySelector('[data-decision-id="p"]')!
-      const receipt = document.querySelector('[data-receipt]')!
-      expect(card.compareDocumentPosition(receipt) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    })
-
-    test('has no axe violations', async () => {
-      const { t } = await arrive()
-      act(() => useMainbus.setState({ tickets: [newPermission(t)] }))
-      await expectNoAxeViolations(document.body)
-    })
-  })
-})
-
-describe('Deferred group', () => {
-  const until = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString()
-  const deferred = (id: string, over: Partial<Decision> = {}): Decision =>
-    makeDecision({ id, question: `Question ${id}?`, status: 'deferred', deferredUntil: until, ...over })
-
-  function board(): BoardTicket {
-    const t = makeTicket(
-      { title: 'Login', deferredDecisions: [deferred('a'), deferred('b', { kind: 'permission', options: [] })] },
-      { column: 'in_progress', phase: 'waiting_on_you', agentStatus: 'waiting_on_you', deferredUntil: until }
-    )
-    useMainbus.setState({ tickets: [t] })
-    return t
-  }
-
-  test('starts collapsed with its count, and shows no Waiting on you part when none is pending', async () => {
+  test('with a ticket open it is one line with the same count as the rail, and a click goes to the board', async () => {
     history()
-    board()
+    useMainbus.setState({ tickets: [waitingTicket()], workspace, workspaces: [summary(2)], currentTicketId: 't-open' })
     renderWithMantine(<Panel />)
-    const toggle = await screen.findByRole('button', { name: /Deferred \(2\)/ })
-    expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByRole('region', { name: 'Waiting on you' })).not.toBeInTheDocument()
-    expect(screen.getByText('Question a?')).not.toBeVisible()
+    expect(await screen.findByText(/2 waiting in Needs you/)).toBeInTheDocument()
+    mockInvoke.mockClear()
+    await userEvent.click(screen.getByRole('button', { name: 'answer them there' }))
+    await vi.waitFor(() => expect(useMainbus.getState().currentTicketId).toBeNull())
   })
 
-  test('expanded, lists each entry with its date and answers via the orchestrator', async () => {
+  test('with items in a workspace that is not focused it shows on the board too, and focuses that workspace', async () => {
     history()
-    board()
+    useMainbus.setState({ workspace, workspaces: [summary(0), summary(1, 'other')] })
     renderWithMantine(<Panel />)
-    await userEvent.click(await screen.findByRole('button', { name: /Deferred \(2\)/ }))
-    const group = screen.getByRole('region', { name: 'Deferred' })
-    expect(screen.getByRole('button', { name: /Deferred \(2\)/ })).toHaveAttribute('aria-expanded', 'true')
-    expect(within(group).getAllByText(/^Until /)).toHaveLength(2)
-    expect(within(group).getByText('Question a?')).toBeInTheDocument()
-    expect(within(group).queryByRole('button', { name: 'Later…' })).not.toBeInTheDocument()
-
-    await userEvent.click(await within(group).findByRole('radio', { name: 'Postgres' }))
-    await userEvent.click(within(group).getByRole('button', { name: 'Answer' }))
-    expect(mockInvoke).toHaveBeenCalledWith('decision.answer', 'a', { kind: 'option', index: 1 }, 'orchestrator')
-    await userEvent.click(within(group).getByRole('button', { name: 'Deny' }))
-    expect(mockInvoke).toHaveBeenCalledWith('decision.answer', 'b', { kind: 'permission', choice: 'deny' }, 'orchestrator')
+    expect(await screen.findByText(/1 waiting in Needs you/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'answer them there' }))
+    await vi.waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('workspace.focus', 'other'))
   })
 
-  test('Bring back now invokes decision.bringBack', async () => {
+  test('has no axe violations', async () => {
     history()
-    board()
+    useMainbus.setState({ workspace, workspaces: [summary(3)], currentTicketId: 't-open' })
     renderWithMantine(<Panel />)
-    await userEvent.click(await screen.findByRole('button', { name: /Deferred \(2\)/ }))
-    const group = screen.getByRole('region', { name: 'Deferred' })
-    await userEvent.click((await within(group).findAllByRole('button', { name: 'Bring back now' }))[0]!)
-    expect(mockInvoke).toHaveBeenCalledWith('decision.bringBack', expect.stringMatching(/^[ab]$/))
-  })
-
-  test('pending decisions keep their own region above it, with Later…', async () => {
-    history()
-    const t = board()
-    useMainbus.setState({ tickets: [{ ...t, pendingDecisions: [makeDecision({ id: 'p', question: 'Now?' })] }] })
-    renderWithMantine(<Panel />)
-    const waiting = await screen.findByRole('region', { name: 'Waiting on you' })
-    expect(within(waiting).getByText('Now?')).toBeInTheDocument()
-    expect(within(waiting).getByRole('button', { name: 'Later…' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Deferred \(2\)/ })).toBeInTheDocument()
+    await screen.findByText(/3 waiting in Needs you/)
+    await expectNoAxeViolations()
   })
 })
 
@@ -584,24 +368,6 @@ describe('accessibility', () => {
     useMainbus.setState({ workspaces: [{ ...workspace, active: true, needsYou: 2, working: 0, waiting: 0, idle: 0 }] })
     renderWithMantine(<Panel />)
     await userEvent.click(await screen.findByRole('button', { name: 'Collapse orchestrator panel' }))
-    await expectNoAxeViolations()
-  })
-
-  test('Waiting on you and Deferred, expanded, have no axe violations', async () => {
-    history()
-    const until = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString()
-    const t = makeTicket(
-      {
-        title: 'Login',
-        pendingDecisions: [makeDecision({ id: 'q', question: 'Which database?' })],
-        deferredDecisions: [makeDecision({ id: 'a', question: 'Later?', status: 'deferred', deferredUntil: until })]
-      },
-      { column: 'needs_you', phase: 'waiting_on_you', agentStatus: 'waiting_on_you' }
-    )
-    useMainbus.setState({ tickets: [t] })
-    renderWithMantine(<Panel />)
-    await userEvent.click(await screen.findByRole('button', { name: /Deferred \(1\)/ }))
-    await screen.findByRole('region', { name: 'Waiting on you' })
     await expectNoAxeViolations()
   })
 })
@@ -717,35 +483,6 @@ describe('images in a message', () => {
     fireEvent.drop(box(), { dataTransfer: transfer([pngFile('a.png')]) })
     await screen.findByRole('img', { name: 'a.png' })
     await expectNoAxeViolations()
-  })
-})
-
-describe('Permission cards in the panel', () => {
-  const request = { role: 'Implementer', tool: 'Bash', command: 'cat > a.ts', path: null, input: null, reason: 'Why it asks' }
-
-  test('pending and deferred permissions show the command as a code block with Copy and the reason', async () => {
-    history()
-    const until = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString()
-    const t = makeTicket(
-      {
-        title: 'Login',
-        pendingDecisions: [makeDecision({ id: 'p', kind: 'permission', question: 'x', options: [], request })],
-        deferredDecisions: [makeDecision({ id: 'q', kind: 'permission', question: 'Planner wants to run `ls` — Because', options: [], status: 'deferred', deferredUntil: until, request: null })]
-      },
-      { column: 'needs_you' }
-    )
-    useMainbus.setState({ tickets: [t] })
-    renderWithMantine(<Panel />)
-    const waiting = await screen.findByRole('region', { name: 'Waiting on you' })
-    expect(within(waiting).getByText('Implementer wants to run')).toBeInTheDocument()
-    expect(waiting.querySelector('pre code')?.textContent).toBe('cat > a.ts')
-    expect(within(waiting).getByRole('button', { name: 'Copy command' })).toBeInTheDocument()
-    expect(within(waiting).getByText('Why it asks')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: /Deferred/ }))
-    const deferredGroup = screen.getByRole('region', { name: 'Deferred' })
-    expect(within(deferredGroup).getByText('Planner wants to run')).toBeInTheDocument()
-    expect(deferredGroup.querySelector('pre code')?.textContent).toBe('ls')
-    expect(within(deferredGroup).getByText('Because')).toBeInTheDocument()
   })
 })
 

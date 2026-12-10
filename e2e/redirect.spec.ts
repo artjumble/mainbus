@@ -4,7 +4,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
-import { WINDOW_SIZES, openDetailsIfNarrow, sizeEnv, sizeSuffix } from './windowSize'
+import { WINDOW_SIZES, sizeEnv, sizeSuffix } from './windowSize'
+import { openTab, replyBox } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -53,8 +54,10 @@ for (const size of WINDOW_SIZES) {
       await page.getByLabel('In your words').fill('Fix the flaky test')
       await page.getByRole('button', { name: 'Create' }).click()
       await page.getByRole('button', { name: /Alpha/ }).click()
-      await page.getByLabel('First message (starts the lineup)').fill('Please fix the flaky test')
+      await replyBox(page).fill('Please fix the flaky test')
       await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
+      // The failing call is inside its turn's tool group: open it.
+      await page.locator('[data-event="tool_group"]').first().getByRole('button').first().click()
       await expect(page.getByText('Error: test timed out after 5000ms').first()).toBeVisible()
 
       // The next check finds the same command failing five times in a row.
@@ -70,14 +73,19 @@ for (const size of WINDOW_SIZES) {
       const box = panel.getByRole('textbox', { name: 'Message the orchestrator' })
       await box.fill('Alpha looks stuck.')
       await box.press('Enter')
-      const card = panel.getByRole('group', { name: /^Proposal: Redirect the Planner on #1/ })
+      // The suggestion is answered in the board's Needs you inbox; the panel only points to it.
+      await expect(panel.locator('[data-redirect-pointer]')).toContainText('Suggested a message for the Planner on #1')
+      await expect(panel.getByRole('button', { name: /^Confirm/ })).toHaveCount(0)
+      await page.getByRole('button', { name: /^← .* board$/ }).click()
+      const card = page.getByRole('region', { name: 'Needs you' }).locator('[data-needs-card="stuck"]')
       await expect(card.getByText('Bash failed 5 times in a row: npm test')).toBeVisible()
       await expect(card.getByText('Timeouts are ruled out; check the shared fixtures instead.')).toBeVisible()
-      // Nothing reaches the agent before the user confirms.
+      // Nothing reaches the agent before the user sends it.
       await expect(page.getByText('Checking the shared fixtures; that was the problem.')).toHaveCount(0)
 
-      await card.getByRole('button', { name: 'Confirm', exact: true }).click()
+      await card.getByRole('button', { name: 'Send it', exact: true }).click()
       await expect(panel.locator('[data-proposal="receipt"]')).toContainText('Redirected the Planner on #1')
+      await page.getByRole('button', { name: /Alpha/ }).first().click()
 
       // The agent received the message once, and recovered.
       await expect(page.getByText('Checking the shared fixtures; that was the problem.')).toHaveCount(1)
@@ -85,8 +93,8 @@ for (const size of WINDOW_SIZES) {
       await expect(page.locator('[data-event="redirected"]')).toContainText('Mainbus')
       // Only the user's own first message is theirs; the redirect is Mainbus's.
       await expect(page.getByRole('main').locator('[data-event="user_message"]')).toHaveCount(1)
-      // The Activity section is in the side pane, behind Details when the window is narrow.
-      await openDetailsIfNarrow(page)
+      // The Activity is on the Usage and time tab.
+      await openTab(page, 'Usage and time')
       await expect(
         page.getByText('Redirected Planner: Timeouts are ruled out; check the shared fixtures instead. (suggested by the orchestrator, confirmed by you)')
       ).toHaveCount(1)

@@ -14,7 +14,7 @@ import { createTicket, makeRepo } from './artboardHelpers'
 const root = path.resolve(import.meta.dirname, '..')
 const column = (page: Page, name: string) => page.getByRole('region', { name, exact: true })
 
-test('on the empty board every column title and count lines up with the collapsed Needs you count', async () => {
+test('on the empty board every column title and count lines up with the count of the Done strip', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mainbus-e2e-'))
   let app: ElectronApplication | undefined
   try {
@@ -36,7 +36,7 @@ test('on the empty board every column title and count lines up with the collapse
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 640))
     await addWorkspace(page)
     // The placeholder lanes are aria-hidden, so read them from the DOM: the vertical centre of each count, and of each title.
-    await expect(page.locator('[data-lane]')).toHaveCount(6)
+    await expect(page.locator('[data-lane]')).toHaveCount(5)
     const centres = await page.evaluate(() => {
       const mid = (el: Element): number => {
         const b = el.getBoundingClientRect()
@@ -57,7 +57,7 @@ test('on the empty board every column title and count lines up with the collapse
         (el) => el.getBoundingClientRect().top
       )
     )
-    expect(tops).toHaveLength(6)
+    expect(tops).toHaveLength(5)
     for (const y of tops) expect(Math.abs(y - tops[0]!)).toBeLessThan(0.5)
   } finally {
     await app?.close().catch(() => {})
@@ -125,13 +125,13 @@ test('the header and the column titles stay at the top while the board scrolls, 
       expect(top!).toBeGreaterThanOrEqual(headerBottom - 1.5)
     }
 
-    // Titles and counts form one line: the collapsed Needs you and Done counts, and each full column's title and count.
+    // Titles and counts form one line: the Done strip's count, and each full column's title and count.
     const centre = async (loc: ReturnType<Page['locator']>): Promise<number> => {
       const b = (await loc.boundingBox())!
       return b.y + b.height / 2
     }
-    const reference = await centre(column(page, 'Needs you, no tickets').getByTestId('column-count'))
-    const line = [await centre(column(page, 'Done').getByTestId('column-count'))]
+    const reference = await centre(column(page, 'Done').getByTestId('column-count'))
+    const line: number[] = []
     for (const name of ['Backlog', 'Ready', 'In progress', 'Review']) {
       line.push(await centre(column(page, name).getByRole('heading', { name })))
       line.push(await centre(column(page, name).getByTestId('column-count')))

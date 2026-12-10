@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { keyboardDragReady } from './waits'
+import { replyBox } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -156,15 +157,15 @@ test('the core flow works by keyboard alone: create, start, answer, move', async
 
     // Open the first ticket from its title, and send the first message, which starts the lineup.
     await activate(page, page.getByRole('button', { name: /Add hello file/ }))
-    await tabTo(page, page.getByRole('textbox', { name: 'First message (starts the lineup)' }))
+    await tabTo(page, replyBox(page))
     await page.keyboard.type('Please add hello.txt')
     await activate(page, page.getByRole('main').getByRole('button', { name: 'Send' }))
     await expect(page.getByRole('heading', { name: 'Add hello file' })).toBeVisible()
     await expect(page.getByText('Looking at the repo before I add hello.txt.')).toBeVisible()
-    await expect(page.getByLabel('Message the Implementer')).toHaveValue('')
+    await expect(replyBox(page)).toHaveValue('')
 
     // The second message lets the Implementer go on to ask its question.
-    await tabTo(page, page.getByLabel('Message the Implementer'))
+    await tabTo(page, replyBox(page))
     await page.keyboard.type('Go ahead')
     await activate(page, page.getByRole('main').getByRole('button', { name: 'Send' }))
 

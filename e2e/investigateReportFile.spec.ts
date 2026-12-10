@@ -6,6 +6,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 import { addWorkspace } from './addWorkspace'
 import { switchOn } from './switches'
 import { openSettings } from './settings'
+import { openTab } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -95,7 +96,8 @@ test("an Investigate ticket's report is committed on its branch as docs/investig
     const file = `docs/investigations/${today()}-1-why-is-login-slow.md`
     const branch = 'mainbus/1-why-is-login-slow'
 
-    // The ticket view shows the file under the report, with the commit.
+    // The ticket view shows the file under the report, with the commit: in the conversation.
+    await openTab(page, 'Conversation')
     const saved = page.locator('[data-event="report_file"]')
     await expect(saved).toContainText(`Saved as ${file} in commit`)
     await expect(saved).toContainText(`on ${branch}`)
@@ -128,6 +130,7 @@ test('with PRs off the report is still committed on the branch, and nothing is p
     await startInvestigation(page, 'Why is login slow')
 
     const file = `docs/investigations/${today()}-1-why-is-login-slow.md`
+    await openTab(page, 'Conversation')
     await expect(page.locator('[data-event="report_file"]')).toContainText(`Saved as ${file}`)
     expect(git(made.repo, 'show', '--name-only', '--format=', 'mainbus/1-why-is-login-slow').trim()).toBe(file)
     await expect(page.getByRole('link', { name: /PR #/ })).toHaveCount(0)

@@ -6,6 +6,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 import { addWorkspace } from './addWorkspace'
 import { switchOn } from './switches'
 import { openSettings } from './settings'
+import { openTab } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -101,6 +102,7 @@ test('a handoff opens a PR once origin is there: the failure shows with Retry, a
     await expect(page.getByRole('link', { name: 'PR #1' }).first()).toHaveAttribute('href', 'https://github.com/example/repo/pull/1')
     // The notice and its Retry are gone; the thread keeps the record of the failure.
     await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+    await openTab(page, 'Conversation')
     await expect(page.locator('[data-event="pull_request"]')).toHaveText('Pushed mainbus/1-add-the-file and opened PR #1')
     expect(git(origin, 'rev-parse', 'refs/heads/mainbus/1-add-the-file').trim()).toMatch(/^[0-9a-f]{40}$/)
 

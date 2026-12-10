@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { openTab } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -85,6 +86,7 @@ test('a ticket the orchestrator creates after a two-message request keeps both m
     await receipt.getByRole('button', { name: '#1' }).click()
     await expect(page.getByRole('heading', { name: 'Add a contact form' })).toBeVisible()
     expect((await invoke(page, 'workspace.get')).id).toBe(b.id)
+    await openTab(page, 'Brief')
     const words = page.getByRole('region', { name: 'Your words' })
     await expect(words.getByText(ASK, { exact: true })).toBeVisible()
     await expect(words.getByText('website', { exact: true })).toBeVisible()
@@ -94,6 +96,7 @@ test('a ticket the orchestrator creates after a two-message request keeps both m
     await expect(fromAgent.getByText('from orchestrator (reported)')).toBeVisible()
     await expect(fromAgent.getByText(ASK)).toHaveCount(0)
     await expect(words.getByText(summary)).toHaveCount(0)
+    await openTab(page, 'Usage and time')
     await expect(page.getByRole('region', { name: 'Activity' }).getByText('Created by the orchestrator at your request')).toBeVisible()
 
     // It is in website's Backlog.

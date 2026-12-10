@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { openTab } from './ticketPage'
 
 /**
  * When tickets that ran reach Done, the orchestrator gets one review turn for them: it reads what their agents left
@@ -114,9 +115,11 @@ test('two tickets reach Done: one review turn, one follow-up proposed for the ti
 
     // Each ticket's Activity says what the review found.
     await openFromDone(page, 'Alpha')
+    await openTab(page, 'Usage and time')
     await expect(page.getByRole('region', { name: 'Activity' }).getByText('Reviewed by the orchestrator: 1 follow-up proposed')).toBeVisible()
     await page.getByRole('button', { name: /^← .* board$/ }).click()
     await openFromDone(page, 'Beta')
+    await openTab(page, 'Usage and time')
     await expect(page.getByRole('region', { name: 'Activity' }).getByText('Reviewed by the orchestrator: no follow-ups proposed')).toBeVisible()
   } finally {
     await app?.close().catch(() => {})

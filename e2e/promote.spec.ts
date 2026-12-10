@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { openTab } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -61,6 +62,9 @@ test("an Investigate ticket's report is promoted into a Change ticket in Ready w
     await page.getByRole('button', { name: /Why is login slow/ }).click()
     await page.getByRole('button', { name: 'Start', exact: true }).click()
     await expect(page.getByText('Ready for review', { exact: true })).toBeVisible()
+    // A handed-off ticket opens on Outcome, which holds the report; the thread, with the report under it, is on Conversation.
+    await expect(page.getByRole('region', { name: /^(Hand-off|Report) from the/ }).getByRole('heading', { name: 'Findings' })).toBeVisible()
+    await openTab(page, 'Conversation')
     await expect(page.getByRole('region', { name: 'Report' }).getByRole('heading', { name: 'Findings' })).toBeVisible()
     // The thread is still there above the report.
     await expect(page.getByText('Investigator: reading the code.')).toBeVisible()
@@ -79,7 +83,8 @@ test("an Investigate ticket's report is promoted into a Change ticket in Ready w
     await dialog.getByRole('button', { name: 'Make ticket', exact: true }).click()
     await expect(dialog).toBeHidden()
 
-    // The original is Done and now links to the new ticket.
+    // The original is Done and now links to the new ticket (on the Brief tab).
+    await openTab(page, 'Brief')
     await expect(page.getByText('Ticket made from this report:')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Make a ticket from this report', exact: true })).toHaveCount(0)
 
@@ -93,11 +98,13 @@ test("an Investigate ticket's report is promoted into a Change ticket in Ready w
     // The new ticket has the same words and the report, and links back.
     await ready.getByRole('button', { name: /Speed up login/ }).click()
     await expect(page.getByRole('region', { name: 'Your words' }).getByText('Find out why login is slow')).toBeVisible()
+    await openTab(page, 'Brief')
     await expect(page.getByRole('region', { name: 'Investigation report' }).getByRole('heading', { name: 'Findings' })).toBeVisible()
     await expect(page.getByText('Made from the report of')).toBeVisible()
 
     // And back on the original.
     await page.getByRole('button', { name: /#1 Why is login slow/ }).click()
+    await openTab(page, 'Brief')
     await expect(page.getByText('Ticket made from this report:')).toBeVisible()
     // Nothing was committed to the repo's main branch.
     expect(git(repo, 'log', '--format=%s', 'main').trim()).toBe('initial')

@@ -222,6 +222,22 @@ test('a refresh that finds the same board keeps the stored tickets, and an uncha
   off()
 })
 
+test('a refresh keeps the Needs you items, and an unchanged list is not a state change', async () => {
+  const item = { kind: 'question', id: 'd1', decisionId: 'd1', workspaceId: 'w', ticketId: 't', number: 1, title: 'T', role: 'Planner', createdAt: '2026-11-01T10:00:00.000Z', actions: ['option'], question: 'Q?', options: ['A'], recommended: null }
+  mockInvoke.mockResolvedValueOnce({ tickets: [], needsYou: [item] })
+  await useMainbus.getState().refreshBoard()
+  const stored = useMainbus.getState().needsYou
+  expect(stored).toEqual([item])
+
+  mockInvoke.mockResolvedValueOnce({ tickets: [], needsYou: structuredClone([item]) })
+  await useMainbus.getState().refreshBoard()
+  expect(useMainbus.getState().needsYou).toBe(stored)
+
+  mockInvoke.mockResolvedValueOnce({ tickets: [], needsYou: [] })
+  await useMainbus.getState().refreshBoard()
+  expect(useMainbus.getState().needsYou).toEqual([])
+})
+
 describe('recently changed tickets', () => {
   const read = async (...tickets: ReturnType<typeof makeTicket>[]): Promise<void> => {
     mockInvoke.mockResolvedValueOnce({ tickets: structuredClone(tickets) })

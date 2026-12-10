@@ -58,7 +58,7 @@ test('Start anyway sends startAnyway', async () => {
 test('the first-message send asks too, and keeps the text when cancelled', async () => {
   show([{ number: 39, done: false }])
   renderWithMantine(<TicketView />)
-  const box = await screen.findByLabelText('First message (starts the lineup)')
+  const box = await screen.findByLabelText(/^Message the .* \(starts run 1\)$/)
   await userEvent.type(box, 'Begin')
   await userEvent.click(screen.getByRole('button', { name: /^Send/ }))
   const dialog = await screen.findByRole('dialog')

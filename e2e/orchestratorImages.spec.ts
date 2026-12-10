@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Locator } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { openTab } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -107,6 +108,7 @@ test('a screenshot pasted into the orchestrator panel reaches the orchestrator, 
     // 3. The ticket is in Backlog with the screenshot as an attachment.
     const backlog = page.getByRole('region', { name: 'Backlog' })
     await backlog.getByRole('button', { name: /Fix the overlapping header/ }).click()
+    await openTab(page, 'Brief')
     const attachments = page.getByRole('region', { name: 'Attachments' })
     await expect(attachments.getByRole('img', { name: 'bug.png' })).toBeVisible()
     await expect(attachments.getByRole('img', { name: 'bug.png' })).toHaveAttribute('src', /^data:image\/png;base64,/)

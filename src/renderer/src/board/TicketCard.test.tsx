@@ -102,11 +102,12 @@ test('a role the user paused reads Paused; another pause reads the phase', () =>
   expect(screen.queryByText('Paused')).not.toBeInTheDocument()
 })
 
-test('the summary shows only for a Needs you card', () => {
+test('the summary does not show on a Needs you card, which the inbox answers, nor on a Review card', () => {
   const needsYou = makeTicket({}, { column: 'needs_you', phase: 'waiting_on_you', summary: 'Which database?' })
   const review = makeTicket({}, { column: 'review', phase: 'ready_for_review', summary: 'Should stay hidden' })
   const { unmount } = renderWithMantine(<TicketCard ticket={needsYou} onOpen={() => {}} />)
-  expect(screen.getByText('Which database?')).toBeInTheDocument()
+  expect(screen.queryByText('Which database?')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Answer' })).not.toBeInTheDocument()
   unmount()
   renderWithMantine(<TicketCard ticket={review} onOpen={() => {}} />)
   expect(screen.queryByText('Should stay hidden')).not.toBeInTheDocument()
@@ -142,7 +143,7 @@ test('the card is not itself a button: the title is the only tab stop, and no bu
   )
   renderWithMantine(<TicketCard ticket={ticket} onOpen={() => {}} />)
   const buttons = screen.getAllByRole('button')
-  expect(buttons.map((b) => b.textContent)).toEqual(['Open me', 'Answer'])
+  expect(buttons.map((b) => b.textContent)).toEqual(['Open me'])
   for (const b of buttons) expect(b.querySelector('button, a, [role="button"], [tabindex]')).toBeNull()
   expect(screen.getByRole('button', { name: 'Open me' })).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'PR #12' })).toBeInTheDocument()
@@ -248,15 +249,12 @@ describe('accessibility', () => {
     await expectNoAxeViolations()
   })
 
-  test('a Needs you card with its Answer control has no axe violations, closed or open', async () => {
+  test('a Needs you card has no axe violations', async () => {
     const ticket = makeTicket(
       { pendingDecisions: [makeDecision({ recommended: 1 })] },
       { column: 'needs_you', phase: 'waiting_on_you', agentStatus: 'waiting_on_you', summary: 'Which database?' }
     )
     renderWithMantine(<TicketCard ticket={ticket} onOpen={() => {}} />)
-    await expectNoAxeViolations()
-    await userEvent.click(screen.getByRole('button', { name: 'Answer' }))
-    await screen.findByRole('radio', { name: 'SQLite' })
     await expectNoAxeViolations()
   })
 })

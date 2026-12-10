@@ -93,3 +93,35 @@ test('a role handoff in another ticket run does not name the next role', () => {
   const events = [e('i', { kind: 'handoff', summary: 's', outcome: 'done' }), e('i2', { kind: 'role_handoff', from: 'Implementer', to: 'Reviewer' })]
   expect(annotate(events, runs)[0]!.handoffLabel).toBe('Implementer handed off')
 })
+
+describe('fold', () => {
+  const allowed = (runId: string): StoredEvent => e(runId, { kind: 'notice', text: 'Allowed by unattended mode: run pnpm test' })
+  const thinking = (runId: string): StoredEvent => e(runId, { kind: 'thinking', text: null, durationMs: 1000 })
+  const turnEnd = (runId: string): StoredEvent => e(runId, { kind: 'turn_end', ok: true })
+
+  test('a group takes in the unattended-mode notices and the thinking that come while it is open', () => {
+    const events = [call('i', 'a'), allowed('i'), result('i', 'a'), thinking('i'), call('i', 'b'), result('i', 'b')]
+    const notes = annotate(events, runs, { fold: true })
+    expect(notes.map((n) => n.toolGroup)).toEqual([0, 0, undefined, 0, 0, undefined])
+  })
+
+  test('without fold a notice or thinking ends the group, as before', () => {
+    const events = [call('i', 'a'), allowed('i'), call('i', 'b')]
+    const notes = annotate(events, runs)
+    expect(notes.map((n) => n.toolGroup)).toEqual([0, undefined, 2])
+  })
+
+  test('a message, another notice kind, a turn end or another run ends the group', () => {
+    const other = e('i', { kind: 'notice', text: 'Something else' })
+    const events = [call('i', 'a'), message('i'), allowed('i'), call('i', 'b'), turnEnd('i'), thinking('i'), call('i', 'c'), other, call('r', 'd')]
+    const notes = annotate(events, runs, { fold: true })
+    // The notice after the message has no group to join; the thinking after a turn end neither.
+    expect(notes.map((n) => n.toolGroup)).toEqual([0, undefined, undefined, 3, undefined, undefined, 6, undefined, 8])
+  })
+
+  test('a decision card breaks a group', () => {
+    const card = e('i', { kind: 'decision', decisionId: 'd1' })
+    const events = [call('i', 'a'), card, call('i', 'b')]
+    expect(annotate(events, runs, { fold: true }).map((n) => n.toolGroup)).toEqual([0, undefined, 2])
+  })
+})

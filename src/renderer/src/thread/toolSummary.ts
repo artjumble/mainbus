@@ -21,6 +21,15 @@ function hostOf(input: unknown): string | null {
   }
 }
 
+const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
+
+function pathOf(input: unknown): string | null {
+  if (typeof input !== 'object' || input === null) return null
+  const o = input as Record<string, unknown>
+  const p = o.file_path ?? o.notebook_path
+  return typeof p === 'string' ? p : null
+}
+
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 
 /**
@@ -30,13 +39,19 @@ const plural = (n: number, one: string, many: string): string => `${n} ${n === 1
 export function summariseTools(calls: { name: string; input?: unknown }[]): string {
   const counts = new Map<string, number>()
   const hosts = new Set<string>()
+  const files = new Set<string>()
+  let unnamedEdits = 0
   let badUrls = 0
   for (const { name, input } of calls) {
     const bare = name.startsWith(MCP_PREFIX) ? name.slice(MCP_PREFIX.length) : name
     const kind =
       bare === 'Read'
         ? 'read'
-        : bare === 'WebFetch'
+        : bare === 'Bash' || bare === 'PowerShell'
+          ? 'run'
+          : EDIT_TOOLS.has(bare)
+            ? 'write'
+            : bare === 'WebFetch'
           ? 'web'
           : bare === 'WebSearch'
             ? 'websearch'
@@ -51,6 +66,11 @@ export function summariseTools(calls: { name: string; input?: unknown }[]): stri
                     : bare === 'update_ticket'
                       ? 'edit'
                       : 'other'
+    if (kind === 'write') {
+      const path = pathOf(input)
+      if (path === null) unnamedEdits++
+      else files.add(path)
+    }
     if (kind === 'web') {
       const host = hostOf(input)
       if (host === null) badUrls++
@@ -62,6 +82,10 @@ export function summariseTools(calls: { name: string; input?: unknown }[]): stri
     switch (kind) {
       case 'read':
         return `read ${plural(n, 'file', 'files')}`
+      case 'run':
+        return `ran ${plural(n, 'command', 'commands')}`
+      case 'write':
+        return `edited ${plural(files.size + unnamedEdits || n, 'file', 'files')}`
       case 'web': {
         const list = [...hosts]
         if (badUrls === 0 && list.length === 1) return `read ${list[0]}`

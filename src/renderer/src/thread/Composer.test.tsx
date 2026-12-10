@@ -177,3 +177,8 @@ test('with sendWhileWorking, the composer has no axe violations', async () => {
   const { container } = renderWithMantine(<Composer onSend={async () => {}} working onStop={async () => {}} sendWhileWorking label="Message" />)
   await expectNoAxeViolations(container)
 })
+
+test('a label note follows the label, and the accessible name is both', () => {
+  renderWithMantine(<Composer onSend={async () => {}} label="Reply to the Investigator" labelNote="(starts run 3)" />)
+  expect(screen.getByRole('textbox', { name: 'Reply to the Investigator (starts run 3)' })).toBeInTheDocument()
+})

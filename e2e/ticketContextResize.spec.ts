@@ -25,7 +25,7 @@ async function launch(home: string, repo: string, open: boolean): Promise<{ app:
   return { app, page }
 }
 
-test('dragging the ticket view handle widens the left column; the width survives a relaunch', async () => {
+test('dragging the ticket view handle widens the summary column; the width survives a relaunch', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mainbus-e2e-'))
   let app: ElectronApplication | undefined
   try {
@@ -51,28 +51,15 @@ test('dragging the ticket view handle widens the left column; the width survives
       })
     )
     await page.getByText('Resizable ticket').first().click()
-    const separator = page.getByRole('separator', { name: 'Resize ticket details' })
+    const separator = page.getByRole('separator', { name: 'Resize ticket summary' })
     await expect(separator).toHaveAttribute('aria-valuenow', '380')
     const details = page.locator('#ticket-details')
     expect((await details.boundingBox())!.width).toBeCloseTo(380, 0)
 
-    // The left column's scrollbar stays clickable: points on it hit the column, not the handle.
-    const hits = await page.evaluate(() => {
-      const pane = document.querySelector('#ticket-details') as HTMLElement
-      const r = pane.getBoundingClientRect()
-      const scrollbar = pane.offsetWidth - pane.clientWidth
-      const y = r.top + r.height / 2
-      return {
-        scrollbar,
-        scrollable: pane.scrollHeight > pane.clientHeight,
-        onScrollbar: [2, scrollbar / 2, scrollbar - 2].map((dx) => {
-          const el = document.elementFromPoint(r.right - 1 - dx, y)
-          return el?.getAttribute('role') === 'separator' ? 'separator' : pane.contains(el) ? 'pane' : 'other'
-        })
-      }
-    })
-    expect(hits.scrollable).toBe(true)
-    expect(hits.onScrollbar.every((h) => h === 'pane')).toBe(true)
+    // The handle's gutter sits beside the summary column, not over it, so a scrollbar on the column stays clickable.
+    const gutter = (await separator.boundingBox())!
+    const column = (await details.boundingBox())!
+    expect(gutter.x + gutter.width).toBeLessThanOrEqual(column.x + 1)
 
     const box = (await separator.boundingBox())!
     expect(box.width).toBeGreaterThanOrEqual(44)
@@ -80,7 +67,8 @@ test('dragging the ticket view handle widens the left column; the width survives
     const y = box.y + box.height / 2
     await page.mouse.move(x, y)
     await page.mouse.down()
-    await page.mouse.move(x + 60, y, { steps: 10 })
+    // The column is on the right, so dragging left widens it.
+    await page.mouse.move(x - 60, y, { steps: 10 })
     await expect(separator).toHaveAttribute('aria-valuenow', '440')
     await page.mouse.up()
     expect((await details.boundingBox())!.width).toBeCloseTo(440, 0)
@@ -89,11 +77,11 @@ test('dragging the ticket view handle widens the left column; the width survives
     app = undefined
     ;({ app, page } = await launch(home, repo, false))
     await page.getByText('Resizable ticket').first().click()
-    await expect(page.getByRole('separator', { name: 'Resize ticket details' })).toHaveAttribute('aria-valuenow', '440')
+    await expect(page.getByRole('separator', { name: 'Resize ticket summary' })).toHaveAttribute('aria-valuenow', '440')
     expect((await page.locator('#ticket-details').boundingBox())!.width).toBeCloseTo(440, 0)
 
-    await page.getByRole('separator', { name: 'Resize ticket details' }).dblclick()
-    await expect(page.getByRole('separator', { name: 'Resize ticket details' })).toHaveAttribute('aria-valuenow', '380')
+    await page.getByRole('separator', { name: 'Resize ticket summary' }).dblclick()
+    await expect(page.getByRole('separator', { name: 'Resize ticket summary' })).toHaveAttribute('aria-valuenow', '380')
   } finally {
     await app?.close()
     fs.rmSync(tmp, { recursive: true, force: true })

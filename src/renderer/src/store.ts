@@ -3,6 +3,7 @@ import type { BoardTicket, OpenWorkspaceOptions, PrepareOptions, WorkspaceSummar
 import type { ArchiveBatch, ClaudeSetup, Ticket, UnattendedState, UsageState, Workspace } from '../../shared/domain'
 import { modelOptions, setModelOptions, type ModelOption } from '../../shared/models'
 import { invoke, onEngineEvent } from './api'
+import type { NeedsYouItem } from '../../shared/needsYou'
 import { compareRank } from '../../shared/boardOrder'
 import { asOwnChange, isOwnChange } from './board/ownChanges'
 import { displayRank } from './board/reorder'
@@ -27,6 +28,8 @@ interface MainbusState {
   /** The page the window showed last, which it reopens on. */
   lastSettingsPage: SettingsPage
   tickets: BoardTicket[]
+  /** What agents of the focused workspace wait on the user for, oldest first: the Needs you inbox's cards. */
+  needsYou: NeedsYouItem[]
   /** Tickets deleted for good, by id, with their numbers: "#N (deleted)" links read it. */
   deletedTickets: Record<string, number>
   /** False until the focused workspace's board has been read, so an empty board isn't shown as "No tickets yet" meanwhile. */
@@ -243,6 +246,7 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
   settingsPage: null,
   lastSettingsPage: 'appearance',
   tickets: [],
+  needsYou: [],
   deletedTickets: {},
   boardLoaded: false,
   loadError: null,
@@ -334,7 +338,7 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
   async reloadFocused() {
     const workspace = await invoke('workspace.get')
     const changed = workspace?.id !== get().workspace?.id
-    set({ workspace, workspaceLoaded: true, ...(changed ? { currentTicketId: null, offBoardTicket: null, archivedCount: 0, archiveNotice: null, archiveOpen: false, archiveQuery: '', tickets: [], boardLoaded: false, search: '', recentlyChanged: {} } : {})
+    set({ workspace, workspaceLoaded: true, ...(changed ? { currentTicketId: null, offBoardTicket: null, archivedCount: 0, archiveNotice: null, archiveOpen: false, archiveQuery: '', tickets: [], needsYou: [], boardLoaded: false, search: '', recentlyChanged: {} } : {})
     })
     if (!workspace) return
     await get().refreshBoard()
@@ -342,7 +346,8 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
   },
 
   refreshBoard: oneAtATime(async () => {
-    const { tickets, archived, archiveNotice } = await invoke('board.get')
+    const { tickets, archived, archiveNotice, needsYou = [] } = await invoke('board.get')
+    if (!isEqual(get().needsYou, needsYou)) set({ needsYou })
     if (archived !== undefined && archived !== get().archivedCount) set({ archivedCount: archived })
     if ((archiveNotice ?? null)?.id !== get().archiveNotice?.id) set({ archiveNotice: archiveNotice ?? null })
     await followOffBoardTicket(tickets)

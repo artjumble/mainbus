@@ -5,6 +5,7 @@ import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
 import { openSettings } from './settings'
+import { replyBox } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -91,7 +92,7 @@ test('with room for one agent, the second ticket shows Queued and starts when th
 
     // The first ticket's Implementer finishes; the Reviewer hands off at once and it reaches Review.
     await page.getByRole('button', { name: /First ticket/ }).click()
-    await page.getByLabel('Message the Implementer').fill('Go ahead')
+    await replyBox(page).fill('Go ahead')
     await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
     await expect(page.getByText('Ready for review', { exact: true })).toBeVisible()
 

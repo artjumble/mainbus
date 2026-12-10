@@ -27,6 +27,7 @@ import {
 import { VERDICT_LABEL } from '../../shared/criteria'
 import type { AgentEvent, StoredEvent, ThreadEvent, ThreadRun, UsageEvent } from '../../shared/events'
 import { defaultFor, EFFORTS, EXTRA_INSTRUCTIONS_MAX, modelAllowed, resolveModelEffort } from '../../shared/models'
+import { boardLane } from '../../shared/boardOrder'
 import { agentsMayAct, lanesFor, yoursText } from '../../shared/owner'
 import { applyRunSettings } from '../../shared/runSettings'
 import { clockTime } from '../../shared/waiting'
@@ -71,6 +72,7 @@ import { STUCK, STUCK_RULE_TEXT } from '../stuck/config'
 import type { StuckNote } from '../stuck/detector'
 import type { RunObservation } from '../stuck/observation'
 import { isUsageLimitText, limitFromEvent, type UsageLimit } from './usageLimit'
+import { AUTO_ALLOWED } from '../../shared/autoAllowed'
 
 /** What the runner needs of the app-wide usage limit (see UsageGate). */
 export interface UsageHooks {
@@ -289,7 +291,6 @@ const SHUTTING_DOWN = 'Mainbus is shutting down'
 export const USAGE_RESUME_TEXT = 'The usage limit has reset; continue where you left off.'
 const PAUSED_BY_LIMIT = 'Paused by the usage limit: use Resume to continue it now'
 const USAGE_PAUSED_FALLBACK = USAGE_PAUSED_PREFIX + ' resuming'
-const AUTO_ALLOWED = 'Allowed by unattended mode'
 const PR_FAILED = "Couldn't open a PR"
 const PR_SETTING_OFF = 'Turn on "Open a PR when a ticket reaches Review" in the workspace settings first'
 const PR_NOT_IN_REVIEW = 'Only a ticket in Review can be pushed'
@@ -1290,9 +1291,10 @@ export class TicketRunner {
         throw new Error(`#${ticket.number} has a run open; stop it before changing who owns it`)
       }
       if (owner === 'human') {
-        // The ticket stays in the lane it is showing.
+        // The ticket stays in the lane it is showing; the board has no Needs you lane for a ticket of the user's, so a
+        // ticket waiting on an agent's request goes to In progress.
         const shown = (await this.inspect(ticketId, false)).state.column
-        return this.repos.tickets.setOwner(ticketId, owner, { column: shown })
+        return this.repos.tickets.setOwner(ticketId, owner, { column: boardLane(shown) })
       }
       // Handing back: In progress, Needs you and Review are the agents' lanes, so the ticket goes to Ready. An earlier
       // run no longer decides its column; a new run does.

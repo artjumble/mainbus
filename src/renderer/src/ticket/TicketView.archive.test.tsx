@@ -97,7 +97,7 @@ describe('links to archived tickets', () => {
       ]
     })
     useMainbus.setState({ workspace, tickets: [t] })
-    renderWithMantine(<ContextPane ticket={t} events={[]} decisions={[]} />)
+    renderWithMantine(<ContextPane ticket={t} />)
     const list = screen.getByRole('list', { name: 'Blockers' })
     expect(within(list).getByText('(Archived)')).toBeInTheDocument()
     await userEvent.click(within(list).getByRole('button', { name: '#7 Old login' }))
@@ -109,14 +109,14 @@ describe('links to archived tickets', () => {
   test('an archived blocker keeps its name in the picker', () => {
     const t = makeTicket({ id: 'b1', number: 9, blockedBy: [{ id: 'a1', number: 7, title: 'Old login', done: true, wontDo: false, archived: true }] })
     useMainbus.setState({ workspace, tickets: [t] })
-    renderWithMantine(<ContextPane ticket={t} events={[]} decisions={[]} />)
+    renderWithMantine(<ContextPane ticket={t} />)
     expect(within(screen.getByRole('region', { name: 'Blocked by' })).getAllByText(/#7 Old login/).length).toBeGreaterThan(0)
   })
 
   test('the promotion link to an archived ticket opens it, marked archived', async () => {
     const t = makeTicket({ id: 'b1', number: 9, promotedFrom: 'a1', promotion: { from: { id: 'a1', number: 7, title: 'Why slow', archived: true }, to: null } })
     useMainbus.setState({ workspace, tickets: [t] })
-    renderWithMantine(<ContextPane ticket={t} events={[]} decisions={[]} />)
+    renderWithMantine(<ContextPane ticket={t} />)
     expect(screen.getByText(/Made from the report of/)).toHaveTextContent('Made from the report of #7 Why slow (archived)')
     await userEvent.click(screen.getByRole('button', { name: '#7 Why slow' }))
     expect(useMainbus.getState().currentTicketId).toBe('a1')

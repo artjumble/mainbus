@@ -5,6 +5,7 @@ import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
 import type { MainbusApi } from '../src/shared/api'
+import { openTab } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
 
@@ -78,12 +79,15 @@ test('a pasted screenshot reaches every role without a card, one attached mid-ru
     await expect(dialog).toBeHidden()
 
     await page.getByRole('button', { name: /Fix the login page/ }).click()
+    // The attachments are on the Brief tab.
+    await openTab(page, 'Brief')
     const attachments = page.getByRole('region', { name: 'Attachments' })
     await expect(attachments.getByRole('img', { name: 'image.png' })).toBeVisible()
     await expect(attachments.getByRole('img', { name: 'image.png' })).toHaveAttribute('src', /^data:image\/png;base64,/)
 
     // 2. Started, the agent reads the image from the path in its prompt, with no permission card.
     await page.getByRole('button', { name: 'Start', exact: true }).click()
+    await openTab(page, 'Conversation')
     await expect(page.getByText('Planner: I looked at the screenshot.')).toBeVisible()
     const thread = () =>
       page.evaluate(async () => {
@@ -97,10 +101,11 @@ test('a pasted screenshot reaches every role without a card, one attached mid-ru
 
     // 3. A second image pasted while the agent works is attached, and the agent is told where it is.
     await pasteImage(page.locator('body'), 'second.png')
-    await expect(attachments.getByRole('img', { name: 'second.png' })).toBeVisible()
     await expect(page.getByText(/The user attached second\.png: .*second\.png/)).toBeVisible()
     await expect(page.getByText('Planner: I looked at the second image too.')).toBeVisible()
     await expect(page.getByText('Ready for review', { exact: true })).toBeVisible()
+    await openTab(page, 'Brief')
+    await expect(attachments.getByRole('img', { name: 'second.png' })).toBeVisible()
     now = await thread()
     expect(now.decisions).toEqual([])
     expect(now.events.filter((e) => e.event.kind === 'tool_result').map((e) => e.event)).toEqual([
@@ -117,6 +122,7 @@ test('a pasted screenshot reaches every role without a card, one attached mid-ru
     await done.hover()
     await expect(done.getByText('Fix the login page')).toBeVisible()
     await done.getByRole('button', { name: /Fix the login page/ }).click()
+    await openTab(page, 'Brief')
     await expect(attachments.getByRole('img', { name: 'image.png' })).toBeVisible()
     await expect(attachments.getByRole('img', { name: 'second.png' })).toBeVisible()
 
