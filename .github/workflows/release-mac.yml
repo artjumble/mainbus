@@ -83,7 +83,8 @@ jobs:
         run: |
           dmg=$(ls dist/*.dmg | head -n 1)
           xcrun notarytool submit "$dmg" --key "$RUNNER_TEMP/AuthKey.p8" --key-id "$APPLE_API_KEY_ID" \
-            --issuer "$APPLE_API_ISSUER" --wait --output-format json > "$RUNNER_TEMP/notary.json"
+            --issuer "$APPLE_API_ISSUER" --wait --output-format json > "$RUNNER_TEMP/notary.json" || true
+          # A rejection exits non-zero; the status check below prints the log and fails the step.
           status=$(node -p "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).status" "$RUNNER_TEMP/notary.json")
           if [ "$status" != "Accepted" ]; then
             id=$(node -p "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).id" "$RUNNER_TEMP/notary.json")

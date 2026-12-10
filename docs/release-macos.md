@@ -40,7 +40,15 @@ Download the dmg from the draft release (so it carries the quarantine flag), the
 1. Open it and drag the app out. No Gatekeeper warning appears.
 2. Start dictation: the microphone prompt appears, and dictation works.
 3. A notification from a ticket event shows.
-4. `sh scripts/install-stable.sh /path/to/Mainbus.app` installs it, and `~/Library/Application Support/Mainbus/bin/mainbus ticket list` works.
+4. Check the CLI in a throwaway data home, which leaves your real stable install alone. Use the app's path after you dragged it out (or `/Volumes/Mainbus/Mainbus.app` from the mounted dmg):
+
+   ```sh
+   home="$(mktemp -d)/Mainbus"
+   sh scripts/install-stable.sh /path/to/Mainbus.app "$home" 20261210-1200-signed
+   MAINBUS_HOME="$home" "$home/bin/mainbus" ticket list
+   ```
+
+   The build name must look like `yyyymmdd-hhmm-<rev>`. Installing into `~/Library/Application Support/Mainbus` instead makes it your stable build: it replaces `current.txt` and keeps the old build as previous.
 
 Known limit: a copy dragged into /Applications has no `mainbus` command, and Settings > Connect agents can't find a launcher. That is a separate follow-up.
 
