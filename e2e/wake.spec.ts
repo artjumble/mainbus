@@ -47,7 +47,7 @@ async function addAndStart(page: Page, title: string): Promise<void> {
   await page.getByRole('button', { name: 'New ticket' }).click()
   await page.getByLabel('Title').fill(title)
   await page.getByLabel('In your words').fill(`Do ${title}`)
-  await page.getByRole('button', { name: 'Create' }).click()
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
   await page.getByRole('button', { name: new RegExp(title) }).click()
   await page.getByRole('button', { name: 'Start', exact: true }).click()
 }

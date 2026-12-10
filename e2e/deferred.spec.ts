@@ -50,7 +50,7 @@ test('a decision put off with Later… > Tomorrow leaves Needs you, and is back 
     await page.getByRole('button', { name: 'New ticket' }).click()
     await page.getByLabel('Title').fill('Add hello file')
     await page.getByLabel('In your words').fill('Add hello.txt')
-    await page.getByRole('button', { name: 'Create' }).click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
     await page.getByRole('button', { name: /Add hello file/ }).click()
     await replyBox(page).fill('Please add hello.txt')
     await page.getByRole('main').getByRole('button', { name: 'Send' }).click()

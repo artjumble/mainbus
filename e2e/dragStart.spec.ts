@@ -46,7 +46,7 @@ test('dragging a Backlog card into In progress proposes a start in the panel; th
     await page.getByRole('button', { name: 'New ticket' }).click()
     await page.getByLabel('Title').fill('Add hello file')
     await page.getByLabel('In your words').fill('Add hello.txt')
-    await page.getByRole('button', { name: 'Create' }).click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
     const backlog = page.getByRole('region', { name: 'Backlog' })
     await expect(backlog.getByRole('button', { name: /Add hello file/ })).toBeVisible()
 

@@ -61,7 +61,7 @@ for (const size of WINDOW_SIZES) {
       await page.getByRole('button', { name: 'New ticket' }).click()
       await page.getByLabel('Title').fill('Add hello file')
       await page.getByLabel('In your words').fill('Add hello.txt')
-      await page.getByRole('button', { name: 'Create' }).click()
+      await page.getByRole('button', { name: 'Create', exact: true }).click()
 
       // 2. Open it, send a first message. The scripted Planner hands off on it; the Implementer then waits for a
       //    second message, so "Add hello file is implementing" holds steadily until we send it.

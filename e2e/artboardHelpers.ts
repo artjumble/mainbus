@@ -134,11 +134,12 @@ export async function createTicket(page: Page, ticket: NewTicket): Promise<void>
   await page.getByRole('button', { name: 'New ticket' }).first().click()
   await page.getByLabel('Title').fill(ticket.title)
   await page.getByLabel('In your words').fill(ticket.intent ?? ticket.title)
+  await page.getByRole('button', { name: 'More options', exact: true }).click()
   if (ticket.spec) await page.getByLabel('Spec').fill(ticket.spec)
   if (ticket.criteria) await page.getByLabel('Acceptance criteria').fill(ticket.criteria.join('\n'))
   if (ticket.labels) await page.getByLabel('Labels').fill(ticket.labels)
   if (ticket.column) await page.getByLabel('Column').selectOption(ticket.column)
-  await page.getByRole('button', { name: 'Create ticket' }).click()
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(page.getByRole('button', { name: new RegExp(ticket.title) })).toBeVisible()
 }
 

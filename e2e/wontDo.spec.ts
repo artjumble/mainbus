@@ -48,14 +48,15 @@ test("Delete… closes a ticket as Won't do; its dependents stay blocked until r
     await page.getByRole('button', { name: 'New ticket' }).click()
     await page.getByLabel('Title').fill('Old plan')
     await page.getByLabel('In your words').fill('Old plan')
-    await page.getByRole('button', { name: 'Create' }).click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
     await page.getByRole('button', { name: 'New ticket' }).click()
     await page.getByLabel('Title').fill('Follow-up')
     await page.getByLabel('In your words').fill('Follow-up')
+    await page.getByRole('button', { name: 'More options', exact: true }).click()
     await page.getByLabel('Column').selectOption('ready')
     await page.getByRole('combobox', { name: /Blocked by/ }).click()
     await page.getByRole('option', { name: '#1 Old plan' }).click()
-    await page.getByRole('button', { name: 'Create' }).click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
     await expect(column('Ready').getByText('Waits on #1')).toBeVisible()
 
     // Delete… on #1 opens the dialog: Cancel is focused, and #2 is listed with an unchecked box.

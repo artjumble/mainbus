@@ -47,7 +47,7 @@ test('the orchestrator proposes starting a Backlog ticket; the user drops the Pl
     await page.getByRole('button', { name: 'New ticket' }).click()
     await page.getByLabel('Title').fill('Add hello file')
     await page.getByLabel('In your words').fill('Add hello.txt')
-    await page.getByRole('button', { name: 'Create' }).click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
     const backlog = page.getByRole('region', { name: 'Backlog' })
     await expect(backlog.getByRole('button', { name: /Add hello file/ })).toBeVisible()
 

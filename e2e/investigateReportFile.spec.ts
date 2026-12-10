@@ -49,10 +49,10 @@ async function launch(home: string, repo: string): Promise<{ app: ElectronApplic
 
 async function startInvestigation(page: Page, title: string): Promise<void> {
   await page.getByRole('button', { name: 'New ticket' }).click()
-  await page.getByRole('radio', { name: /^Investigate/ }).check()
+  await page.getByRole('dialog', { name: /New ticket/ }).getByText('Investigate', { exact: true }).click()
   await page.getByLabel('Title').fill(title)
   await page.getByLabel('In your words').fill('Find out why login is slow')
-  await page.getByRole('button', { name: 'Create' }).click()
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
   await page.getByRole('button', { name: new RegExp(title) }).click()
   await page.getByRole('button', { name: 'Start', exact: true }).click()
   await expect(page.getByText('Ready for review', { exact: true })).toBeVisible()

@@ -86,7 +86,7 @@ async function createTicket(page: Page, title: string, words: string, opener: Lo
   await page.keyboard.press('Tab')
   await expect(page.getByLabel('In your words')).toBeFocused()
   await page.keyboard.type(words)
-  await activate(page, page.getByRole('button', { name: 'Create' }))
+  await activate(page, page.getByRole('button', { name: 'Create', exact: true }))
   await expect(page.getByRole('dialog', { name: 'New ticket' })).toBeHidden()
 }
 

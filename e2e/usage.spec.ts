@@ -49,7 +49,7 @@ test("a ticket's view shows its usage and where its time went, per role, after i
     await page.getByRole('button', { name: 'New ticket' }).click()
     await page.getByLabel('Title').fill('Add hello')
     await page.getByLabel('In your words').fill('Add hello.txt')
-    await page.getByRole('button', { name: 'Create' }).click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
     await page.getByRole('region', { name: 'Backlog' }).getByText('Add hello').click()
     await page.getByRole('button', { name: 'Start', exact: true }).click()
     await page.getByRole('button', { name: /^← .* board$/ }).click()

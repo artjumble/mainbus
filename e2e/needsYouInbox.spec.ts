@@ -68,7 +68,7 @@ for (const theme of ['light', 'night-owl'] as const) {
         await page.getByRole('button', { name: 'New ticket' }).click()
         await page.getByLabel('Title').fill(title)
         await page.getByLabel('In your words').fill('Add hello.txt')
-        await page.getByRole('button', { name: 'Create' }).click()
+        await page.getByRole('button', { name: 'Create', exact: true }).click()
         await page.getByRole('button', { name: new RegExp(title) }).click()
         await page.getByLabel('First message (starts the lineup)').fill('Please start')
         await page.getByRole('main').getByRole('button', { name: 'Send' }).click()

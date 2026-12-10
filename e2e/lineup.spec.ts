@@ -169,7 +169,7 @@ test.describe('one app for the run tests', () => {
     await page.getByRole('button', { name: 'New ticket' }).click()
     await page.getByLabel('Title').fill('Add hello file')
     await page.getByLabel('In your words').fill('Add hello.txt')
-    await page.getByRole('button', { name: 'Create' }).click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
     await page.getByRole('button', { name: /Add hello file/ }).click()
 
     // Before the first run the strip shows the workspace lineup, none of it started.
@@ -221,7 +221,7 @@ test.describe('one app for the run tests', () => {
     await page.getByRole('button', { name: 'New ticket' }).click()
     await page.getByLabel('Title').fill('Add bye file')
     await page.getByLabel('In your words').fill('Add hello.txt')
-    await page.getByRole('button', { name: 'Create' }).click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
     await page.getByRole('button', { name: /Add bye file/ }).click()
 
     await page.getByRole('button', { name: 'Run settings…' }).click()
@@ -299,8 +299,9 @@ test('the Reviewer ticks a criterion and hands a problem back once, and the tick
     await page.getByRole('button', { name: 'New ticket' }).click()
     await page.getByLabel('Title').fill('Add hello file')
     await page.getByLabel('In your words').fill('Add hello.txt')
+    await page.getByRole('button', { name: 'More options', exact: true }).click()
     await page.getByLabel('Acceptance criteria').fill('hello.txt exists\nIt ends with a newline')
-    await page.getByRole('button', { name: 'Create' }).click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
     await page.getByRole('button', { name: /Add hello file/ }).click()
     await page.getByRole('button', { name: 'Start', exact: true }).click()
 
@@ -354,7 +355,7 @@ for (const size of WINDOW_SIZES) {
       await page.getByRole('button', { name: 'New ticket' }).click()
       await page.getByLabel('Title').fill('Add hello file')
       await page.getByLabel('In your words').fill('Add hello.txt')
-      await page.getByRole('button', { name: 'Create' }).click()
+      await page.getByRole('button', { name: 'Create', exact: true }).click()
       await page.getByRole('button', { name: /Add hello file/ }).click()
       await page.getByRole('button', { name: 'Start', exact: true }).click()
       await expect(page.getByText('Planner: reading the ticket.')).toBeVisible()

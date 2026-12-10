@@ -172,8 +172,9 @@ async function createTicket(page: Page, title: string, column?: 'ready'): Promis
   await page.getByRole('button', { name: 'New ticket' }).click()
   await page.getByLabel('Title').fill(title)
   await page.getByLabel('In your words').fill('Add hello.txt')
+  await page.getByRole('button', { name: 'More options', exact: true }).click()
   if (column) await page.getByLabel('Column').selectOption(column)
-  await page.getByRole('button', { name: 'Create' }).click()
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(page.getByRole('dialog', { name: 'New ticket' })).toBeHidden()
 }
 

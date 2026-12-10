@@ -29,8 +29,13 @@ beforeEach(() => {
   })
 })
 
-const create = (): HTMLElement => screen.getByRole('button', { name: 'Create ticket' })
-const presetSelect = (): Promise<HTMLElement> => screen.findByLabelText('Preset')
+const create = (): HTMLElement => screen.getByRole('button', { name: 'Create' })
+const presetSelect = async (): Promise<HTMLElement> => {
+  const select = await screen.findByLabelText('Preset')
+  const toggle = screen.getByRole('button', { name: 'More options' })
+  if (toggle.getAttribute('aria-expanded') === 'false') await userEvent.click(toggle)
+  return select
+}
 
 async function fill(): Promise<void> {
   await userEvent.type(screen.getByLabelText(/Title/), 'Document the API')

@@ -5,7 +5,7 @@ import { useMainbus } from '../store'
 import { expectNoAxeViolations, PNG_BYTES, pngFile, renderWithMantine, svgFile, transfer } from '../test-utils'
 import { NewTicketModal } from './NewTicketModal'
 
-vi.mock('../api', () => ({ invoke: vi.fn(), onEngineEvent: vi.fn(), openFolder: vi.fn() }))
+vi.mock('../api', () => ({ invoke: vi.fn(), onEngineEvent: vi.fn(), openFolder: vi.fn(), isSetupRequired: () => false }))
 
 const mockInvoke = invoke as unknown as ReturnType<typeof vi.fn>
 const initial = useMainbus.getState()
@@ -26,7 +26,7 @@ async function fill(field: HTMLElement, text: string): Promise<void> {
   await userEvent.paste(text)
 }
 
-const create = (): HTMLElement => screen.getByRole('button', { name: 'Create ticket' })
+const create = (): HTMLElement => screen.getByRole('button', { name: 'Create' })
 
 test('NewTicketModal requires title and "In your words"', async () => {
   renderWithMantine(<NewTicketModal opened onClose={() => {}} />)
@@ -70,6 +70,7 @@ test('Create sends the intent unchanged and one criterion per non-blank line', a
 
 test('the Column select defaults to Backlog; choosing Ready creates the ticket in Ready', async () => {
   renderWithMantine(<NewTicketModal opened onClose={() => {}} />)
+  await userEvent.click(screen.getByRole('button', { name: 'More options' }))
   expect(screen.getByLabelText('Column')).toHaveValue('backlog')
   await fill(screen.getByLabelText(/Title/), 'T')
   await fill(screen.getByLabelText(/In your words/), 'W')
@@ -80,19 +81,17 @@ test('the Column select defaults to Backlog; choosing Ready creates the ticket i
   )
 })
 
-test('Labels are comma separated, and the start-when-ready option is sent only when ticked', async () => {
+test('Labels are comma separated, and no start-when-ready is sent', async () => {
   renderWithMantine(<NewTicketModal opened onClose={() => {}} />)
   await fill(screen.getByLabelText(/Title/), 'T')
   await fill(screen.getByLabelText(/In your words/), 'W')
   await fill(screen.getByLabelText('Labels'), 'csv, export, ')
-  await userEvent.click(screen.getByLabelText("Ask the orchestrator to start an agent once it's in Ready"))
   await userEvent.click(create())
   await vi.waitFor(() =>
-    expect(mockInvoke).toHaveBeenCalledWith(
-      'ticket.create',
-      expect.objectContaining({ labels: ['csv', 'export'], column: 'backlog', startWhenReady: true })
-    )
+    expect(mockInvoke).toHaveBeenCalledWith('ticket.create', expect.objectContaining({ labels: ['csv', 'export'], column: 'backlog' }))
   )
+  expect(mockInvoke.mock.calls.find(([c]) => c === 'ticket.create')![1]).not.toHaveProperty('startWhenReady')
+  expect(mockInvoke).not.toHaveBeenCalledWith('agent.start', expect.anything(), expect.anything())
 })
 
 test('the fields have placeholders saying what goes in them', () => {
@@ -129,6 +128,8 @@ test('the open modal has no axe violations, empty or filled in', async () => {
   await expectNoAxeViolations()
   await fill(screen.getByLabelText(/Title/), 'Add dark mode')
   await expectNoAxeViolations()
+  await userEvent.click(screen.getByRole('button', { name: 'More options' }))
+  await expectNoAxeViolations()
 })
 
 test('images picked, dropped or pasted are shown and saved with the ticket on Create; a refused one is not', async () => {
@@ -136,6 +137,7 @@ test('images picked, dropped or pasted are shown and saved with the ticket on Cr
   const { baseElement } = renderWithMantine(<NewTicketModal opened onClose={onClose} />)
   await fill(screen.getByLabelText(/Title/), 'Fix the header')
   await fill(screen.getByLabelText(/In your words/), 'Like the picture')
+  await userEvent.click(screen.getByRole('button', { name: 'More options' }))
 
   const input = baseElement.querySelector('input[type="file"]') as HTMLInputElement
   await userEvent.upload(input, pngFile('picked.png'))
@@ -165,8 +167,6 @@ test('images picked, dropped or pasted are shown and saved with the ticket on Cr
   expect(onClose).toHaveBeenCalled()
 })
 
-const ASK = "Ask the orchestrator to start an agent once it's in Ready"
-
 test('the Owner choice defaults to Agents and sends no owner', async () => {
   renderWithMantine(<NewTicketModal opened onClose={() => {}} />)
   expect(screen.getByRole('radio', { name: /^Agents/ })).toBeChecked()
@@ -176,11 +176,11 @@ test('the Owner choice defaults to Agents and sends no owner', async () => {
   expect(mockInvoke.mock.calls.find(([c]) => c === 'ticket.create')![1]).not.toHaveProperty('owner')
 })
 
-test('Me sends owner human, hides the start-when-ready option and keeps the kind', async () => {
+test('Me sends owner human, hides Create and start and keeps the kind', async () => {
   renderWithMantine(<NewTicketModal opened onClose={() => {}} />)
-  expect(screen.getByLabelText(ASK)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Create and start' })).toBeInTheDocument()
   await userEvent.click(screen.getByRole('radio', { name: /^Me/ }))
-  expect(screen.queryByLabelText(ASK)).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Create and start' })).not.toBeInTheDocument()
   await fill(screen.getByLabelText(/Title/), 'Check on a Mac')
   await fill(screen.getByLabelText(/In your words/), 'Try it')
   await userEvent.click(create())
@@ -200,4 +200,116 @@ test('Me hides the Preset choice', async () => {
   expect(await screen.findByLabelText('Preset')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('radio', { name: /^Me/ }))
   expect(screen.queryByLabelText('Preset')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^Run preset/ })).not.toBeInTheDocument()
+})
+
+const openMore = (): Promise<void> => userEvent.click(screen.getByRole('button', { name: 'More options' }))
+
+test('the title names the workspace', () => {
+  useMainbus.setState({ workspace: { id: 'w', name: 'shop' } as never })
+  renderWithMantine(<NewTicketModal opened onClose={() => {}} />)
+  expect(screen.getByText('New ticket in shop')).toBeInTheDocument()
+})
+
+test('each switch shows help for the selected option only', async () => {
+  renderWithMantine(<NewTicketModal opened onClose={() => {}} />)
+  expect(screen.getByText(/Agents work it through the lineup/)).toBeInTheDocument()
+  expect(screen.queryByText(/A task you do yourself/)).not.toBeInTheDocument()
+  expect(screen.getByText(/change code on the ticket's own branch/)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('radio', { name: /^Me/ }))
+  await userEvent.click(screen.getByRole('radio', { name: /^Investigate/ }))
+  expect(screen.getByText(/A task you do yourself/)).toBeInTheDocument()
+  expect(screen.queryByText(/Agents work it through the lineup/)).not.toBeInTheDocument()
+  expect(screen.getByText(/writes a report; changes no code/)).toBeInTheDocument()
+  expect(screen.queryByText(/change code on the ticket's own branch/)).not.toBeInTheDocument()
+})
+
+test('More options starts collapsed with chips; a chip opens it and focuses its field', async () => {
+  renderWithMantine(<NewTicketModal opened onClose={() => {}} />)
+  const toggle = screen.getByRole('button', { name: 'More options' })
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.getByRole('button', { name: 'Column: Backlog' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Labels' }))
+  expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await vi.waitFor(() => expect(screen.getByLabelText('Labels')).toHaveFocus())
+})
+
+test('chips show the values set in More options', async () => {
+  renderWithMantine(<NewTicketModal opened onClose={() => {}} />)
+  await openMore()
+  await fill(screen.getByLabelText(/Acceptance criteria/), 'a\nb')
+  await userEvent.selectOptions(screen.getByLabelText('Column'), 'Ready')
+  await fill(screen.getByLabelText('Labels'), 'x, y')
+  await userEvent.upload(document.querySelector('input[type="file"]') as HTMLInputElement, pngFile('p.png'))
+  await screen.findByRole('img', { name: 'p.png' })
+  await openMore()
+  expect(screen.getByRole('button', { name: 'Acceptance criteria: 2' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Column: Ready' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Labels: x, y' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Images: 1' })).toBeInTheDocument()
+})
+
+test('Blocked by shows the chosen ticket numbers on its chip', async () => {
+  useMainbus.setState({ tickets: [{ id: 't1', number: 7, title: 'Base', manualColumn: 'backlog' } as never] })
+  renderWithMantine(<NewTicketModal opened onClose={() => {}} />)
+  await openMore()
+  await userEvent.click(screen.getByRole('combobox', { name: /Blocked by/ }))
+  await userEvent.click(await screen.findByRole('option', { name: /#7 Base/ }))
+  await openMore()
+  expect(screen.getByRole('button', { name: 'Blocked by #7' })).toBeInTheDocument()
+})
+
+async function readyToCreate(): Promise<void> {
+  await fill(screen.getByLabelText(/Title/), 'T')
+  await fill(screen.getByLabelText(/In your words/), 'W')
+}
+
+test('Create and start creates the ticket, starts it, and closes', async () => {
+  const onClose = vi.fn()
+  mockInvoke.mockImplementation(async (command: string) => {
+    if (command === 'preset.list' || command === 'lineup.get') return []
+    if (command === 'ticket.create') return { id: 'new1', number: 5 }
+    return {}
+  })
+  renderWithMantine(<NewTicketModal opened onClose={onClose} />)
+  await readyToCreate()
+  await userEvent.click(screen.getByRole('button', { name: 'Create and start' }))
+  await vi.waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('agent.start', 'new1', undefined))
+  expect(onClose).toHaveBeenCalled()
+})
+
+test('Create and start with an open blocker asks first; Cancel creates nothing, Start anyway starts', async () => {
+  useMainbus.setState({ tickets: [{ id: 't1', number: 7, title: 'Base', manualColumn: 'backlog' } as never] })
+  mockInvoke.mockImplementation(async (command: string) => {
+    if (command === 'preset.list' || command === 'lineup.get') return []
+    if (command === 'ticket.create') return { id: 'new1', number: 5 }
+    return {}
+  })
+  renderWithMantine(<NewTicketModal opened onClose={() => {}} />)
+  await readyToCreate()
+  await openMore()
+  await userEvent.click(screen.getByRole('combobox', { name: /Blocked by/ }))
+  await userEvent.click(await screen.findByRole('option', { name: /#7 Base/ }))
+  await userEvent.click(screen.getByRole('button', { name: 'Create and start' }))
+  expect(await screen.findByText(/Start anyway\?/)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(mockInvoke).not.toHaveBeenCalledWith('ticket.create', expect.anything())
+  await userEvent.click(screen.getByRole('button', { name: 'Create and start' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Start anyway' }))
+  await vi.waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('agent.start', 'new1', { startAnyway: true }))
+})
+
+test('a failed start after a good create closes the dialog and says the ticket was created', async () => {
+  const onClose = vi.fn()
+  mockInvoke.mockImplementation(async (command: string) => {
+    if (command === 'preset.list' || command === 'lineup.get') return []
+    if (command === 'ticket.create') return { id: 'new1', number: 5 }
+    if (command === 'agent.start') throw new Error('No slot')
+    return {}
+  })
+  renderWithMantine(<NewTicketModal opened onClose={onClose} />)
+  await readyToCreate()
+  await userEvent.click(screen.getByRole('button', { name: 'Create and start' }))
+  expect(await screen.findByText('Created #5, but could not start it')).toBeInTheDocument()
+  expect(onClose).toHaveBeenCalled()
 })

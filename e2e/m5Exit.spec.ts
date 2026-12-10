@@ -60,7 +60,7 @@ for (const size of WINDOW_SIZES) {
       await page.getByRole('button', { name: 'New ticket' }).click()
       await page.getByLabel('Title').fill('Alpha')
       await page.getByLabel('In your words').fill('Fix the flaky test')
-      await page.getByRole('button', { name: 'Create' }).click()
+      await page.getByRole('button', { name: 'Create', exact: true }).click()
       await page.getByRole('button', { name: /Alpha/ }).click()
       await page.getByRole('button', { name: 'Start', exact: true }).click()
 

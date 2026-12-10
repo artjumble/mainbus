@@ -312,32 +312,21 @@ themedOnly('Creating a ticket: the New ticket dialog, then drafted tickets with 
   await withArtboard({ fixture: 'e2e/fixtures/orchestrator-drafting.json', size: SCREEN }, async ({ page }) => {
     await page.getByRole('button', { name: 'New ticket' }).first().click()
     const dialog = page.getByRole('dialog', { name: 'New ticket' })
-    await expect(dialog.getByText('web-app')).toBeVisible()
-    for (const label of ['Title', 'In your words', 'Spec', 'Acceptance criteria', 'Labels', 'Column']) {
+    await expect(dialog.getByText('New ticket in web-app')).toBeVisible()
+    for (const label of ['Title', 'In your words']) {
+      await expect(dialog.getByLabel(label).first()).toBeVisible()
+    }
+    await expect(dialog.getByPlaceholder('What needs doing')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Create', exact: true })).toBeDisabled()
+    await expect(dialog.getByRole('button', { name: 'Create and start' })).toBeDisabled()
+    await dialog.getByRole('button', { name: 'More options', exact: true }).click()
+    for (const label of ['Spec', 'Acceptance criteria', 'Labels', 'Column']) {
       await expect(dialog.getByLabel(label).first()).toBeVisible()
     }
     await expect(dialog.getByLabel('Column')).toHaveValue('backlog')
-    await expect(dialog.getByLabel("Ask the orchestrator to start an agent once it's in Ready")).toBeVisible()
-    await expect(dialog.getByPlaceholder('What needs doing')).toBeVisible()
-    await expect(dialog.getByRole('button', { name: 'Create ticket' })).toBeDisabled()
-    // Both rects are read in one go, since the dialog may still be easing in between two separate reads.
-    const rects = (name: string): Promise<{ input: DOMRect; label: DOMRect }> =>
-      dialog.getByLabel(name).first().evaluate((el) => {
-        const input = el as HTMLInputElement
-        return { input: input.getBoundingClientRect(), label: input.labels![0].getBoundingClientRect() }
-      })
-    const centre = (r: DOMRect): number => r.y + r.height / 2
-    for (const name of ['Change', 'Investigate', "Ask the orchestrator to start an agent once it's in Ready"]) {
-      const { input, label } = await rects(name)
-      expect(Math.abs(centre(input) - centre(label))).toBeLessThan(2)
-    }
-    const both = await dialog.evaluate((el) => {
-      const radios = Array.from(el.querySelectorAll<HTMLInputElement>('input[type=radio]'))
-      return radios.map((r) => r.getBoundingClientRect().y)
-    })
-    expect(Math.abs(both[0] - both[1])).toBeLessThan(1)
+    await dialog.getByRole('button', { name: 'More options', exact: true }).click()
     await shot(page, 'creating-a-ticket-dialog')
-    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await dialog.getByRole('button', { name: 'Close' }).click()
 
     const panel = panelOf(page)
     const box = panel.getByRole('textbox', { name: 'Message the orchestrator' })

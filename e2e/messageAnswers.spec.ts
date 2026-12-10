@@ -42,7 +42,7 @@ test('a message that answers the agent\'s question settles the card everywhere a
     await page.getByRole('button', { name: 'New ticket' }).click()
     await page.getByLabel('Title').fill('Alpha')
     await page.getByLabel('In your words').fill('Add hello.txt')
-    await page.getByRole('button', { name: 'Create' }).click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
     await page.getByRole('button', { name: /Alpha/ }).click()
     await replyBox(page).fill('Please add hello.txt')
     await page.getByRole('main').getByRole('button', { name: 'Send' }).click()

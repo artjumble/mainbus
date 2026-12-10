@@ -58,7 +58,7 @@ test("a Backlog ticket's saved run settings are what unattended mode starts it w
     await page.getByRole('button', { name: 'New ticket' }).click()
     await page.getByLabel('Title').fill('Add hello file')
     await page.getByLabel('In your words').fill('Add hello.txt')
-    await page.getByRole('button', { name: 'Create' }).click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
     const backlog = page.getByRole('region', { name: 'Backlog' })
     await backlog.getByText('Add hello file').click()
 

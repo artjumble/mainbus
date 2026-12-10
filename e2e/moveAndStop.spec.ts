@@ -43,8 +43,9 @@ test('Move and stop ends a working agent and moves the ticket', async () => {
     await page.getByRole('button', { name: 'New ticket' }).click()
     await page.getByLabel('Title').fill('Busy ticket')
     await page.getByLabel('In your words').fill('Busy ticket')
+    await page.getByRole('button', { name: 'More options', exact: true }).click()
     await page.getByLabel('Column').selectOption('ready')
-    await page.getByRole('button', { name: 'Create' }).click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
     await expect(column('Ready').getByText('Busy ticket')).toBeVisible()
 
     await page.getByRole('button', { name: /Busy ticket/ }).click()
