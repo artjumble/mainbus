@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { doneLink } from './doneHelpers'
 import { switchOn } from './switches'
 import { openSettings } from './settings'
 import { openTab } from './ticketPage'
@@ -95,10 +96,7 @@ test('a ticket that clashes with a merged migration shows Conflicts with main, a
     git(repo, 'push', 'origin', `${branchA}:main`)
     await page.getByRole('button', { name: /Add migration A/ }).click({ button: 'right' })
     await page.getByRole('menuitem', { name: 'Move to Done' }).click()
-    await expect(page.getByRole('region', { name: 'Done' })).toContainText('1')
-    await page.mouse.move(700, 2)
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
-    await expect(page.getByRole('region', { name: 'Done' })).toHaveAttribute('data-expanded', 'false')
+    await expect(doneLink(page)).toHaveText(/^Done 1 /)
 
     // B now clashes with main: its card says so, and its view lists the file.
     const review = page.getByRole('region', { name: 'Review' })

@@ -104,7 +104,7 @@ test('an empty thread invites the first message', async () => {
   expect(EMPTY_TEXT).toBe("Ask me to draft tickets, or about what's happening on the board.")
 })
 
-test('the header says which workspace is focused, and the Fleet line counts agents across all of them', async () => {
+test('the header says which workspace is focused, and the panel no longer carries the fleet line', async () => {
   history()
   useMainbus.setState({
     workspace,
@@ -116,7 +116,7 @@ test('the header says which workspace is focused, and the Fleet line counts agen
   renderWithMantine(<Panel />)
   await screen.findByText(EMPTY_TEXT)
   expect(screen.getByText(`All workspaces · focused on ${workspace.name}`)).toBeInTheDocument()
-  expect(screen.getByText('Fleet: 3 working · 1 need you · 3 idle')).toBeInTheDocument()
+  expect(screen.queryByText(/Fleet:/)).toBeNull()
   expect(screen.getByRole('textbox', { name: 'Message the orchestrator' })).toHaveAttribute(
     'placeholder',
     'Ask for status, create tickets, start or stop agents'

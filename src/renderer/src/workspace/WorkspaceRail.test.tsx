@@ -4,7 +4,7 @@ import type { BaseBranchChoice, BaseBranchWarning, WorkspaceSummary } from '../.
 import { invoke, openFolder } from '../api'
 import { useMainbus } from '../store'
 import { expectNoAxeViolations, renderWithMantine, workspace } from '../test-utils'
-import { railStatus, WorkspaceRail } from './WorkspaceRail'
+import { RAIL_WIDTH, railStatus, WorkspaceRail } from './WorkspaceRail'
 
 vi.mock('../api', () => ({
   invoke: vi.fn(),
@@ -405,7 +405,7 @@ describe('collapsed and expanded', () => {
       await act(() => vi.advanceTimersByTimeAsync(160))
       expect(navOf()).toHaveAttribute('data-expanded', 'true')
       expect(screen.getByRole('button', { name: 'Options for alpha-repo' })).toBeInTheDocument()
-      expect(navOf()).toHaveTextContent('+ Add workspace')
+      expect(navOf()).toHaveTextContent('Add workspace')
       expect(navOf().querySelectorAll('[data-rail-status]')).toHaveLength(2)
 
       fireEvent.pointerLeave(navOf())
@@ -597,4 +597,30 @@ test('there is no Insights button with no workspace', () => {
   useMainbus.setState({ workspaces: [] })
   renderWithMantine(<WorkspaceRail />)
   expect(screen.queryByRole('button', { name: 'Insights' })).not.toBeInTheDocument()
+})
+
+describe('the rail as tiles', () => {
+  test('is 64 px wide in the layout, with 40 px tiles, a ring on the current one only, and short labels under the bottom icons', () => {
+    engine()
+    renderWithMantine(<WorkspaceRail />)
+    expect(RAIL_WIDTH).toBe(64)
+    const nav = screen.getByRole('navigation', { name: 'Workspaces' })
+    const tiles = [...nav.querySelectorAll<HTMLElement>('[data-initials]')]
+    expect(tiles.length).toBeGreaterThan(1)
+    for (const t of tiles) {
+      expect(t.style.width).toBe('40px')
+      expect(t.style.height).toBe('40px')
+    }
+    const current = within(nav).getByRole('button', { current: true })
+    expect(current.querySelector<HTMLElement>('[data-initials]')!.style.boxShadow).toContain('--mainbus-link')
+    const others = tiles.filter((t) => !current.contains(t))
+    for (const t of others) expect(t.style.boxShadow).toBe('')
+    // The current workspace has no grey row fill while collapsed.
+    expect(current.style.background).toBe('')
+    for (const [name, text] of [['Add workspace', 'Add'], ['Insights', 'Insights'], ['Settings', 'Settings']]) {
+      const button = within(nav).getByRole('button', { name })
+      expect(button).toHaveTextContent(text!)
+      expect(button.querySelector('svg')).not.toBeNull()
+    }
+  })
 })

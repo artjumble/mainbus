@@ -14,7 +14,7 @@ import { createTicket, makeRepo } from './artboardHelpers'
 const root = path.resolve(import.meta.dirname, '..')
 const column = (page: Page, name: string) => page.getByRole('region', { name, exact: true })
 
-test('on the empty board every column title and count lines up with the count of the Done strip', async () => {
+test('on the empty board every column title and count lines up on one line', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mainbus-e2e-'))
   let app: ElectronApplication | undefined
   try {
@@ -36,7 +36,7 @@ test('on the empty board every column title and count lines up with the count of
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 640))
     await addWorkspace(page)
     // The placeholder lanes are aria-hidden, so read them from the DOM: the vertical centre of each count, and of each title.
-    await expect(page.locator('[data-lane]')).toHaveCount(5)
+    await expect(page.locator('[data-lane]')).toHaveCount(4)
     const centres = await page.evaluate(() => {
       const mid = (el: Element): number => {
         const b = el.getBoundingClientRect()
@@ -49,7 +49,7 @@ test('on the empty board every column title and count lines up with the count of
         return [count ? mid(count) : null, horizontal && h3 ? mid(h3) : null].filter((y): y is number => y !== null)
       })
     })
-    expect(centres.length).toBeGreaterThanOrEqual(6)
+    expect(centres.length).toBeGreaterThanOrEqual(8)
     for (const y of centres) expect(Math.abs(y - centres[0]!)).toBeLessThanOrEqual(1)
     // Tighter than the line above: the counts' tops must agree to the sub-pixel, so a 1 px offset shows.
     const tops = await page.evaluate(() =>
@@ -57,7 +57,7 @@ test('on the empty board every column title and count lines up with the count of
         (el) => el.getBoundingClientRect().top
       )
     )
-    expect(tops).toHaveLength(5)
+    expect(tops).toHaveLength(4)
     for (const y of tops) expect(Math.abs(y - tops[0]!)).toBeLessThan(0.5)
   } finally {
     await app?.close().catch(() => {})
@@ -93,11 +93,12 @@ test('the header and the column titles stay at the top while the board scrolls, 
     for (let i = 1; i <= 8; i++) await createTicket(page, { title: `Sticky card ${i}` })
     await expect(column(page, 'Backlog').getByTestId('column-count')).toHaveText('8')
     await expect(page.getByRole('dialog')).toHaveCount(0)
+    // Backlog shows five cards: creating the sixth opened the rest, so the lane is tall.
+    await expect(column(page, 'Backlog').getByRole('button', { name: 'Show fewer' })).toBeVisible()
 
     const scroller = page.getByTestId('main-scroll')
     const header = page.getByTestId('board-header')
     const title = column(page, 'Backlog').getByRole('heading', { name: 'Backlog' })
-    const done = column(page, 'Done').getByRole('heading', { name: 'Done' })
     await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight))
     await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(100)
 
@@ -111,9 +112,10 @@ test('the header and the column titles stay at the top while the board scrolls, 
     expect(t.y).toBeGreaterThanOrEqual(h.y + h.height - 1)
     expect(t.y).toBeLessThan(h.y + h.height + 40)
 
-    // No gap: each stuck title row starts at or just under the header's bottom edge, never below it.
+    // No gap: a stuck title row starts at or just under the header's bottom edge, never below it. A lane is only as
+    // tall as its cards, so only the tall one (Backlog) is still under the header; the short lanes have scrolled away.
     const rows = await page.evaluate(() =>
-      Array.from(document.querySelectorAll('[data-lane]')).map((lane) => {
+      Array.from(document.querySelectorAll('[data-lane]')).filter((lane) => lane.getAttribute('aria-labelledby') === 'column-backlog').map((lane) => {
         const row = lane.querySelector('h3')?.parentElement
         return row ? row.getBoundingClientRect().top : null
       })
@@ -125,20 +127,16 @@ test('the header and the column titles stay at the top while the board scrolls, 
       expect(top!).toBeGreaterThanOrEqual(headerBottom - 1.5)
     }
 
-    // Titles and counts form one line: the Done strip's count, and each full column's title and count.
+    // In each lane the title and its count form one line (the short lanes have scrolled, so lanes aren't compared).
     const centre = async (loc: ReturnType<Page['locator']>): Promise<number> => {
       const b = (await loc.boundingBox())!
       return b.y + b.height / 2
     }
-    const reference = await centre(column(page, 'Done').getByTestId('column-count'))
-    const line: number[] = []
     for (const name of ['Backlog', 'Ready', 'In progress', 'Review']) {
-      line.push(await centre(column(page, name).getByRole('heading', { name })))
-      line.push(await centre(column(page, name).getByTestId('column-count')))
+      const heading = await centre(column(page, name).getByRole('heading', { name }))
+      const count = await centre(column(page, name).getByTestId('column-count'))
+      expect(Math.abs(heading - count)).toBeLessThanOrEqual(1)
     }
-    for (const y of line) expect(Math.abs(y - reference)).toBeLessThanOrEqual(1)
-    await expect(done).toBeInViewport()
-    expect((await done.boundingBox())!.y).toBeLessThan(h.y + h.height + 120)
 
     // The cards scroll under the titles, and are opaque-covered by them, not over them.
     const top = await page.evaluate(

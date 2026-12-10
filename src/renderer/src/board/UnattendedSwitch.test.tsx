@@ -22,7 +22,7 @@ function show(state: UnattendedState): void {
 }
 
 test('the status line says what the mode is doing', () => {
-  expect(unattendedText({ kind: 'off' })).toBe('Off')
+  expect(unattendedText({ kind: 'off' })).toBe('Starts Ready tickets, approves low-risk prompts')
   expect(unattendedText({ kind: 'working', ticketNumbers: [4] })).toBe('Working on #4')
   expect(unattendedText({ kind: 'working', ticketNumbers: [131, 134] })).toBe('Working on #131, #134')
   expect(unattendedText({ kind: 'working', ticketNumbers: [1, 2, 3] })).toBe('Working on 3 tickets')

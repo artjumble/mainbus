@@ -13,7 +13,7 @@ import {
 } from '@mantine/core'
 import { useReducedMotion } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
-import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import type { FolderReadiness, WorkspaceSummary } from '../../../shared/api'
 import { needsBaseStep } from '../../../shared/baseBranch'
 import { railBadges } from '../../../shared/railBadge'
@@ -27,7 +27,7 @@ import { GitSetup } from './GitSetup'
 import { RailTile } from './RailTile'
 
 /** The rail's layout width: always collapsed to initials, so the board never shifts. */
-export const RAIL_WIDTH = 72
+export const RAIL_WIDTH = 64
 /** The width it opens to, over the board. */
 export const RAIL_EXPANDED_WIDTH = 200
 
@@ -92,12 +92,73 @@ function describe(w: WorkspaceSummary): string {
   return w.active ? `${named} · agents working` : named
 }
 
-function ChartIcon(): ReactElement {
+/** A 20 px stroke icon on a 16 px grid; they take the button's colour. */
+function RailIcon({ children }: { children: ReactNode }): ReactElement {
   return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">
-      <path d="M2 2v12h12" />
-      <path d="M5.5 11V8M8.5 11V5M11.5 11V7" />
+    <svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">
+      {children}
     </svg>
+  )
+}
+const PlusIcon = (): ReactElement => (
+  <RailIcon>
+    <path d="M8 3v10M3 8h10" />
+  </RailIcon>
+)
+const ChartIcon = (): ReactElement => (
+  <RailIcon>
+    <path d="M2 2v12h12" />
+    <path d="M5.5 11V8M8.5 11V5M11.5 11V7" />
+  </RailIcon>
+)
+const GearIcon = (): ReactElement => (
+  <RailIcon>
+    <circle cx="8" cy="8" r="2.2" />
+    <path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4" />
+  </RailIcon>
+)
+
+/**
+ * One of the rail's bottom buttons. Collapsed: the icon with a short label under it; expanded: the icon and the full
+ * label in a row. At least 44 px tall. The accessible name is the full label, which contains the visible one.
+ */
+function RailAction({
+  name,
+  short,
+  icon,
+  expanded,
+  current,
+  onClick
+}: {
+  name: string
+  short: string
+  icon: ReactElement
+  expanded: boolean
+  current?: boolean
+  onClick: () => void
+}): ReactElement {
+  return (
+    <Button
+      variant={current ? 'light' : 'subtle'}
+      color="gray"
+      size="xs"
+      fullWidth
+      onClick={onClick}
+      aria-label={name}
+      aria-current={current ? 'page' : undefined}
+      justify={expanded ? 'flex-start' : 'center'}
+      styles={{
+        root: { height: 'auto', minHeight: 44, paddingInline: 4, paddingBlock: 4 },
+        inner: { flexDirection: expanded ? 'row' : 'column', gap: expanded ? 8 : 2 },
+        // Mantine wraps the children in a label span, itself a row: the column goes there too.
+        label: { flexDirection: expanded ? 'row' : 'column', gap: expanded ? 8 : 2, height: 'auto', overflow: 'visible' }
+      }}
+    >
+      {icon}
+      <Text component="span" fz={expanded ? 'xs' : 11} fw={500} aria-hidden>
+        {expanded ? name : short}
+      </Text>
+    </Button>
   )
 }
 
@@ -215,16 +276,18 @@ export function WorkspaceRail(): ReactElement {
                 onClick={() => void focus(w)}
                 aria-current={w.id === focusedId ? 'true' : undefined}
                 aria-label={describe(w)}
-                px={6}
+                // 8 px in, so the tile (40 px) is centred in the 64 px rail and stays where it is when the rail opens.
+                px={8}
                 py={expanded ? 6 : 4}
                 style={{
                   flex: 1,
                   minWidth: 0,
                   borderRadius: 'var(--mantine-radius-sm)',
-                  background: w.id === focusedId ? 'var(--mantine-color-default-hover)' : undefined
+                  // Expanded, the current workspace's row is filled; collapsed, its tile has the ring.
+                  background: expanded && w.id === focusedId ? 'var(--mantine-color-default-hover)' : undefined
                 }}
               >
-                <Group gap={expanded ? 6 : 4} wrap="nowrap" >
+                <Group gap={6} wrap="nowrap">
                   {/* The name comes first in the DOM, so the button's visible text reads "repo 1" as its label does;
                       the tile's wrapper is ordered before it on screen. */}
                   {expanded && (
@@ -236,7 +299,7 @@ export function WorkspaceRail(): ReactElement {
                   {/* One indicator over the tile's top-right corner: the needs-you count, else a filled circle while
                       working, else an empty one. They share one centre, so a change of state moves nothing. */}
                   <Box pos="relative" style={{ flexShrink: 0, display: 'flex', order: -1 }}>
-                    <RailTile label={badges.get(w.id)!.label} color={badges.get(w.id)!.color} bold={w.id === focusedId} />
+                    <RailTile label={badges.get(w.id)!.label} color={badges.get(w.id)!.color} selected={w.id === focusedId} />
                     {w.needsYou > 0 ? needsBadge(w) : activityCircle(w)}
                   </Box>
                 </Group>
@@ -278,54 +341,13 @@ export function WorkspaceRail(): ReactElement {
       <Stack gap="md">
         {/* With no workspace yet, the welcome screen offers Add workspace itself. */}
         {workspaces.length > 0 && (
-          <Button
-            variant="subtle"
-            color="gray"
-            size="xs"
-            fullWidth
-            onClick={() => setAdding(true)}
-            aria-label="Add workspace"
-            justify={expanded ? 'flex-start' : 'center'}
-          >
-            <Text component="span" size="xs" aria-hidden>
-              {expanded ? '+ Add workspace' : '+'}
-            </Text>
-          </Button>
+          <RailAction name="Add workspace" short="Add" icon={<PlusIcon />} expanded={expanded} onClick={() => setAdding(true)} />
         )}
         {workspaces.length > 0 && (
-          <Button
-            variant={insightsOpen ? 'light' : 'subtle'}
-            color="gray"
-            size="xs"
-            fullWidth
-            onClick={() => openInsights()}
-            aria-label="Insights"
-            aria-current={insightsOpen ? 'page' : undefined}
-            justify={expanded ? 'flex-start' : 'center'}
-            leftSection={<ChartIcon />}
-            styles={{ section: { marginInlineEnd: expanded ? 6 : 0 } }}
-          >
-            {expanded && (
-              <Text component="span" size="xs" aria-hidden>
-                Insights
-              </Text>
-            )}
-          </Button>
+          <RailAction name="Insights" short="Insights" icon={<ChartIcon />} expanded={expanded} current={insightsOpen} onClick={() => openInsights()} />
         )}
         {/* One button, collapsed or expanded, so the window can give focus back to it whatever the rail did meanwhile. */}
-        <Button
-          variant="subtle"
-          color="gray"
-          size="xs"
-          fullWidth
-          onClick={() => openSettings()}
-          aria-label="Settings"
-          justify={expanded ? 'flex-start' : 'center'}
-        >
-          <Text component="span" size="xs" aria-hidden>
-            {expanded ? '⚙ Settings' : '⚙'}
-          </Text>
-        </Button>
+        <RailAction name="Settings" short="Settings" icon={<GearIcon />} expanded={expanded} onClick={() => openSettings()} />
       </Stack>
       <AddWorkspaceModal opened={adding} onClose={() => setAdding(false)} />
       <RemoveWorkspaceModal workspace={removing} onClose={() => setRemoving(null)} />
