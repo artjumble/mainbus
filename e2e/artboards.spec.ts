@@ -24,7 +24,7 @@ const themedOnly = (name: string, body: () => Promise<void>): void => {
 
 const panelOf = (page: Page) => page.getByRole('complementary', { name: 'Orchestrator' })
 
-test('Board: workspaces with counts, a card in every column, the Fleet line, a start proposal and a decision in the panel', async () => {
+test('Board: workspaces with counts, a card in every lane, the fleet text, a start proposal and a decision in the panel', async () => {
   await withArtboard({ fixture: 'e2e/fixtures/artboard-board-by-role.json', size: BOARD, repoName: 'web-app' }, async ({ page, tmp }) => {
     // A second workspace, opened through the bridge as the Add workspace dialog would; then back to the first.
     const second = makeRepo(tmp, 'api-service')
@@ -45,7 +45,7 @@ test('Board: workspaces with counts, a card in every column, the Fleet line, a s
     const inbox = page.getByRole('region', { name: 'Needs you', exact: true })
     await expect(inbox.getByText('Nothing needs you')).toBeVisible()
     expect((await inbox.boundingBox())!.height).toBeLessThan(60)
-    // Every lane, the strip too, is full height, a fill with no top or bottom border; the cards keep theirs.
+    // Every lane's cell is full height and the lane ends at its cards, a fill with no top or bottom border; the cards keep theirs.
     await expectFullHeightLanes(page)
     await shot(page, 'board-needs-you-empty')
 
@@ -95,30 +95,24 @@ test('Board: workspaces with counts, a card in every column, the Fleet line, a s
     await expect(column('In progress').getByText(/Waiting on you|asking you|Waiting for your permission/)).toBeVisible()
     await expect(column('In progress').getByText(/Failed in /)).toBeVisible()
     await expect(column('Review').getByText('Health check endpoint')).toBeVisible({ timeout: 30_000 })
-    // Done is a narrow strip with its count; its cards show while it is hovered, open over Review.
-    await expect(column('Done')).toHaveAttribute('data-expanded', 'false')
-    await expect(column('Done').getByTestId('column-count')).toHaveText('1')
-    await expect(column('Done').getByText('Fix README links')).toBeHidden()
+    // Done is no lane: the link at the end of Review counts it, and the cards are not on the board.
+    await expect(page.locator('[data-done-link]')).toHaveText('Done 1 · Archive 0')
+    await expect(page.getByText('Fix README links')).toHaveCount(0)
     await expectFullHeightLanes(page)
     await shot(page, 'board')
-    await column('Done').hover()
-    await expect(column('Done').getByText('Fix README links')).toBeVisible()
-    // Open over Review, Done is as tall as the other lanes.
-    await expectFullHeightLanes(page)
-    await shot(page, 'board-done-expanded')
-    await page.mouse.move(700, 2)
-    await expect(column('Done')).toHaveAttribute('data-expanded', 'false')
-    // All five columns fit beside the rail and the panel, with no sideways scrolling, and no chip is cut off.
-    await expect(column('Done')).toBeInViewport({ ratio: 1 })
-    expect(await page.evaluate(() => Array.from(document.querySelectorAll('section[aria-labelledby^="column-"]')).every((c) => c.parentElement!.scrollWidth <= c.parentElement!.clientWidth))).toBe(true)
+    // All four lanes fit beside the rail and the panel, with no sideways scrolling, and no chip is cut off.
+    await expect(column('Review')).toBeInViewport({ ratio: 1 })
+    expect(await page.evaluate(() => Array.from(document.querySelectorAll('section[aria-labelledby^="column-"]')).every((c) => c.parentElement!.parentElement!.scrollWidth <= c.parentElement!.parentElement!.clientWidth))).toBe(true)
     expect(
       await page.evaluate(() =>
         Array.from(document.querySelectorAll('section[aria-labelledby^="column-"] [data-badge-label]')).every((l) => l.scrollWidth <= l.clientWidth + 1)
       )
     ).toBe(true)
 
-    // The orchestrator panel: Fleet line, the start proposal and the pending decision.
-    await expect(panel.getByText(/^Fleet: \d+ working · \d+ need you · \d+ idle$/)).toBeVisible()
+    // The fleet text is in the board's header now, not in the panel.
+    await expect(page.locator('[data-fleet]')).toHaveText(/^\d+ working · \d+ idle$/)
+    await expect(panel.getByText(/^Fleet:/)).toHaveCount(0)
+    // The orchestrator panel: the start proposal and the pending decision.
     await expect(panel.getByText('All workspaces · focused on web-app')).toBeVisible()
     await expect(page.getByRole('region', { name: 'Needs you', exact: true })).toContainText('Exponential or fixed backoff')
     await expect(panel.getByRole('region', { name: 'Waiting on you' })).toHaveCount(0)
@@ -173,7 +167,7 @@ test('Ticket detail: lineup strip, controls, thread with thinking and tool rows,
     await expect(page.getByRole('region', { name: 'Your words' })).toContainText('Reports need a CSV export.')
     // The rail is collapsed to initials, as in the artboard.
     const rail = page.getByRole('navigation', { name: 'Workspaces' })
-    expect((await rail.boundingBox())!.width).toBeLessThanOrEqual(72)
+    expect((await rail.boundingBox())!.width).toBeLessThanOrEqual(64)
     await expect(rail.getByRole('button', { name: /^web-app/ }).locator('[data-initials]')).toHaveAttribute('data-initials', 'WA')
     await shot(page, 'ticket-detail')
 
@@ -363,9 +357,8 @@ test('Empty states: an empty workspace, and a ticket nobody is working on', asyn
     await expect(page.getByText('Write one yourself, or have the orchestrator read the repo and draft a starter set for you to review.')).toBeVisible()
     await expect(page.getByRole('button', { name: 'New ticket' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Ask orchestrator to draft tickets' })).toBeVisible()
-    await expect(page.getByText(/· just added$/)).toBeVisible()
-    // The five placeholder lanes are all on screen, named, with no sideways scrolling, full height, the message over them.
-    await expect(page.getByText('Done', { exact: true })).toBeInViewport({ ratio: 1 })
+    // The four placeholder lanes are all on screen, named, with no sideways scrolling, full height, the message over them.
+    await expect(page.getByText('Review', { exact: true })).toBeInViewport({ ratio: 1 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
     const { board } = await expectFullHeightLanes(page)
     // The Needs you inbox isn't drawn on an empty board: there is nothing to wait on.

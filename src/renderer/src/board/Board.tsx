@@ -1063,9 +1063,14 @@ const DraggableTicket = memo(function DraggableTicket({
               ? back
               : document.querySelector<HTMLElement>(`[data-card-title="${ticket.id}"]`)
           if (target) target.focus()
-          else if (useMainbus.getState().pendingMoves[ticket.id] === 'done' || ticket.state.column === 'done') {
-            document.querySelector<HTMLElement>('[data-done-link]')?.focus()
-            useMainbus.getState().announce(`#${ticket.number} moved to Done.`)
+          else {
+            // The card is gone: if it is in Done now (the engine may have answered already), the link is where focus goes.
+            const state = useMainbus.getState()
+            const done = state.pendingMoves[ticket.id] === 'done' || state.tickets.find((t) => t.id === ticket.id)?.state.column === 'done'
+            if (done) {
+              document.querySelector<HTMLElement>('[data-done-link]')?.focus()
+              state.announce(`#${ticket.number} moved to Done.`)
+            }
           }
         }, 0)
       }}

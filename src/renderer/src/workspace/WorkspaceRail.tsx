@@ -274,7 +274,8 @@ export function WorkspaceRail(): ReactElement {
                 onClick={() => void focus(w)}
                 aria-current={w.id === focusedId ? 'true' : undefined}
                 aria-label={describe(w)}
-                px={6}
+                // 8 px in, so the tile (40 px) is centred in the 64 px rail and stays where it is when the rail opens.
+                px={8}
                 py={expanded ? 6 : 4}
                 style={{
                   flex: 1,
@@ -284,7 +285,7 @@ export function WorkspaceRail(): ReactElement {
                   background: expanded && w.id === focusedId ? 'var(--mantine-color-default-hover)' : undefined
                 }}
               >
-                <Group gap={6} wrap="nowrap" justify={expanded ? 'flex-start' : 'center'}>
+                <Group gap={6} wrap="nowrap">
                   {/* The name comes first in the DOM, so the button's visible text reads "repo 1" as its label does;
                       the tile's wrapper is ordered before it on screen. */}
                   {expanded && (
