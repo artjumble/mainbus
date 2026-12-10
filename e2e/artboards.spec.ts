@@ -230,7 +230,7 @@ themedOnly('Orchestrator starts an agent: proposal, Override form, receipt and t
   })
 })
 
-themedOnly('A decision shown in three places: board card, panel card and thread card, and a receipt once answered', async () => {
+themedOnly('A decision in two places: the thread card and the Needs you inbox card, and the empty inbox once answered', async () => {
   await withArtboard({ fixture: 'e2e/fixtures/board-answer-by-role.json', size: SCREEN }, async ({ page }) => {
     await createTicket(page, { title: 'Webhook retry policy', intent: 'Add hello.txt' })
     await openTicket(page, 'Webhook retry policy')
