@@ -129,15 +129,16 @@ describe('the Owner items of the move menu', () => {
 })
 
 describe('Move to… for a ticket of the user', () => {
-  const lanes = ['Backlog', 'Ready', 'In progress', 'Needs you', 'Review', 'Done']
+  const lanes = ['Backlog', 'Ready', 'In progress', 'Review', 'Done']
   const items = (): string[] => within(screen.getAllByRole('menu').at(-1)!).getAllByRole('menuitem').map((i) => i.textContent ?? '')
 
-  test('offers all six lanes, and choosing one moves the ticket without asking', async () => {
+  test('offers all five lanes, and choosing one moves the ticket without asking', async () => {
     const ticket = makeTicket({ title: 'Mine', number: 8, owner: 'human' }, { column: 'in_progress', phase: 'not_started', agentStatus: null })
     useMainbus.setState({ workspace, tickets: [ticket], currentTicketId: ticket.id })
     renderWithMantine(<TicketView />)
     await openMoveSub()
-    expect(items().slice(0, 6)).toEqual(lanes)
+    expect(items().slice(0, 5)).toEqual(lanes)
+    expect(screen.queryByRole('menuitem', { name: 'Needs you' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('menuitem', { name: 'Review' }))
     await waitFor(() => expect(moves()).toEqual([['ticket.move', ticket.id, 'review']]))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()

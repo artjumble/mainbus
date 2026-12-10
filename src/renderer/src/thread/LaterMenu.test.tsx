@@ -1,9 +1,8 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { laterMonday, laterTomorrow } from '../../../shared/hold'
-import { TicketCard } from '../board/TicketCard'
 import { invoke } from '../api'
-import { expectNoAxeViolations, makeDecision, makeTicket, renderWithMantine } from '../test-utils'
+import { expectNoAxeViolations, makeDecision, renderWithMantine } from '../test-utils'
 import { DecisionCard } from './DecisionCard'
 import { PermissionCard } from './PermissionCard'
 
@@ -90,17 +89,6 @@ test('a deferred permission card keeps its choices', () => {
   )
   expect(screen.getByText(/^Deferred until /)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Allow once' })).toBeInTheDocument()
-})
-
-test('Later… in the board popover defers, closes the popover and does not open the ticket', async () => {
-  const onOpen = vi.fn()
-  const waiting = { column: 'needs_you', phase: 'waiting_on_you', agentStatus: 'waiting_on_you', summary: 'Which database?' } as const
-  renderWithMantine(<TicketCard ticket={makeTicket({ pendingDecisions: [makeDecision()] }, waiting)} onOpen={onOpen} />)
-  await userEvent.click(screen.getByRole('button', { name: 'Answer' }))
-  await pick('Tomorrow')
-  expect(sameDay(deferredTo(), laterTomorrow(new Date()))).toBe(true)
-  await waitFor(() => expect(screen.queryByRole('radio', { name: 'SQLite' })).not.toBeInTheDocument())
-  expect(onOpen).not.toHaveBeenCalled()
 })
 
 test('a refused deferral keeps the card open', async () => {

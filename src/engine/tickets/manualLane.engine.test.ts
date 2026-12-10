@@ -70,11 +70,11 @@ const pendingStarts = async (engine: Engine) =>
 const wakes = async (engine: Engine) => (await engine.invoke('orchestrator.get')).events.filter((e) => e.event.kind === 'wake')
 
 
-const LANES = ['backlog', 'ready', 'in_progress', 'needs_you', 'review', 'done'] as const
+const LANES = ['backlog', 'ready', 'in_progress', 'review', 'done'] as const
 const DERIVED = ['in_progress', 'needs_you', 'review'] as const
 
 describe('a human-owned ticket can be put in any lane', () => {
-  test('each of the six lanes can be set, from any other, and is shown', async () => {
+  test('each of the five lanes can be set, from any other, and is shown', async () => {
     const { engine } = await makeEngine()
     const t = await humanTicket(engine)
     for (const lane of [...LANES, 'in_progress', 'backlog', 'review', 'ready'] as const) {
@@ -86,11 +86,11 @@ describe('a human-owned ticket can be put in any lane', () => {
   test('the lane is kept over an engine restart', async () => {
     const first = await makeEngine()
     const t = await humanTicket(first.engine)
-    await first.engine.invoke('ticket.move', t.id, 'needs_you')
+    await first.engine.invoke('ticket.move', t.id, 'review')
     await first.engine.dispose()
     engines.splice(engines.indexOf(first.engine), 1)
     const second = await makeEngine()
-    expect((await ticketOf(second.engine, t.id)).state.column).toBe('needs_you')
+    expect((await ticketOf(second.engine, t.id)).state.column).toBe('review')
   })
 
   test('an agent ticket is refused In progress, Needs you and Review, and stays where it was', async () => {
@@ -115,7 +115,7 @@ describe('a human-owned ticket can be put in any lane', () => {
     const { engine, runtime } = await makeEngine()
     const t = await humanTicket(engine)
     const wokenBefore = (await wakes(engine)).length
-    for (const lane of [...LANES, 'review', 'in_progress', 'needs_you'] as const) await engine.invoke('ticket.move', t.id, lane)
+    for (const lane of [...LANES, 'review', 'in_progress'] as const) await engine.invoke('ticket.move', t.id, lane)
     expect(runtime.specs).toEqual([])
     expect(await pendingStarts(engine)).toEqual([])
     expect((await wakes(engine)).length).toBe(wokenBefore)
@@ -149,7 +149,7 @@ describe('a human-owned ticket can be put in any lane', () => {
 })
 
 describe('handing a ticket back to agents from a lane an agent owns', () => {
-  test.each(DERIVED)('from %s it lands in Ready, can go to Backlog and starts', async (lane) => {
+  test.each(['in_progress', 'review'] as const)('from %s it lands in Ready, can go to Backlog and starts', async (lane) => {
     const { engine, runtime } = await makeEngine()
     const t = await humanTicket(engine)
     await engine.invoke('ticket.move', t.id, lane)
@@ -177,14 +177,15 @@ describe('handing a ticket back to agents from a lane an agent owns', () => {
     await eventually(async () => expect((await ticketOf(engine, t.id)).state.column).toBe('review'))
   })
 
-  test('with a failed run behind it (Needs you), converting keeps Needs you and handing back lands in Ready', async () => {
+  test('with a failed run behind it (Needs you), converting puts it in In progress and handing back lands in Ready', async () => {
     const { engine } = await makeEngine(FAILING)
     const t = await newTicket(engine)
     await engine.invoke('agent.start', t.id)
     await eventually(async () => expect((await ticketOf(engine, t.id)).state.agentStatus).toBe('failed'))
     expect((await ticketOf(engine, t.id)).state.column).toBe('needs_you')
     await engine.invoke('ticket.setOwner', t.id, 'human')
-    expect((await ticketOf(engine, t.id)).state.column).toBe('needs_you')
+    // The board has no Needs you lane for a ticket of the user's: it shows in In progress.
+    expect((await ticketOf(engine, t.id)).state.column).toBe('in_progress')
     expect((await ticketOf(engine, t.id)).state.agentStatus).toBeNull()
     await engine.invoke('ticket.setOwner', t.id, 'agent')
     expect((await ticketOf(engine, t.id)).state.column).toBe('ready')
@@ -199,7 +200,7 @@ describe('handing a ticket back to agents from a lane an agent owns', () => {
     await engine.invoke('ticket.setOwner', t.id, 'human')
     const specs = runtime.specs.length
     const woken = (await wakes(engine)).length
-    for (const lane of ['needs_you', 'in_progress', 'backlog', 'ready'] as const) await engine.invoke('ticket.move', t.id, lane)
+    for (const lane of ['review', 'in_progress', 'backlog', 'ready'] as const) await engine.invoke('ticket.move', t.id, lane)
     expect(runtime.specs.length).toBe(specs)
     expect((await wakes(engine)).length).toBe(woken)
     expect(await pendingStarts(engine)).toEqual([])

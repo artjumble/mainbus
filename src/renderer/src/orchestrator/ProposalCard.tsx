@@ -1,8 +1,9 @@
-import { Button, Group, Loader, Paper, Stack, Text } from '@mantine/core'
+import { Anchor, Button, Group, Loader, Paper, Stack, Text } from '@mantine/core'
 import { useState, type ReactElement } from 'react'
-import type { Proposal, ProposalFailure, ProposalKindName } from '../../../shared/proposals'
+import type { Proposal, ProposalFailure, ProposalKindName, RedirectPayload } from '../../../shared/proposals'
 import { invoke } from '../api'
 import { asOwnChange } from '../board/ownChanges'
+import { navigateTo } from '../navigation'
 import { showError } from '../notify'
 import { useMainbus } from '../store'
 import { answerView } from './AnswerProposal'
@@ -45,7 +46,27 @@ interface Props {
  */
 export function ProposalCard({ proposal }: Props): ReactElement {
   const view = VIEWS[proposal.kind]
+  // A suggestion for a stuck agent is answered in the board's Needs you inbox; here it is only a pointer (rule A4).
+  if (proposal.kind === 'redirect' && proposal.status === 'pending') return <RedirectPointer proposal={proposal} />
   return proposal.status === 'pending' ? <Pending proposal={proposal} view={view} /> : <Receipt proposal={proposal} view={view} />
+}
+
+function RedirectPointer({ proposal }: Props): ReactElement {
+  const payload = proposal.payload as RedirectPayload
+  return (
+    <Text size="sm" c="var(--mainbus-attention-text)" data-proposal="pending" data-proposal-id={proposal.id} data-needs-you-pointer>
+      {`Suggested a message for the ${payload.role} on #${payload.number} · `}
+      <Anchor
+        component="button"
+        type="button"
+        size="sm"
+        c="var(--mainbus-attention-text)"
+        onClick={() => void navigateTo({ to: 'needsYou', workspaceId: proposal.workspaceId })}
+      >
+        answer it in Needs you
+      </Anchor>
+    </Text>
+  )
 }
 
 function Pending({ proposal, view }: Props & { view: ProposalView<any, any, any> }): ReactElement {

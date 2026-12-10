@@ -7,7 +7,7 @@ import { asOwnChange } from '../board/ownChanges'
 import { showAgentError } from './agentError'
 
 /** Defers the decision until `until` (ISO); resolves false (after showing why) when the engine refused. */
-export async function deferDecision(decision: Decision, until: string): Promise<boolean> {
+export async function deferDecision(decision: Pick<Decision, 'id' | 'ticketId'>, until: string): Promise<boolean> {
   try {
     await asOwnChange(decision.ticketId, () => invoke('decision.defer', decision.id, until))
     return true
@@ -22,7 +22,16 @@ export async function deferDecision(decision: Decision, until: string): Promise<
  * here rather than in a modal (a modal would be an outside click to the board's popover). The menu isn't portaled
  * for the same reason.
  */
-export function LaterMenu({ decision, onDeferred }: { decision: Decision; onDeferred?: () => void }): ReactElement {
+export function LaterMenu({
+  decision,
+  onDeferred,
+  text = false
+}: {
+  decision: Pick<Decision, 'id' | 'ticketId'>
+  onDeferred?: () => void
+  /** A plain text button labeled "Later", 44 px tall (the Needs you inbox), instead of the outlined "Later…". */
+  text?: boolean
+}): ReactElement {
   const [picking, setPicking] = useState(false)
   const [value, setValue] = useState(() => dateInputValue(tomorrow(new Date())))
   const [busy, setBusy] = useState(false)
@@ -45,9 +54,15 @@ export function LaterMenu({ decision, onDeferred }: { decision: Decision; onDefe
     <>
       <Menu position="bottom-start" withinPortal={false}>
         <Menu.Target>
-          <Button size="compact-sm" variant="default" w="fit-content" disabled={busy}>
-            Later…
-          </Button>
+          {text ? (
+            <Button variant="subtle" color="gray" w="fit-content" disabled={busy} styles={{ root: { height: 'auto', minHeight: 44 } }}>
+              Later
+            </Button>
+          ) : (
+            <Button size="compact-sm" variant="default" w="fit-content" disabled={busy}>
+              Later…
+            </Button>
+          )}
         </Menu.Target>
         <Menu.Dropdown>
           <Menu.Item onClick={() => void defer(laterTomorrow(new Date()))}>Tomorrow</Menu.Item>

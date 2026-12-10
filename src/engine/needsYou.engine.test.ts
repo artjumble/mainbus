@@ -119,14 +119,14 @@ describe('the Needs you inbox', () => {
     await eventually(async () => expect(await inbox()).toEqual([]))
   })
 
-  test('a human-owned ticket moved to the Needs you lane is not counted', async () => {
+  test('a human-owned ticket has no Needs you lane to be put in, and is not counted', async () => {
     const { engine, create, inbox, rail } = await start(ASKING)
     const ticket = await create()
     await engine.invoke('agent.start', ticket.id)
     await eventually(async () => expect(await inbox()).toHaveLength(1))
     const mine = await create('Write the post')
     await engine.invoke('ticket.setOwner', mine.id, 'human')
-    await engine.invoke('ticket.move', mine.id, 'needs_you')
+    await expect(engine.invoke('ticket.move', mine.id, 'needs_you')).rejects.toThrow(/no such lane/)
     expect(await inbox()).toHaveLength(1)
     expect(await rail()).toBe(1)
   })

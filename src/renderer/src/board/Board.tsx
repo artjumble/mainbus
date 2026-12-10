@@ -35,7 +35,6 @@ import {
 import { useDebouncedValue, useHotkeys, useReducedMotion } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
 import {
-  forwardRef,
   Fragment,
   memo,
   useCallback,
@@ -51,7 +50,7 @@ import {
   type ReactNode
 } from 'react'
 import { baseBranchWarning } from '../../../shared/baseBranch'
-import { compareRank, isRanked } from '../../../shared/boardOrder'
+import { boardLane, compareRank, isRanked } from '../../../shared/boardOrder'
 import { agentsMayAct, canDropOn, lanesFor } from '../../../shared/owner'
 import type { ArchivedTicket, Column } from '../../../shared/domain'
 import { invoke } from '../api'
@@ -60,6 +59,7 @@ import { useExpandOnHover } from '../expandOnHover'
 import { showError } from '../notify'
 import { shortcut } from '../platform'
 import { useMainbus, type BoardTicket, type ManualColumn } from '../store'
+import { NeedsYouInbox } from './inbox/NeedsYouInbox'
 import { NewTicketModal } from './NewTicketModal'
 import { MergeModal } from '../ticket/MergeModal'
 import { DeleteTicketModal } from '../ticket/DeleteTicketModal'
@@ -75,7 +75,6 @@ const COLUMNS: { id: Column; title: string }[] = [
   { id: 'backlog', title: 'Backlog' },
   { id: 'ready', title: 'Ready' },
   { id: 'in_progress', title: 'In progress' },
-  { id: 'needs_you', title: 'Needs you' },
   { id: 'review', title: 'Review' },
   { id: 'done', title: 'Done' }
 ]
@@ -86,13 +85,13 @@ const COLUMNS: { id: Column; title: string }[] = [
  */
 const menuLanes = (ticket: BoardTicket): { id: Column; title: string }[] => COLUMNS.filter((c) => lanesFor(ticket).includes(c.id))
 
-/** An agent's ticket in In progress or Needs you has a running agent: it takes the ticket view's confirmed move. The user's own has none. */
+/** An agent's ticket in In progress (or waiting on the user, which the board shows there too) has a running agent: it takes the ticket view's confirmed move. The user's own has none. */
 const isLocked = (ticket: BoardTicket): boolean =>
   agentsMayAct(ticket) && (ticket.state.column === 'in_progress' || ticket.state.column === 'needs_you')
 
 /**
  * Over which lane a dragged card is. An agent's card goes by the largest overlap, among the lanes it may drop on. The
- * user's own card goes by the lane under its centre first (so a narrow strip, like an empty Needs you, can be hit),
+ * user's own card goes by the lane under its centre first (so a narrow strip, like Done, can be hit),
  * then by the largest overlap.
  */
 const collisionDetection: CollisionDetection = (args) => {
@@ -115,11 +114,9 @@ const collisionDetection: CollisionDetection = (args) => {
 /** What "Ask orchestrator to draft tickets" puts in the orchestrator's message box. */
 export const DRAFT_PREFILL = 'Draft tickets for '
 
-/** The width of a column shown as a narrow strip: Done always, Needs you while it has no tickets. */
+/** The width of Done, which is always a narrow strip. */
 const STRIP = '44px'
 const FULL_TRACK = 'minmax(120px, 1fr)'
-// Same shape as a full track, so the grid can animate between the two: the strip's flex share goes to the others.
-const STRIP_TRACK = `minmax(${STRIP}, 0fr)`
 
 /** The height of a column's sticky title row. The cards' `scroll-margin-top` clears it. */
 const TITLE_H = '2.5rem'
@@ -148,15 +145,13 @@ function stickyTitle(fill: string): CSSProperties {
 }
 
 /**
- * The board's grid: Done is a strip at the right, Needs you one too while it is empty, and the other full columns
- * share the rest. `--column-width` is one full column's width, the width Done opens to.
+ * The board's grid: Done is a strip at the right, and the other full columns share the rest. `--column-width` is one
+ * full column's width, the width Done opens to.
  */
-export function gridStyle(needsYouCollapsed: boolean): CSSProperties {
-  const full = needsYouCollapsed ? 4 : 5
-  const strips = COLUMNS.length - full
-  const tracks = COLUMNS.map((c) =>
-    c.id === 'done' ? STRIP : c.id === 'needs_you' && needsYouCollapsed ? STRIP_TRACK : FULL_TRACK
-  )
+export function gridStyle(): CSSProperties {
+  const full = COLUMNS.length - 1
+  const strips = 1
+  const tracks = COLUMNS.map((c) => (c.id === 'done' ? STRIP : FULL_TRACK))
   return {
     display: 'grid',
     gridTemplateColumns: tracks.join(' '),
@@ -183,15 +178,13 @@ export function gridStyle(needsYouCollapsed: boolean): CSSProperties {
 /** A lane is a fill a step away from the ground, with no outline and square corners, unlike the cards on it. */
 const LANE = 'var(--mainbus-surface-sunken)'
 
-/** A lane's fill: the Needs you tint, the working tint under a card being dragged over a lane, else the lane colour. */
-const laneFill = (id: Column, isOver = false): string =>
-  isOver ? 'working.0' : id === 'needs_you' ? 'needs.0' : LANE
+/** A lane's fill: the working tint under a card being dragged over a lane, else the lane colour. */
+const laneFill = (isOver = false): string => (isOver ? 'working.0' : LANE)
 
 /** A lane's fill as a CSS value, for the sticky title that has to match it. */
-const laneCss = (id: Column, isOver = false): string =>
-  isOver ? 'var(--mantine-color-working-0)' : id === 'needs_you' ? 'var(--mantine-color-needs-0)' : LANE
+const laneCss = (isOver = false): string => (isOver ? 'var(--mantine-color-working-0)' : LANE)
 
-/** What a strip shows: the count above the title set vertically. Done's closed and Needs you's collapsed share it. */
+/** What a strip shows: the count above the title set vertically. Done's, closed. */
 function StripBody({
   title,
   count,
@@ -223,55 +216,29 @@ function StripBody({
   )
 }
 
-/** Needs you with no tickets: a narrow tinted strip that never opens. The empty board draws the same one. */
-const CollapsedLane = forwardRef<HTMLElement, { title: string; headingId: string; label?: string; over?: boolean }>(
-  function CollapsedLane({ title, headingId, label = `${title}, no tickets`, over = false }, ref) {
-    return (
-      <Paper
-        ref={ref}
-        component="section"
-        aria-label={label}
-        data-collapsed
-        data-lane
-        p="xs"
-        radius={0}
-        bg={laneFill('needs_you', over)}
-        // Clip, not hidden: hidden would make the lane the scroll container the strip's body sticks in.
-        style={{ overflow: 'clip', minWidth: 0 }}
-      >
-        <StripBody title={title} count={0} headingId={headingId} fill={laneCss('needs_you', over)} />
-      </Paper>
-    )
-  }
-)
-
 /**
  * The lanes of a board with no tickets, drawn from the same tracks, fills and strips as the real one but inert:
- * no drop targets, no cards. Needs you is collapsed, since nothing is in it, and Done is its strip.
+ * no drop targets, no cards. Done is its strip.
  */
 function PlaceholderLanes(): ReactElement {
   return (
-    <Box aria-hidden style={{ ...gridStyle(true), overflowX: 'hidden', minWidth: 0 }}>
-      {COLUMNS.map((c) =>
-        c.id === 'needs_you' ? (
-          <CollapsedLane key={c.id} title={c.title} headingId={`empty-${c.id}`} />
-        ) : (
-          <Paper key={c.id} component="section" data-lane radius={0} bg={laneFill(c.id)} p="xs">
-            {c.id === 'done' ? (
-              <StripBody title={c.title} count={0} headingId={`empty-${c.id}`} fill={laneCss(c.id)} />
-            ) : (
-              <Group justify="space-between" align="flex-start" wrap="nowrap" style={stickyTitle(laneCss(c.id))}>
-                <Title order={3} size="xs" tt="uppercase" lts="0.04em" id={`empty-${c.id}`}>
-                  {c.title}
-                </Title>
-                <Text size="xs" c="dimmed" data-testid="column-count">
-                  0
-                </Text>
-              </Group>
-            )}
-          </Paper>
-        )
-      )}
+    <Box aria-hidden style={{ ...gridStyle(), overflowX: 'hidden', minWidth: 0 }}>
+      {COLUMNS.map((c) => (
+        <Paper key={c.id} component="section" data-lane radius={0} bg={laneFill()} p="xs">
+          {c.id === 'done' ? (
+            <StripBody title={c.title} count={0} headingId={`empty-${c.id}`} fill={laneCss()} />
+          ) : (
+            <Group justify="space-between" align="flex-start" wrap="nowrap" style={stickyTitle(laneCss())}>
+              <Title order={3} size="xs" tt="uppercase" lts="0.04em" id={`empty-${c.id}`}>
+                {c.title}
+              </Title>
+              <Text size="xs" c="dimmed" data-testid="column-count">
+                0
+              </Text>
+            </Group>
+          )}
+        </Paper>
+      ))}
     </Box>
   )
 }
@@ -441,7 +408,7 @@ export function Board(): ReactElement {
   // Backlog and Ready in the user's order (a pending rank shows a card in its new place at once); the rest as the engine sends them.
   const inColumn = useMemo(() => {
     const out = new Map<Column, BoardTicket[]>(COLUMNS.map((c) => [c.id, []]))
-    for (const t of tickets) out.get(pendingMoves[t.id] ?? t.state.column)?.push(t)
+    for (const t of tickets) out.get(boardLane(pendingMoves[t.id] ?? t.state.column))?.push(t)
     for (const [id, list] of out) {
       if (isRanked(id)) list.sort((a, b) => compareRank({ rank: pendingRanks[a.id] ?? a.rank, number: a.number }, { rank: pendingRanks[b.id] ?? b.rank, number: b.number }))
     }
@@ -481,8 +448,6 @@ export function Board(): ReactElement {
     [reorder]
   )
   const [drop, setDrop] = useState<DropAt | null>(null)
-  // Needs you is a strip while no ticket is in it; a search doesn't count, so the columns don't jump while typing.
-  const needsYouCollapsed = !tickets.some((t) => (pendingMoves[t.id] ?? t.state.column) === 'needs_you')
   const reducedMotion = useReducedMotion()
   // The empty state's New ticket button is gone once the first ticket exists, so focus can have nowhere to return to
   // after the dialog closes: once the dialog is gone and focus is on nothing, send it to the header's button.
@@ -745,6 +710,8 @@ export function Board(): ReactElement {
 
       <ArchiveNotice />
 
+      {!empty && <NeedsYouInbox />}
+
       {empty ? (
         <Box pos="relative" style={{ flex: '1 0 auto', display: 'flex', flexDirection: 'column' }}>
           {/* The lanes the board will have, full height, with their names: no scrolling, they share the width. */}
@@ -779,7 +746,7 @@ export function Board(): ReactElement {
         >
           <Box
             style={{
-              ...gridStyle(needsYouCollapsed),
+              ...gridStyle(),
               transition: reducedMotion ? 'none' : 'grid-template-columns 150ms ease'
             }}
           >
@@ -804,7 +771,7 @@ export function Board(): ReactElement {
               return c.id === 'done' ? (
                 <DoneColumn key={c.id} {...props} onArchiveOlder={openArchiveOlder} />
               ) : (
-                <BoardColumn key={c.id} {...props} collapsed={c.id === 'needs_you' && needsYouCollapsed} />
+                <BoardColumn key={c.id} {...props} />
               )
             })}
           </Box>
@@ -872,16 +839,11 @@ const BoardColumn = memo(function BoardColumn({
   onPropose,
   onMerge,
   onArchive,
-  onDelete,
-  collapsed = false
-}: ColumnProps & {
-  /** Needs you with no tickets: a narrow strip with its title and count, like Done's, that never opens. */
-  collapsed?: boolean
-}): ReactElement {
+  onDelete
+}: ColumnProps): ReactElement {
   // Every lane is a droppable; which ones a card may land on is `collisionDetection`'s call, by the card's owner.
   const { setNodeRef, isOver } = useDroppable({ id })
   const headingId = `column-${id}`
-  if (collapsed) return <CollapsedLane ref={setNodeRef} title={title} headingId={headingId} over={isOver} />
   return (
     <Paper
       ref={setNodeRef}
@@ -890,9 +852,9 @@ const BoardColumn = memo(function BoardColumn({
       data-lane
       p="xs"
       radius={0}
-      bg={laneFill(id, isOver)}
+      bg={laneFill(isOver)}
     >
-      <Group justify="space-between" align="flex-start" wrap="nowrap" style={stickyTitle(laneCss(id, isOver))}>
+      <Group justify="space-between" align="flex-start" wrap="nowrap" style={stickyTitle(laneCss(isOver))}>
         <Title order={3} size="xs" tt="uppercase" lts="0.04em" id={headingId}>
           {title}
         </Title>
@@ -1078,7 +1040,7 @@ const DoneColumn = memo(function DoneColumn({ id, title, tickets, pendingMoves, 
       }}
     >
       {open ? (
-        <Group justify="space-between" align="flex-start" wrap="nowrap" style={stickyTitle(laneCss(id, isOver))}>
+        <Group justify="space-between" align="flex-start" wrap="nowrap" style={stickyTitle(laneCss(isOver))}>
           <Title order={3} size="xs" tt="uppercase" lts="0.04em" id={headingId}>
             {title}
           </Title>
@@ -1087,7 +1049,7 @@ const DoneColumn = memo(function DoneColumn({ id, title, tickets, pendingMoves, 
           </Text>
         </Group>
       ) : (
-        <StripBody title={title} count={tickets.length} headingId={headingId} fill={laneCss(id, isOver)}>
+        <StripBody title={title} count={tickets.length} headingId={headingId} fill={laneCss(isOver)}>
           {cleaningUp && (
             <span data-testid="done-working">
               <Loader size={12} aria-hidden />
@@ -1146,7 +1108,7 @@ interface DraggableProps {
 }
 
 /**
- * Cards can be dragged, except in In progress and Needs you; only drop targets are restricted. The same move is also
+ * Cards can be dragged, except in In progress; only drop targets are restricted. The same move is also
  * reachable without dragging: a menu opened by right-click, the context-menu key or Shift+F10 on the focused card.
  * A card being moved can't be moved again until the engine answers.
  */
@@ -1171,7 +1133,7 @@ const DraggableTicket = memo(function DraggableTicket({
   const canReorder = ranked && !moving && !filtering && index >= 0
   /** The four menu moves: where the card goes (its place above `before`) and its new position. */
   const reorderTo = (position: number, before: string | null): void => onReorder(ticket, before, position)
-  // A running ticket can't be dragged or moved from the board: leaving In progress or Needs you stops its agent, so
+  // A running ticket can't be dragged or moved from the board: leaving In progress stops its agent, so
   // it takes the ticket view's confirmed move.
   const locked = isLocked(ticket)
   const { setNodeRef, setActivatorNodeRef, attributes, listeners, transform, isDragging } = useDraggable({

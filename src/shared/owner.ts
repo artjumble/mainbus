@@ -11,11 +11,11 @@ export function yoursText(number: number): string {
 }
 
 const AGENT_LANES: readonly Column[] = ['backlog', 'ready', 'done']
-const ALL_LANES: readonly Column[] = ['backlog', 'ready', 'in_progress', 'needs_you', 'review', 'done']
+const ALL_LANES: readonly Column[] = ['backlog', 'ready', 'in_progress', 'review', 'done']
 
 /**
- * The lanes the user may put the ticket in by hand. A human-owned ticket may be in any lane (no agent is behind
- * In progress, Needs you or Review); an agent's ticket takes only Backlog, Ready and Done, because its other lanes
+ * The lanes the user may put the ticket in by hand. A human-owned ticket may be in any lane the board has (no agent is behind
+ * In progress or Review; Needs you holds agents' requests only, and has no lane); an agent's ticket takes only Backlog, Ready and Done, because its other lanes
  * come from its runs.
  */
 export function lanesFor(ticket: Pick<Ticket, 'owner'>): readonly Column[] {

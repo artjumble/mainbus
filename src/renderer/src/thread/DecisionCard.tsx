@@ -116,10 +116,23 @@ export function DecisionCard({ decision, role }: Props & { role?: string }): Rea
 export function DeferredNote({ decision }: Props): ReactElement | null {
   if (decision.deferredUntil === null) return null
   return (
-    <Text size="xs" c="dimmed" data-deferred-note>
-      {deferredLabel(decision.deferredUntil, new Date())}
-    </Text>
+    <Group gap="xs" justify="space-between">
+      <Text size="xs" c="dimmed" data-deferred-note>
+        {deferredLabel(decision.deferredUntil, new Date())}
+      </Text>
+      <Button size="compact-xs" variant="default" onClick={() => void bringBack(decision)}>
+        Bring back now
+      </Button>
+    </Group>
   )
+}
+
+async function bringBack(decision: Decision): Promise<void> {
+  try {
+    await asOwnChange(decision.ticketId, () => invoke('decision.bringBack', decision.id))
+  } catch (err) {
+    showAgentError(err, 'Could not bring this back')
+  }
 }
 
 function Outcome({ decision }: Props): ReactElement {
