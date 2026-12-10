@@ -139,6 +139,11 @@ for (const size of SIZES) {
         await page.getByRole('menuitem', { name: 'Move to Done', exact: true }).click()
         await expect(column('Review').getByText('Mine to finish')).toHaveCount(0)
         await expect(doneLink(page)).toHaveText('Done 1 · Archive 0')
+        // Even in the empty 120 px Review lane the link wraps rather than being clipped.
+        const link = await rectOf(doneLink(page))
+        const lane = await rectOf(column('Review'))
+        expect(link.x + link.width).toBeLessThanOrEqual(lane.x + lane.width + 0.5)
+        expect(await doneLink(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
         await expect.poll(() => page.evaluate(() => document.activeElement?.hasAttribute('data-done-link'))).toBe(true)
         // Searching for it offers a link that opens it.
         await search.fill('Mine to finish')
