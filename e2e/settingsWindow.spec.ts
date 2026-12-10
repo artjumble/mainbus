@@ -62,8 +62,7 @@ const PAGES: SettingsSection[] = [
   'General',
   'Lineup',
   'Setup and tests',
-  'Permissions',
-  'Usage and time'
+  'Permissions'
 ]
 
 test('Settings: opens from Ctrl+, and the rail, saves on change with no Save button, and the permissions table searches, filters and removes', async () => {

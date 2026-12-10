@@ -84,9 +84,12 @@ test('the base branch tests record a failing test, and a started role is told it
     await expect(section.getByRole('button', { name: /^Save/ })).toHaveCount(0)
 
     await section.getByRole('button', { name: 'Run base tests now' }).click()
-    await expect(section.getByText('Unit: math > divides')).toBeVisible({ timeout: 60_000 })
-    await expect(section.getByText('Unit: 1 failing', { exact: false })).toBeVisible()
-    await page.keyboard.press('Escape')
+    await expect(section.getByRole('button', { name: 'Run base tests now' })).toBeEnabled({ timeout: 60_000 })
+    await section.getByRole('button', { name: 'See the results in Insights' }).click()
+    const health = page.getByRole('region', { name: 'Base branch test health' })
+    await expect(health.getByText('Unit: math > divides')).toBeVisible({ timeout: 60_000 })
+    await expect(health.getByText('Unit: 1 failing', { exact: false })).toBeVisible()
+    await page.getByRole('button', { name: '← Back to the board' }).click()
 
     await page.getByRole('button', { name: 'New ticket' }).click()
     await page.getByLabel('Title').fill('Check the known failure')

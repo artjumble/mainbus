@@ -15,13 +15,7 @@ export const WORKSPACE_PAGES = [
   { id: 'permissions', label: 'Permissions' }
 ] as const
 
-/** Until Insights (8b) lands, usage, cost and where the time goes stay reachable here. */
-export const USAGE_PAGE = { id: 'usage', label: 'Usage and time' } as const
-
-export type SettingsPage =
-  | (typeof MAINBUS_PAGES)[number]['id']
-  | (typeof WORKSPACE_PAGES)[number]['id']
-  | typeof USAGE_PAGE.id
+export type SettingsPage = (typeof MAINBUS_PAGES)[number]['id'] | (typeof WORKSPACE_PAGES)[number]['id']
 
 export function isWorkspacePage(page: SettingsPage): boolean {
   return WORKSPACE_PAGES.some((p) => p.id === page)

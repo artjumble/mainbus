@@ -12,7 +12,6 @@ export type SettingsSection =
   | 'Lineup'
   | 'Setup and tests'
   | 'Permissions'
-  | 'Usage and time'
 
 /**
  * Opens the Settings window from the rail's Settings button, goes to the page, and returns the dialog. Without a page

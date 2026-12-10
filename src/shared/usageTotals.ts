@@ -164,3 +164,27 @@ export function usageLine(u: UsageTotals): string {
   const cost = u.costUsd === null ? '' : `; API-equivalent cost ${formatCost(u.costUsd)}, not billed on the user's Claude plan`
   return tokens + turns + cost
 }
+
+/** What the usage events among these events add up to; null when there are none. */
+export function usageOfEvents(events: ThreadEvent[], filter: (u: UsageEvent) => boolean = () => true): UsageTotals | null {
+  return totalsOf(events.filter(isUsage).filter(filter))
+}
+
+/** The sum of totals; null entries are skipped, and the cost stays null when none had one. */
+export function addTotals(list: (UsageTotals | null)[]): UsageTotals | null {
+  const t = emptyTotals()
+  let any = false
+  for (const u of list) {
+    if (u === null) continue
+    any = true
+    t.inputTokens += u.inputTokens
+    t.outputTokens += u.outputTokens
+    t.cacheReadTokens += u.cacheReadTokens
+    t.cacheWriteTokens += u.cacheWriteTokens
+    t.turns += u.turns
+    t.agentMs += u.agentMs
+    if (u.costUsd !== null) t.costUsd = (t.costUsd ?? 0) + u.costUsd
+    for (const m of u.models) if (!t.models.includes(m)) t.models.push(m)
+  }
+  return any ? t : null
+}

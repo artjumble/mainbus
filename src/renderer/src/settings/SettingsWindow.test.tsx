@@ -43,7 +43,7 @@ beforeEach(() => {
 })
 
 const menu = (): HTMLElement => screen.getByRole('navigation', { name: 'Settings sections' })
-const pageLinks = (): string[] => within(menu()).getAllByRole('button').map((b) => b.textContent!)
+const pageLinks = (): string[] => within(menu()).getAllByRole('button').map((b) => b.textContent!).filter((t) => !t.includes('moved to Insights'))
 
 test('is closed until opened, and is one dialog named Settings', async () => {
   renderWithMantine(<SettingsWindow />)
@@ -66,8 +66,7 @@ test('the menu has the Mainbus pages, then the workspace pages, with Agents afte
     'General',
     'Lineup',
     'Setup and tests',
-    'Permissions',
-    'Usage and time'
+    'Permissions'
   ])
   expect(within(menu()).getByText('Mainbus')).toBeInTheDocument()
   expect(within(menu()).getByText(`This workspace · ${workspace.name}`)).toBeInTheDocument()
@@ -134,11 +133,14 @@ test('no page has a Save button', async () => {
   }
 })
 
-test('usage and time stay reachable until Insights', async () => {
-  useMainbus.getState().openSettings('usage')
+test('has no Usage and time page; a link at the bottom of the menu opens Insights instead', async () => {
+  useMainbus.getState().openSettings('appearance')
   renderWithMantine(<SettingsWindow />)
-  expect(await screen.findByRole('region', { name: 'Orchestrator usage' })).toBeInTheDocument()
-  expect(screen.getByRole('region', { name: 'Where time goes' })).toBeInTheDocument()
+  await screen.findByRole('dialog', { name: 'Settings' })
+  expect(pageLinks()).not.toContain('Usage and time')
+  await userEvent.click(within(menu()).getByRole('button', { name: 'Usage and time moved to Insights' }))
+  expect(useMainbus.getState().settingsPage).toBeNull()
+  expect(useMainbus.getState().insightsOpen).toBe(true)
 })
 
 test('Escape closes the window', async () => {

@@ -4,7 +4,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
-import { openSettings } from './settings'
 import { openTab } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -81,10 +80,13 @@ test("a ticket's view shows its usage and where its time went, per role, after i
 
     // The workspace report. Its Export CSV opens a native save dialog, so it is only checked for being there.
     await page.getByRole('button', { name: /^← .* board$/ }).click()
-    await openSettings(page, 'Usage and time')
+    await page.getByRole('navigation', { name: 'Workspaces' }).getByRole('button', { name: 'Insights' }).click()
     const report = page.getByRole('region', { name: 'Where time goes' })
+    await expect(page.getByRole('table', { name: 'Usage by role' }).getByText('$0.30').first()).toBeVisible()
+    for (const role of ['Planner', 'Implementer', 'Reviewer']) await expect(page.getByRole('table', { name: 'Usage by role' }).getByText(role, { exact: true })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Longest commands' }).getByText('pnpm test')).toBeVisible()
     await expect(report.getByText(/1 ticket · .* median /)).toBeVisible()
-    await expect(report.getByRole('button', { name: 'Export CSV' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Export CSV' })).toBeVisible()
   } finally {
     await session?.app.close().catch(() => {})
     if (tmp) {
