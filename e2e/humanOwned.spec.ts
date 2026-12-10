@@ -135,7 +135,6 @@ test('a ticket of the user moves through all six lanes by the card menu, and kee
 
     const steps = [
       ['In progress', 'in_progress'],
-      ['Needs you', 'needs_you'],
       ['Review', 'review'],
       ['Backlog', 'backlog'],
       ['Ready', 'ready'],

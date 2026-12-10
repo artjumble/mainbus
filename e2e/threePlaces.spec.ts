@@ -17,7 +17,7 @@ function git(cwd: string, ...args: string[]): void {
 
 const TITLES = ['Alpha', 'Beta', 'Gamma']
 
-test('M4 exit, part one: three decisions answered from the board, the panel and the thread each resolve everywhere, and the agent hears each once', async () => {
+test('a decision shows in two places, the board's Needs you inbox and the ticket's thread: answered in either, it resolves in both, and the agent hears each once', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mainbus-e2e-'))
   let app: ElectronApplication | undefined
   try {
@@ -53,54 +53,40 @@ test('M4 exit, part one: three decisions answered from the board, the panel and 
       await page.getByRole('button', { name: /^← .* board$/ }).click()
     }
 
-    const needsYou = page.getByRole('region', { name: 'Needs you' })
-    const waiting = page.getByRole('region', { name: 'Waiting on you' })
-    const boardCard = (title: string) =>
-      needsYou.locator('[data-ticket-card]').filter({ has: page.getByRole('button', { name: new RegExp(title) }) })
-    const panelCard = (title: string) => waiting.locator('[data-event="waiting-decision"]').filter({ hasText: title })
-    for (const title of TITLES) {
-      await expect(boardCard(title)).toBeVisible()
-      await expect(panelCard(title)).toBeVisible()
-    }
+    const inbox = page.getByRole('region', { name: 'Needs you' })
+    const inboxCard = (title: string) => inbox.locator('[data-needs-card]').filter({ has: page.getByRole('button', { name: new RegExp(`Open ticket #\\d+ ${title}`) }) })
+    for (const title of TITLES) await expect(inboxCard(title)).toBeVisible()
+    // The orchestrator panel doesn't repeat them: it holds no card.
+    await expect(page.getByRole('complementary', { name: 'Orchestrator' }).locator('[data-event="waiting-decision"]')).toHaveCount(0)
 
-    /** Resolved in all three places: gone from Needs you and the panel's group, answered in the thread, heard once. */
-    async function expectResolved(title: string, answeredFrom: string, note?: string): Promise<void> {
-      await expect(boardCard(title)).toHaveCount(0)
-      await expect(panelCard(title)).toHaveCount(0)
+    /** Resolved in both places: gone from the inbox, answered in the thread, heard once. */
+    async function expectResolved(title: string, answeredFrom: string): Promise<void> {
+      await expect(inboxCard(title)).toHaveCount(0)
       await page.getByRole('region', { name: 'In progress' }).getByText(title).click()
       await expect(page.locator('[data-event="decision"]')).toContainText('✓ Answered: docs folder')
-      if (note) await expect(page.locator('[data-event="decision"]')).toContainText(note)
       await expect(page.getByText('Got your answer, planning it.')).toHaveCount(1)
       await expect(page.getByText(`Decision: Where should hello.txt go? → docs folder (you, from ${answeredFrom})`)).toHaveCount(1)
       await page.getByRole('button', { name: /^← .* board$/ }).click()
     }
 
-    // 1. The board card.
-    await boardCard('Alpha').getByRole('button', { name: 'Answer', exact: true }).click()
-    const popover = page.getByRole('dialog')
-    await expect(popover.getByText('Where should hello.txt go?')).toBeVisible()
-    await expect(popover.getByText('Recommended')).toBeVisible()
-    await popover.getByRole('radio', { name: /docs folder/ }).check()
-    await popover.getByRole('textbox', { name: /Note/ }).fill('keep it tidy')
-    // Clicking inside the popover does not open the ticket.
-    await expect(page.getByRole('heading', { name: 'Alpha' })).toHaveCount(0)
-    await popover.getByRole('button', { name: 'Answer', exact: true }).click()
-    await expect(page.getByRole('region', { name: 'In progress' }).getByText('Alpha')).toBeVisible()
-    await expectResolved('Alpha', 'the board', 'keep it tidy')
+    // 1. The inbox: the full question and its options are on the card, so one click answers.
+    await expect(inboxCard('Alpha').getByText('Where should hello.txt go?')).toBeVisible()
+    await inboxCard('Alpha').getByRole('button', { name: 'docs folder' }).click()
+    await expectResolved('Alpha', 'the board')
 
-    // 2. The panel's Waiting on you group.
-    await panelCard('Beta').getByRole('radio', { name: /docs folder/ }).check()
-    await panelCard('Beta').getByRole('button', { name: 'Answer', exact: true }).click()
-    await expectResolved('Beta', 'the orchestrator panel')
-
-    // 3. The ticket's thread. The panel's group follows when the ticket is open too.
-    await page.getByRole('button', { name: new RegExp('Gamma') }).first().click()
+    // 2. The ticket's thread. The inbox follows when the ticket is open too, and the panel only points to it.
+    await page.getByRole('button', { name: new RegExp('Beta') }).first().click()
+    await expect(page.getByRole('complementary', { name: 'Orchestrator' }).locator('[data-needs-you-pointer]')).toContainText('2 waiting in Needs you')
     await page.locator('[data-event="decision"]').getByRole('radio', { name: /docs folder/ }).check()
     await page.locator('[data-event="decision"]').getByRole('button', { name: 'Answer', exact: true }).click()
     await expect(page.locator('[data-event="decision"]')).toContainText('✓ Answered: docs folder')
-    await expect(page.getByRole('region', { name: 'Waiting on you' })).toHaveCount(0)
     await page.getByRole('button', { name: /^← .* board$/ }).click()
-    await expectResolved('Gamma', 'the thread')
+    await expectResolved('Beta', 'the thread')
+
+    // 3. Gamma, once more from the inbox: the last card leaves a quiet line.
+    await inboxCard('Gamma').getByRole('button', { name: 'docs folder' }).click()
+    await expectResolved('Gamma', 'the board')
+    await expect(page.getByText('Nothing needs you')).toBeVisible()
   } finally {
     await app?.close().catch(() => {})
     try {

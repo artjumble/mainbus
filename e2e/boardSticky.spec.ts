@@ -14,7 +14,7 @@ import { createTicket, makeRepo } from './artboardHelpers'
 const root = path.resolve(import.meta.dirname, '..')
 const column = (page: Page, name: string) => page.getByRole('region', { name, exact: true })
 
-test('on the empty board every column title and count lines up with the collapsed Needs you count', async () => {
+test('on the empty board every column title and count lines up with the Done strip's count', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mainbus-e2e-'))
   let app: ElectronApplication | undefined
   try {
@@ -125,13 +125,13 @@ test('the header and the column titles stay at the top while the board scrolls, 
       expect(top!).toBeGreaterThanOrEqual(headerBottom - 1.5)
     }
 
-    // Titles and counts form one line: the collapsed Needs you and Done counts, and each full column's title and count.
+    // Titles and counts form one line: the Done strip's count, and each full column's title and count.
     const centre = async (loc: ReturnType<Page['locator']>): Promise<number> => {
       const b = (await loc.boundingBox())!
       return b.y + b.height / 2
     }
-    const reference = await centre(column(page, 'Needs you, no tickets').getByTestId('column-count'))
-    const line = [await centre(column(page, 'Done').getByTestId('column-count'))]
+    const reference = await centre(column(page, 'Done').getByTestId('column-count'))
+    const line: number[] = []
     for (const name of ['Backlog', 'Ready', 'In progress', 'Review']) {
       line.push(await centre(column(page, name).getByRole('heading', { name })))
       line.push(await centre(column(page, name).getByTestId('column-count')))

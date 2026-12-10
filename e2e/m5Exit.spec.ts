@@ -75,13 +75,16 @@ for (const size of WINDOW_SIZES) {
       await openDetailsIfNarrow(page)
       await expect(activity.getByText('Implementer looks stuck: same failing command 5 times (detected by Mainbus)')).toBeVisible()
 
-      // 2. Mainbus gives the orchestrator a turn of its own (no message of the user), and it proposes a redirect; the user confirms it.
+      // 2. Mainbus gives the orchestrator a turn of its own (no message of the user), and it proposes a redirect; the user sends it from the inbox.
       await advance(app, 0.2)
       const panel = page.getByRole('complementary', { name: 'Orchestrator' })
       await expect(panel.locator('[data-event="wake"]').first()).toHaveText('Mainbus: 1 thing to look at')
-      const redirect = panel.getByRole('group', { name: /^Proposal: Redirect the Implementer on #1/ })
-      await redirect.getByRole('button', { name: 'Confirm', exact: true }).click()
+      // The suggestion is answered in the board's Needs you inbox; in the panel it is a pointer.
+      await expect(panel.locator('[data-redirect-pointer]')).toContainText('Suggested a message for the Implementer on #1')
+      await page.getByRole('button', { name: /^← .* board$/ }).click()
+      await page.getByRole('region', { name: 'Needs you' }).locator('[data-needs-card="stuck"]').getByRole('button', { name: 'Send it', exact: true }).click()
       await expect(panel.locator('[data-proposal="receipt"]')).toContainText('Redirected the Implementer on #1')
+      await page.getByRole('button', { name: /Alpha/ }).first().click()
       await expect(page.locator('[data-event="redirected"]')).toContainText('Timeouts are ruled out; check the shared fixtures instead.')
 
       // 3. The agent keeps looping, and the detector fires again (hits are at least five minutes apart).

@@ -48,15 +48,11 @@ test('a message that answers the agent\'s question settles the card everywhere a
     await expect(page.locator('[data-event="decision"]')).toContainText('Where should hello.txt go?')
     await page.getByRole('button', { name: /^← .* board$/ }).click()
 
-    const needsYou = page.getByRole('region', { name: 'Needs you' })
-    const waiting = page.getByRole('region', { name: 'Waiting on you' })
-    const boardCard = needsYou.locator('[data-ticket-card]').filter({ has: page.getByRole('button', { name: /Alpha/ }) })
-    const panelCard = waiting.locator('[data-event="waiting-decision"]').filter({ hasText: 'Alpha' })
-    await expect(boardCard).toBeVisible()
-    await expect(panelCard).toBeVisible()
+    const inboxCard = page.getByRole('region', { name: 'Needs you' }).locator('[data-needs-card]')
+    await expect(inboxCard).toBeVisible()
 
     // Answer in the ticket's message box instead of on any card.
-    await boardCard.getByRole('button', { name: /Alpha/ }).click()
+    await page.getByRole('region', { name: 'In progress' }).getByRole('button', { name: /Alpha/ }).click()
     await page.getByPlaceholder('Steer it, answer a question, add context').fill('Put it in docs, I merged the other branch')
     await page.getByRole('main').getByRole('button', { name: 'Send' }).click()
 
@@ -64,8 +60,7 @@ test('a message that answers the agent\'s question settles the card everywhere a
     await expect(page.getByText('Got your answer, planning it.')).toHaveCount(1)
     await expect(page.getByText('answered in a message (you)')).toHaveCount(1)
     await page.getByRole('button', { name: /^← .* board$/ }).click()
-    await expect(boardCard).toHaveCount(0)
-    await expect(panelCard).toHaveCount(0)
+    await expect(inboxCard).toHaveCount(0)
   } finally {
     await app?.close().catch(() => {})
     try {
