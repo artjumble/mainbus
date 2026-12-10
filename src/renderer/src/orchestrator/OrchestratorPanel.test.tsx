@@ -19,6 +19,7 @@ import {
   workspace
 } from '../test-utils'
 import { EMPTY_TEXT, OrchestratorPanel } from './OrchestratorPanel'
+import { resetFileCache, resetLookupCache, tableMeasure } from './OrchestratorText'
 import { readPanelOpen, writePanelOpen } from './panelState'
 
 vi.mock('../api', () => ({ invoke: vi.fn(), onEngineEvent: vi.fn(), isSetupRequired: () => false }))
@@ -85,6 +86,8 @@ function Panel(): ReactElement {
 }
 
 beforeEach(() => {
+  resetLookupCache()
+  resetFileCache()
   useMainbus.setState(initial, true)
   mockInvoke.mockReset()
   localStorage.clear()
@@ -115,11 +118,12 @@ test('the header says which workspace is focused, and the panel no longer carrie
   })
   renderWithMantine(<Panel />)
   await screen.findByText(EMPTY_TEXT)
-  expect(screen.getByText(`All workspaces · focused on ${workspace.name}`)).toBeInTheDocument()
+  expect(screen.getByText(`Focus: ${workspace.name}`)).toBeInTheDocument()
+  expect(screen.queryByText(/All workspaces/)).toBeNull()
   expect(screen.queryByText(/Fleet:/)).toBeNull()
   expect(screen.getByRole('textbox', { name: 'Message the orchestrator' })).toHaveAttribute(
     'placeholder',
-    'Ask for status, create tickets, start or stop agents'
+    'Ask for status, create tickets, start or stop agents (Ctrl+J)'
   )
 })
 
@@ -231,7 +235,7 @@ test('a proposal shows as its card where it was proposed, and follows its change
     })
   )
   expect(screen.queryByRole('group', { name: /^Proposal:/ })).not.toBeInTheDocument()
-  expect(screen.getByRole('button', { name: '#4' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Open #4 Login' })).toBeInTheDocument()
 })
 
 test('a proposal event that arrives before its proposal shows a loader until it does', async () => {
@@ -258,8 +262,13 @@ test('the thread shows messages as markdown, a thinking stub, summarised tools, 
   renderWithMantine(<Panel />)
   expect(await screen.findByText('What is on the board?')).toBeInTheDocument()
   expect(screen.getByText('three').tagName).toBe('STRONG')
-  expect(screen.getByText('Thought')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: /Looked at the board/ })).toHaveAttribute('aria-expanded', 'false')
+  // One label for the turn, and one folded row for its work.
+  expect(document.querySelectorAll('[data-role-tag]')).toHaveLength(1)
+  const work = screen.getByRole('button', { name: /Work.* looked at the board/ })
+  expect(work).toHaveAttribute('aria-expanded', 'false')
+  await userEvent.click(work)
+  expect(await screen.findByText('Thought')).toBeInTheDocument()
+  expect(screen.getByText('Looked at the board (list_tickets)')).toBeInTheDocument()
   expect(screen.getByText('The last session could not be resumed, so this is a fresh one.')).toBeInTheDocument()
   expect(screen.getByText('The orchestrator stopped unexpectedly')).toBeInTheDocument()
   expect(screen.queryByText(EMPTY_TEXT)).not.toBeInTheDocument()
@@ -617,4 +626,148 @@ describe('queued messages', () => {
     expect(list.closest('[aria-live="polite"]')).not.toBeNull()
     await expectNoAxeViolations(container)
   })
+})
+
+test('quick prompts send through the same path as the box, and are gone when the panel is collapsed', async () => {
+  history()
+  renderWithMantine(<Panel />)
+  await screen.findByText(EMPTY_TEXT)
+  await userEvent.click(screen.getByRole('button', { name: 'What needs me?' }))
+  expect(mockInvoke).toHaveBeenCalledWith('orchestrator.send', 'What needs me right now?')
+  expect(screen.getByRole('button', { name: 'Status everywhere' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Collapse orchestrator panel' }))
+  expect(screen.queryByRole('button', { name: 'What needs me?' })).toBeNull()
+})
+
+test('on a ticket the quick prompts name it', async () => {
+  history()
+  const t = { id: 't9', number: 9, report: '# Findings' } as unknown as BoardTicket
+  useMainbus.setState({ tickets: [t], currentTicketId: 't9' })
+  renderWithMantine(<Panel />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Summarize this report' }))
+  expect(mockInvoke).toHaveBeenCalledWith('orchestrator.send', 'Summarize the report of #9')
+})
+
+test('Add images explains pasting and dropping in its tooltip, not in a line of text', async () => {
+  history()
+  renderWithMantine(<Panel />)
+  const button = await screen.findByRole('button', { name: 'Add images' })
+  expect(button).toHaveAttribute('title', expect.stringContaining('paste or drop'))
+  expect(screen.queryByText(/or paste or drop/)).toBeNull()
+})
+
+test('each turn has one label and one folded work row; a long answer folds with Show full answer', async () => {
+  const long = Array.from({ length: 20 }, (_, i) => `Line ${i}`).join('\n\n')
+  history([
+    ev({ kind: 'user_message', text: 'Look around' }),
+    ev({ kind: 'tool_call', id: 'a', name: 'Read', input: { file_path: 'a.ts' } }),
+    ev({ kind: 'tool_result', id: 'a', ok: true, summary: 'ok' }),
+    ev({ kind: 'tool_call', id: 'b', name: 'Grep', input: { pattern: 'foo' } }),
+    ev({ kind: 'tool_result', id: 'b', ok: true, summary: 'ok' }),
+    ev({ kind: 'message', text: long }),
+    ev({ kind: 'turn_end', ok: true })
+  ])
+  renderWithMantine(<Panel />)
+  const work = await screen.findByRole('button', { name: /Worked .* · read 1 file, searched the code/ })
+  expect(document.querySelectorAll('[data-role-tag]')).toHaveLength(1)
+  expect(document.querySelectorAll('[data-event="work_row"]')).toHaveLength(1)
+  await userEvent.click(work)
+  expect(await screen.findByText('Read a.ts')).toBeInTheDocument()
+  expect(screen.queryByText('"file_path"', { exact: false })).toBeNull()
+  await userEvent.click(screen.getAllByRole('button', { name: 'Details' })[0]!)
+  expect(await screen.findByText(/file_path/)).toBeInTheDocument()
+
+  expect(document.querySelector('[data-clamped]')).not.toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Show full answer' }))
+  expect(document.querySelector('[data-clamped]')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true')
+})
+
+describe('Earlier', () => {
+  let base = 0
+  const turns = (n: number): StoredEvent[] => {
+    const from = base
+    base += n
+    return Array.from({ length: n }, (_, i) => [ev({ kind: 'user_message', text: `Question ${from + i}` }), ev({ kind: 'message', text: `Answer ${from + i}` }), ev({ kind: 'turn_end', ok: true })]).flat()
+  }
+  beforeEach(() => {
+    base = 0
+  })
+
+  test('with the session\'s compaction, older messages fold to its summary; Show all reveals them', async () => {
+    history([...turns(2), ev({ kind: 'compacted', trigger: 'auto' }), ev({ kind: 'compacted', summary: 'We talked about login.' }), ...turns(1)])
+    renderWithMantine(<Panel />)
+    const row = await screen.findByRole('button', { name: 'Earlier: 4 messages · summarized' })
+    expect(screen.queryByText('Question 0')).toBeNull()
+    await userEvent.click(row)
+    expect(screen.getByText('We talked about login.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Show all 4 messages' }))
+    expect(screen.getByText('Question 0')).toBeInTheDocument()
+  })
+
+  test('without one, only the turns before the last eight fold, and say nothing of a summary', async () => {
+    history(turns(10))
+    renderWithMantine(<Panel />)
+    const row = await screen.findByRole('button', { name: 'Earlier: 4 messages' })
+    expect(screen.queryByText('Question 1')).toBeNull()
+    expect(screen.getByText('Question 2')).toBeInTheDocument()
+    await userEvent.click(row)
+    expect(screen.getByText('Question 1')).toBeInTheDocument()
+  })
+
+  test('a pending proposal in the fold keeps it open', async () => {
+    history([ev({ kind: 'user_message', text: 'Old' }), ev({ kind: 'proposal', proposalId: 'p1' }), ev({ kind: 'turn_end', ok: true }), ...turns(8)], 'idle', [proposal()])
+    renderWithMantine(<Panel />)
+    expect(await screen.findByRole('group', { name: 'Proposal: Create 1 ticket in Backlog' })).toBeInTheDocument()
+  })
+})
+
+test('a #number in an answer links to the ticket in its workspace, and a PR number stays text', async () => {
+  mockInvoke.mockImplementation(async (command: string, ...args: unknown[]) => {
+    if (command === 'ticket.lookup') return (args[0] as { workspaceId: string; number: number }[]).map((r) => ({ ...r, id: `t${r.number}`, title: `Ticket ${r.number}` }))
+    if (command === 'orchestrator.get') {
+      return { status: 'idle', runs: [], events: [ev({ kind: 'user_message', text: 'x' }), ev({ kind: 'message', text: 'See #12, and PR #217.' }), ev({ kind: 'turn_end', ok: true })], proposals: [], edits: [], queue: NO_QUEUE }
+    }
+    return undefined
+  })
+  useMainbus.setState({ workspace })
+  renderWithMantine(<Panel />)
+  const link = await screen.findByRole('button', { name: '#12' })
+  expect(link).toHaveAttribute('title', 'Ticket 12')
+  expect(screen.queryByRole('button', { name: '#217' })).toBeNull()
+  expect(screen.getByText(/PR #217/)).toBeInTheDocument()
+  await userEvent.click(link)
+  expect(mockInvoke).toHaveBeenCalledWith('ticket.lookup', [{ workspaceId: workspace.id, number: 12 }])
+})
+
+test('a file path in code becomes a chip that opens it, or shows it in its folder', async () => {
+  mockInvoke.mockImplementation(async (command: string, ...args: unknown[]) => {
+    if (command === 'files.resolve') return [{ input: args[0], path: 'C:\\repo\\notes.md', isImage: false, canOpen: true }]
+    if (command === 'orchestrator.get') {
+      return { status: 'idle', runs: [], events: [ev({ kind: 'user_message', text: 'x' }), ev({ kind: 'message', text: 'Wrote `docs/notes.md` and ran `pnpm test`.' }), ev({ kind: 'turn_end', ok: true })], proposals: [], edits: [], queue: NO_QUEUE }
+    }
+    return undefined
+  })
+  useMainbus.setState({ workspace })
+  renderWithMantine(<Panel />)
+  const chip = await screen.findByRole('button', { name: 'Open C:\\repo\\notes.md' })
+  expect(chip).toHaveTextContent('notes.md')
+  expect(screen.getByText('pnpm test').tagName).toBe('CODE')
+  await userEvent.click(chip)
+  expect(mockInvoke).toHaveBeenCalledWith('files.open', 'C:\\repo\\notes.md')
+  await userEvent.click(screen.getByRole('button', { name: 'Show in folder notes.md' }))
+  expect(mockInvoke).toHaveBeenCalledWith('files.reveal', 'C:\\repo\\notes.md')
+})
+
+test('a table wider than the panel is clipped and opens wide', async () => {
+  const spy = vi.spyOn(tableMeasure, 'isWide').mockReturnValue(true)
+  try {
+    history([ev({ kind: 'user_message', text: 'x' }), ev({ kind: 'message', text: '| a | b | c |\n|---|---|---|\n| 1 | 2 | 3 |' }), ev({ kind: 'turn_end', ok: true })])
+    renderWithMantine(<Panel />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Open wide' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('table')).toBeInTheDocument()
+  } finally {
+    spy.mockRestore()
+  }
 })

@@ -71,6 +71,11 @@ export type AgentEvent =
       windows: Record<string, { utilization: number; resetsAt: number; status: string }>
     }
   | { kind: 'vcs_changed' }
+  /**
+   * The SDK compacted the orchestrator's session: a boundary (`trigger`, `preTokens`) and, from the PostCompact hook, the
+   * session's own `summary`. The two arrive as separate events, in either order.
+   */
+  | { kind: 'compacted'; trigger?: 'auto' | 'manual'; preTokens?: number; summary?: string }
 
 /** Everything that can appear in a run's stored thread. */
 export type ThreadEvent =

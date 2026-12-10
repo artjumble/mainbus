@@ -115,6 +115,23 @@ test('a failing first load shows an error with Try again instead of an endless l
   expect(screen.queryByText('database is locked')).not.toBeInTheDocument()
 })
 
+describe('Ctrl+J', () => {
+  test('focuses the orchestrator message box from anywhere, opening the collapsed panel first', async () => {
+    answer({ ok: true, path: 'claude', version: '2' }, workspace)
+    renderWithMantine(<App />)
+    const box = await screen.findByRole('textbox', { name: 'Message the orchestrator' })
+    document.body.focus()
+    expect(box).not.toHaveFocus()
+    await userEvent.keyboard('{Control>}j{/Control}')
+    await vi.waitFor(() => expect(box).toHaveFocus())
+
+    await userEvent.click(screen.getByRole('button', { name: 'Collapse orchestrator panel' }))
+    expect(screen.queryByRole('textbox', { name: 'Message the orchestrator' })).not.toBeInTheDocument()
+    await userEvent.keyboard('{Control>}j{/Control}')
+    await vi.waitFor(() => expect(screen.getByRole('textbox', { name: 'Message the orchestrator' })).toHaveFocus())
+  })
+})
+
 describe('Mainbus settings', () => {
   const ctrlComma = (target: Element, prevented = false): void => {
     const e = new KeyboardEvent('keydown', { key: ',', ctrlKey: true, bubbles: true, cancelable: true })

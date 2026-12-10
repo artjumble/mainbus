@@ -22,33 +22,30 @@ const EVENT: Extract<ThreadEvent, { kind: 'tickets_created' }> = {
   ]
 }
 
-test("says what was created in which workspace's Backlog, with a link to each ticket and no buttons", () => {
+test("says what was created in which workspace's Backlog, with a card for each ticket and no other buttons", () => {
   renderWithMantine(<CreatedTicketsReceipt event={EVENT} />)
   const receipt = document.querySelector('[data-event="tickets_created"]')!
-  expect(receipt.textContent).toBe("Created #51 and #52 in mainbus's Backlog")
-  const links = screen.getAllByRole('button')
-  // The links are the only controls: anchors rendered as buttons, titled with the ticket.
-  expect(links.map((l) => [l.textContent, l.getAttribute('title')])).toEqual([
-    ['#51', 'Add login'],
-    ['#52', 'Add logout']
-  ])
+  expect(receipt.textContent).toContain("Created in mainbus's Backlog")
+  const cards = screen.getAllByRole('button')
+  // The cards are the only controls.
+  expect(cards.map((l) => l.textContent)).toEqual(['#51·Add login', '#52·Add logout'])
   expect(screen.queryByRole('button', { name: /confirm|reject|override/i })).not.toBeInTheDocument()
 })
 
-test("a link opens the ticket in its own workspace", async () => {
+test('a card opens the ticket in its own workspace', async () => {
   renderWithMantine(<CreatedTicketsReceipt event={EVENT} />)
-  await userEvent.click(screen.getByRole('button', { name: '#52' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Open #52 Add logout' }))
   expect(mockNavigate).toHaveBeenCalledWith({ to: 'ticket', workspaceId: 'ws2', ticketId: 't52' })
 })
 
-test('one ticket reads plainly', () => {
+test('one ticket is one card', () => {
   renderWithMantine(<CreatedTicketsReceipt event={{ ...EVENT, tickets: [EVENT.tickets[0]!] }} />)
-  expect(document.querySelector('[data-event="tickets_created"]')!.textContent).toBe("Created #51 in mainbus's Backlog")
+  expect(document.querySelectorAll('[data-ticket-card]')).toHaveLength(1)
 })
 
 test('says how many images were attached', () => {
   renderWithMantine(<CreatedTicketsReceipt event={{ ...EVENT, tickets: [EVENT.tickets[0]!], images: 1 }} />)
-  expect(document.querySelector('[data-event="tickets_created"]')!.textContent).toBe("Created #51 in mainbus's Backlog, with 1 image attached")
+  expect(document.querySelector('[data-event="tickets_created"]')!.textContent).toContain("Created in mainbus's Backlog, with 1 image attached")
 })
 
 test('the orchestrator thread shows the receipt where the tickets were created', () => {
@@ -57,8 +54,8 @@ test('the orchestrator thread shows the receipt where the tickets were created',
     { runId: 'o1', seq: 2, at: '2026-11-03T10:00:05.000Z', event: EVENT }
   ]
   renderWithMantine(<Thread events={events} decisions={[]} runs={{}} summariseTools />)
-  expect(screen.getByRole('button', { name: '#51' })).toBeInTheDocument()
-  expect(document.querySelector('[data-event="tickets_created"]')!.textContent).toBe("Created #51 and #52 in mainbus's Backlog")
+  expect(screen.getByRole('button', { name: 'Open #51 Add login' })).toBeInTheDocument()
+  expect(document.querySelector('[data-event="tickets_created"]')!.textContent).toContain("Created in mainbus's Backlog")
 })
 
 test('has no axe violations', async () => {
@@ -68,8 +65,8 @@ test('has no axe violations', async () => {
 
 test('says that a summary of the conversation was added, only when it was', () => {
   const { unmount } = renderWithMantine(<CreatedTicketsReceipt event={{ ...EVENT, context: true }} />)
-  expect(document.querySelector('[data-event="tickets_created"]')!.textContent).toBe(
-    "Created #51 and #52 in mainbus's Backlog, with a summary of the conversation under \"From an agent\""
+  expect(document.querySelector('[data-event="tickets_created"]')!.textContent).toContain(
+    "Created in mainbus's Backlog, with a summary of the conversation under \"From an agent\""
   )
   unmount()
   renderWithMantine(<CreatedTicketsReceipt event={EVENT} />)

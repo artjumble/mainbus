@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { buildOrchestratorPrompt } from './prompt'
+import { VOICE_RULES, buildOrchestratorPrompt } from './prompt'
 
 // These tests pin structure and safety only: the tools the prompt names and their arguments, the trust and
 // untrusted-data rules, the required sections, and the rules that stop the orchestrator acting on its own.
@@ -129,4 +129,9 @@ describe('mentioned workspaces', () => {
   test("a mention is the user's explicit choice of workspace", () => {
     expect(prompt).toContain('A mentioned workspace is the user\'s explicit choice')
   })
+})
+
+test('the voice rules say how to write ticket numbers, so the panel can link them', () => {
+  expect(VOICE_RULES).toContain('web-app#12')
+  expect(VOICE_RULES).toContain('PR 217')
 })

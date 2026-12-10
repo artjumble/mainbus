@@ -72,6 +72,10 @@ interface Props {
    * argument. Without it the box has no mentions.
    */
   mentions?: { options: MentionOption[]; label: string }
+  /** The accessible name when there is no visible label; the placeholder otherwise. */
+  ariaLabel?: string
+  /** Focuses the box whenever this number changes to a positive one (and on mount when it already is one). */
+  focusRequest?: number
 }
 
 const MENTION_LIST_WIDTH = 260
@@ -91,7 +95,9 @@ export function Composer({
   onPrefilled,
   onAttach,
   canSendEmpty = false,
-  mentions
+  mentions,
+  ariaLabel,
+  focusRequest = 0
 }: Props): ReactElement {
   const [text, setText] = useState('')
   const input = useRef<HTMLTextAreaElement>(null)
@@ -103,7 +109,7 @@ export function Composer({
   const [activeId, setActiveId] = useState<string | null>(null)
   const caretAfter = useRef<number | null>(null)
   const combobox = useCombobox()
-  const dictation = useDictation({ inputRef: input, setValue: setText, label: label === undefined ? placeholder : labelNote ? `${label} ${labelNote}` : label })
+  const dictation = useDictation({ inputRef: input, setValue: setText, label: label === undefined ? (ariaLabel ?? placeholder) : labelNote ? `${label} ${labelNote}` : label })
   const filtered = useMemo(
     () => (mentions && active ? filterMentionOptions(mentions.options, active.query) : []),
     [mentions, active]
@@ -140,6 +146,9 @@ export function Composer({
     // Only a new ask (n) applies; the callback changing is not one.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefill?.n])
+  useEffect(() => {
+    if (focusRequest > 0) input.current?.focus()
+  }, [focusRequest])
   const [sending, setSending] = useState(false)
   const [stopping, setStopping] = useState(false)
   const canSend = (text.trim() !== '' || canSendEmpty) && !sending && (sendWhileWorking || !working)
@@ -269,7 +278,7 @@ export function Composer({
         )
       }
       labelProps={{ fz: 'xs', c: 'dimmed', mb: 4 }}
-      aria-label={label === undefined ? placeholder : undefined}
+      aria-label={label === undefined ? (ariaLabel ?? placeholder) : undefined}
       aria-autocomplete={mentions ? 'list' : undefined}
       placeholder={placeholder}
       autosize

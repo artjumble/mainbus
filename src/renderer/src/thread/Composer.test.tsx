@@ -182,3 +182,11 @@ test('a label note follows the label, and the accessible name is both', () => {
   renderWithMantine(<Composer onSend={async () => {}} label="Reply to the Investigator" labelNote="(starts run 3)" />)
   expect(screen.getByRole('textbox', { name: 'Reply to the Investigator (starts run 3)' })).toBeInTheDocument()
 })
+
+test('ariaLabel names a box with no visible label, and focusRequest focuses it', () => {
+  const { rerender } = renderWithMantine(<Composer onSend={async () => {}} placeholder="Ask (Ctrl+J)" ariaLabel="Message the orchestrator" focusRequest={0} />)
+  const box = screen.getByRole('textbox', { name: 'Message the orchestrator' })
+  expect(box).not.toHaveFocus()
+  rerender(<Composer onSend={async () => {}} placeholder="Ask (Ctrl+J)" ariaLabel="Message the orchestrator" focusRequest={1} />)
+  expect(box).toHaveFocus()
+})

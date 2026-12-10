@@ -101,6 +101,9 @@ interface MainbusState {
   setModelOptions(options: ModelOption[]): void
   askOrchestrator(text: string): void
   clearOrchestratorPrefill(): void
+  /** Ctrl+J: counts up each time the orchestrator's message box should take focus (opening a collapsed panel first). */
+  orchestratorFocus: number
+  focusOrchestrator(): void
   /** The first load: setup check, then workspace and board. Never rejects; a failure lands in `loadError`. */
   load(): Promise<void>
   checkSetup(): Promise<void>
@@ -283,6 +286,7 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
   search: '',
   recentlyChanged: {},
   orchestratorPrefill: null,
+  orchestratorFocus: 0,
   modelOptions: modelOptions(),
 
   setSearch: (search) => set({ search }),
@@ -299,6 +303,7 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
   },
   askOrchestrator: (text) => set((s) => ({ orchestratorPrefill: { text, n: (s.orchestratorPrefill?.n ?? 0) + 1 } })),
   clearOrchestratorPrefill: () => set({ orchestratorPrefill: null }),
+  focusOrchestrator: () => set((s) => ({ orchestratorFocus: s.orchestratorFocus + 1 })),
 
   async load() {
     set({ loadError: null })

@@ -329,6 +329,13 @@ if (!app.requestSingleInstanceLock()) {
         // Read here, before WindowTheme sets nativeTheme.themeSource, so it is still the system's own scheme.
         systemDark: nativeTheme.shouldUseDarkColors,
         keepAwake,
+        fileShell: {
+          openPath: async (p) => {
+            const why = await shell.openPath(p)
+            if (why !== '') throw new Error(why)
+          },
+          showItem: (p) => shell.showItemInFolder(p)
+        },
         // With the test clock, the stuck detector's once-a-minute check moves with it. The freshness check stays on the real timer: a fake two-day advance would run hundreds of git checks.
         ...(clock ? { clock, stuck: { timer: clock } } : {})
       })

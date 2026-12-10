@@ -72,7 +72,7 @@ test('the orchestrator drafts two tickets; the user edits one title in Override 
 
     // The card collapses to its receipt.
     const receipt = panel.locator('[data-proposal="receipt"]')
-    await expect(receipt).toContainText('Created #1 and #2')
+    await expect(receipt).toContainText('Created in Backlog')
     await expect(panel.getByRole('group', { name: /^Proposal:/ })).toHaveCount(0)
 
     // Both are in Backlog: the edited title and the original one.
@@ -81,7 +81,7 @@ test('the orchestrator drafts two tickets; the user edits one title in Override 
     await expect(backlog.getByRole('button', { name: /Add a login page/ })).toHaveCount(0)
 
     // Its intent is the user's message, verbatim; the orchestrator's drafting is in the spec.
-    await receipt.getByRole('button', { name: '#1' }).click()
+    await receipt.getByRole('button', { name: /^Open #1 / }).click()
     await expect(page.getByRole('heading', { name: 'Add a sign-in page' })).toBeVisible()
     await openTab(page, 'Brief')
     await expect(page.getByRole('region', { name: 'Your words' }).getByText(ASK, { exact: true })).toBeVisible()

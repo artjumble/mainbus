@@ -1,0 +1,114 @@
+{
+  "*": [],
+  "Orchestrator": [
+    {
+      "emit": {
+        "kind": "session",
+        "sessionId": "e2e-orchestrator"
+      }
+    },
+    {
+      "emit": {
+        "kind": "message",
+        "text": "First answer."
+      }
+    },
+    {
+      "emit": {
+        "kind": "turn_end",
+        "ok": true
+      }
+    },
+    {
+      "waitForSend": true
+    },
+    {
+      "emit": {
+        "kind": "compacted",
+        "trigger": "auto",
+        "preTokens": 90000
+      }
+    },
+    {
+      "emit": {
+        "kind": "compacted",
+        "summary": "The user asked a first question and got a first answer."
+      }
+    },
+    {
+      "emit": {
+        "kind": "message",
+        "text": "Let me check."
+      }
+    },
+    {
+      "emit": {
+        "kind": "tool_call",
+        "id": "p1",
+        "name": "Read",
+        "input": {
+          "file_path": "docs/notes.md"
+        }
+      }
+    },
+    {
+      "emit": {
+        "kind": "tool_result",
+        "id": "p1",
+        "ok": true,
+        "summary": "12 lines"
+      }
+    },
+    {
+      "emit": {
+        "kind": "tool_call",
+        "id": "p2",
+        "name": "Read",
+        "input": {
+          "file_path": "README.md"
+        }
+      }
+    },
+    {
+      "emit": {
+        "kind": "tool_result",
+        "id": "p2",
+        "ok": true,
+        "summary": "1 line"
+      }
+    },
+    {
+      "emit": {
+        "kind": "tool_call",
+        "id": "p3",
+        "name": "Grep",
+        "input": {
+          "pattern": "TODO"
+        }
+      }
+    },
+    {
+      "emit": {
+        "kind": "tool_result",
+        "id": "p3",
+        "ok": true,
+        "summary": "no matches"
+      }
+    },
+    {
+      "emit": {
+        "kind": "message",
+        "text": "Here is the summary for #1 and PR #217. Notes are in `docs/notes.md`, and the check is `pnpm test`.\n\n| Alpha column | Beta column | Gamma column | Delta column | Epsilon column | Zeta column | Eta column | Theta column | Iota column | Kappa column |\n|---|---|---|---|---|---|---|---|---|---|\n| one one one | two two two | three three | four four | five five | six six | seven seven | eight eight | nine nine | ten ten |\n\nDetail line 1.\n\nDetail line 2.\n\nDetail line 3.\n\nDetail line 4.\n\nDetail line 5.\n\nDetail line 6.\n\nDetail line 7.\n\nDetail line 8.\n\nDetail line 9.\n\nDetail line 10.\n\nDetail line 11.\n\nDetail line 12.\n\nDetail line 13.\n\nDetail line 14.\n\nDetail line 15."
+      }
+    },
+    {
+      "emit": {
+        "kind": "turn_end",
+        "ok": true
+      }
+    },
+    {
+      "waitForSend": true
+    }
+  ]
+}
