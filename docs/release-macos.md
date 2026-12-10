@@ -45,8 +45,14 @@ Download the dmg from the draft release (so it carries the quarantine flag), the
    ```sh
    home="$(mktemp -d)/Mainbus"
    sh scripts/install-stable.sh /path/to/Mainbus.app "$home" 20261210-1200-signed
+   # The launcher never starts the app, so start the signed app on that home first. Run the binary directly:
+   # `open` doesn't pass the shell's environment on.
+   MAINBUS_HOME="$home" "$home/app/20261210-1200-signed/Mainbus.app/Contents/MacOS/Mainbus" &
+   until [ -S "$home/intake.sock" ]; do sleep 1; done
    MAINBUS_HOME="$home" "$home/bin/mainbus" ticket list
    ```
+
+   Then quit that Mainbus window. It runs alongside your real Mainbus, because the single-instance lock is per data home.
 
    The build name must look like `yyyymmdd-hhmm-<rev>`. Installing into `~/Library/Application Support/Mainbus` instead makes it your stable build: it replaces `current.txt` and keeps the old build as previous.
 
