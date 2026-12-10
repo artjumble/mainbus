@@ -77,7 +77,7 @@ function Card({ item, now, children, later }: { item: NeedsYouItem; now: number;
               c="var(--mainbus-attention-text)"
               aria-label={`Open ticket #${item.number} ${item.title}`}
               onClick={() => openTicket(item.ticketId)}
-              style={{ verticalAlign: 'baseline' }}
+              style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, verticalAlign: 'middle' }}
             >
               {`#${item.number}`}
             </Anchor>

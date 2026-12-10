@@ -54,7 +54,7 @@ export function ProposalCard({ proposal }: Props): ReactElement {
 function RedirectPointer({ proposal }: Props): ReactElement {
   const payload = proposal.payload as RedirectPayload
   return (
-    <Text size="sm" c="var(--mainbus-attention-text)" data-proposal="pending" data-proposal-id={proposal.id} data-needs-you-pointer>
+    <Text size="sm" c="var(--mainbus-attention-text)" data-proposal="pending" data-proposal-id={proposal.id} data-redirect-pointer>
       {`Suggested a message for the ${payload.role} on #${payload.number} · `}
       <Anchor
         component="button"

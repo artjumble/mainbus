@@ -91,6 +91,13 @@ test('a deferred permission card keeps its choices', () => {
   expect(screen.getByRole('button', { name: 'Allow once' })).toBeInTheDocument()
 })
 
+test('Bring back now on a deferred thread card invokes decision.bringBack', async () => {
+  const until = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString()
+  renderWithMantine(<DecisionCard decision={makeDecision({ status: 'deferred', deferredUntil: until })} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Bring back now' }))
+  expect(mockInvoke).toHaveBeenCalledWith('decision.bringBack', 'd1')
+})
+
 test('a refused deferral keeps the card open', async () => {
   mockInvoke.mockRejectedValue(new Error('Already deferred'))
   renderWithMantine(<DecisionCard decision={makeDecision()} />)

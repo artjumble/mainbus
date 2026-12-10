@@ -119,10 +119,10 @@ test('the marketing site screenshots, from the demo board', async () => {
     await expect(page.locator('[data-event="handoff"]').first()).toBeVisible()
     await shot('ticket-lineup')
 
-    // 7. A decision in the thread and in the panel (and on the board).
+    // 7. A decision in the thread, and the panel's pointer to the board's Needs you inbox.
     await openTicket(page, 'Format prices for each currency')
     await expect(page.locator('[data-event="decision"]')).toBeVisible()
-    await expect(panel.getByRole('region', { name: 'Waiting on you' })).toBeVisible()
+    await expect(panel.getByText(/waiting in Needs you/)).toBeVisible()
     await shot('decisions')
 
     // 8. A permission card for the push, a hard stop.

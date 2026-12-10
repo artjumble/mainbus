@@ -46,3 +46,19 @@ test('Needs you closes an open ticket to show the board', async () => {
   await navigateTo({ to: 'needsYou', workspaceId: 'w1' })
   expect(useMainbus.getState().currentTicketId).toBeNull()
 })
+
+test('Needs you scrolls the inbox into view and focuses it', async () => {
+  const inbox = document.createElement('section')
+  inbox.id = 'needs-you-inbox'
+  inbox.tabIndex = -1
+  inbox.scrollIntoView = vi.fn()
+  document.body.append(inbox)
+  try {
+    useMainbus.setState({ workspace: { ...workspace, id: 'w1' } })
+    await navigateTo({ to: 'needsYou', workspaceId: 'w1' })
+    await vi.waitFor(() => expect(inbox.scrollIntoView).toHaveBeenCalled())
+    expect(document.activeElement).toBe(inbox)
+  } finally {
+    inbox.remove()
+  }
+})
