@@ -10,6 +10,14 @@
   background: var(--mainbus-menu-item-hover);
 }
 
+/* The same fixed trailing slot on every row (empty on on-board rows), so the PR and date columns line up. */
+.slot {
+  flex: 0 0 5.5rem;
+  width: 5.5rem;
+  display: flex;
+  justify-content: flex-end;
+}
+
 .restore {
   opacity: 0;
 }

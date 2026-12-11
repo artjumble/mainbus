@@ -96,6 +96,15 @@ test('Finished tickets: tabs, filters, the note, month groups, Restore on hover 
         await first.locator('xpath=ancestor::li').hover()
         await expect(first).toHaveCSS('opacity', '1')
 
+        // Every row has the same trailing slot, so the date column lines up between archived and on-board rows.
+        const slotLefts = await page.locator('[data-finished-action-slot]').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left)))
+        expect(slotLefts.length, where).toBeGreaterThan(2)
+        expect(new Set(slotLefts).size, `the action slot lines up on every row, ${where}`).toBe(1)
+        // Restore is keyboard reachable and shows on focus.
+        await page.mouse.move(0, 0)
+        await first.focus()
+        await expect(first).toHaveCSS('opacity', '1')
+
         // The selection bar: an on-board row alone offers no Restore.
         await page.getByRole('checkbox', { name: /^Select #.* Write the guide$/ }).check()
         await expect(page.getByText('1 selected')).toBeVisible()
