@@ -103,3 +103,55 @@
 .segmentedLabel[data-active] {
   color: var(--mainbus-text-strong);
 }
+
+/*
+ * The board's filter row (the search box and All / Mine / Agents'): drawn 32 px tall, with the 44 px pointer target kept.
+ * An input has no ::after of its own, so the search box stays 44 px tall and transparent, and its frame (the wrapper's
+ * ::before) is the 32 px the eye sees; the focus border moves to that frame. A segmented control's labels grow a
+ * transparent ::after over the 6 px above and below.
+ */
+.compactFieldWrapper.compactFieldWrapper {
+  --input-height: 44px;
+  --compact-height: 32px;
+  /* The 6 px of hit area above and below take no room in the row. */
+  margin-block: -6px;
+}
+
+.compactFieldWrapper::before {
+  content: '';
+  position: absolute;
+  inset: calc((44px - var(--compact-height)) / 2) 0;
+  border: 1px solid var(--input-bd, var(--mantine-color-default-border));
+  border-radius: var(--input-radius);
+  background-color: var(--input-bg, var(--mantine-color-body));
+  pointer-events: none;
+}
+
+.compactFieldWrapper:focus-within::before {
+  border-color: var(--input-bd-focus, var(--mantine-primary-color-filled));
+}
+
+.compactFieldWrapper .compactField.compactField {
+  background-color: transparent;
+  border-color: transparent;
+  /* Over the frame. */
+  position: relative;
+}
+
+.compactSegmentedRoot.compactSegmentedRoot {
+  overflow: visible;
+}
+
+.compactSegmentedLabel.compactSegmentedLabel {
+  /* Mantine clips a label's overflow; the hit area below must not be. */
+  overflow: visible;
+  position: relative;
+  min-height: 0;
+  line-height: 24px;
+}
+
+.compactSegmentedLabel::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}

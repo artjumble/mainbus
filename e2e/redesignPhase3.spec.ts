@@ -96,6 +96,19 @@ for (const size of SIZES) {
         const seg = await rectOf(page.getByRole('radiogroup', { name: 'Show tickets' }).or(page.getByRole('group', { name: 'Show tickets' })).first())
         expect(seg.x).toBeGreaterThanOrEqual(s.x + s.width - 1)
         expect(Math.abs(seg.y + seg.height / 2 - (s.y + s.height / 2))).toBeLessThanOrEqual(6)
+        // Both are drawn about 32 px tall and level with each other, and the search box keeps its 44 px pointer target
+        // (the input itself; its frame is the wrapper's ::before).
+        expect(s.height).toBeGreaterThanOrEqual(44)
+        expect(Math.abs(seg.height - 32)).toBeLessThanOrEqual(2)
+        const frame = await search.evaluate((el) => {
+          const r = el.parentElement!.getBoundingClientRect()
+          const f = getComputedStyle(el.parentElement!, '::before')
+          return { top: r.top + parseFloat(f.top), height: parseFloat(f.height) }
+        })
+        expect(Math.abs(frame.height - 32)).toBeLessThanOrEqual(2)
+        expect(Math.abs(frame.top - seg.y)).toBeLessThanOrEqual(2)
+        // The hit area takes no room: the row is as tall as the controls.
+        expect(Math.abs((await rectOf(row2)).height - 32)).toBeLessThanOrEqual(2)
         await expect(row2.getByText('All', { exact: true })).toBeVisible()
         await expect(row2.getByText('Mine', { exact: true })).toBeVisible()
         await expect(row2.getByText("Agents'", { exact: true })).toBeVisible()
