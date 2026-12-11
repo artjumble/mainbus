@@ -110,9 +110,11 @@
  * ::before) is the 32 px the eye sees; the focus border moves to that frame. A segmented control's labels grow a
  * transparent ::after over the 6 px above and below.
  */
-.compactFieldWrapper {
+.compactFieldWrapper.compactFieldWrapper {
   --input-height: 44px;
   --compact-height: 32px;
+  /* The 6 px of hit area above and below take no room in the row. */
+  margin-block: -6px;
 }
 
 .compactFieldWrapper::before {

@@ -107,6 +107,8 @@ for (const size of SIZES) {
         })
         expect(Math.abs(frame.height - 32)).toBeLessThanOrEqual(2)
         expect(Math.abs(frame.top - seg.y)).toBeLessThanOrEqual(2)
+        // The hit area takes no room: the row is as tall as the controls.
+        expect(Math.abs((await rectOf(row2)).height - 32)).toBeLessThanOrEqual(2)
         await expect(row2.getByText('All', { exact: true })).toBeVisible()
         await expect(row2.getByText('Mine', { exact: true })).toBeVisible()
         await expect(row2.getByText("Agents'", { exact: true })).toBeVisible()
