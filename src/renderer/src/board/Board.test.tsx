@@ -16,7 +16,10 @@ vi.mock('@dnd-kit/core', async (importOriginal) => {
     DndContext: (props: { onDragEnd?: (e: DragEndEvent) => void; children?: React.ReactNode }) => {
       onDragEnd = props.onDragEnd ?? (() => {})
       return <>{props.children}</>
-    }
+    },
+    // There is no DndContext to monitor or to hold an overlay here.
+    useDndMonitor: () => undefined,
+    DragOverlay: () => null
   }
 })
 vi.mock('../api', () => ({ invoke: vi.fn(), onEngineEvent: vi.fn(), openFolder: vi.fn() }))
@@ -557,17 +560,20 @@ describe('the Mine / Agents\' / All filter', () => {
 describe('lanes', () => {
   const lanes = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-lane]')]
 
-  /** jsdom has no layout: what makes a lane's cell full height is the layout's styles, checked here; the e2e measures it. */
-  function expectFullHeight(board: HTMLElement): void {
+  /** jsdom has no layout: what makes every lane the same height is the layout's styles, checked here; the e2e measures it. */
+  function expectEqualHeight(board: HTMLElement): void {
     expect(board.style.display).toBe('grid')
     expect(board.style.alignItems).toBe('stretch')
-    // The board grows to the height left under the header, and grows past it with its cards; it never shrinks.
-    expect(board.style.flex).toBe('1 0 auto')
-    expect(board.parentElement!.style.flex).toBe('1 0 auto')
+    // One row as tall as the board area under the header; the board neither grows with its cards nor shrinks below a floor.
+    expect(board.style.flex).toBe('1 1 0px')
+    expect(board.style.gridTemplateRows).toBe('minmax(0, 1fr)')
+    expect(board.style.minHeight).toBe('240px')
+    expect(board.parentElement!.style.flex).toBe('1 1 0px')
   }
 
-  test('every lane sits in a full-height cell, and ends at its own cards', () => {
-    showBoard(makeTicket({}, { column: 'backlog' }))
+  test('every lane fills the board in a cell of its own, and its list scrolls on its own below the title', () => {
+    showBoard(makeTicket({}, { column: 'backlog' }), makeTicket({}, { column: 'review', phase: 'ready_for_review' }))
+    useMainbus.setState({ archivedCount: 1 })
     renderWithMantine(<Board />)
     expect(lanes().map((l) => l.getAttribute('aria-labelledby'))).toEqual([
       'column-backlog',
@@ -575,13 +581,19 @@ describe('lanes', () => {
       'column-in_progress',
       'column-review'
     ])
-    expectFullHeight(lanes()[0].parentElement!.parentElement!)
+    expectEqualHeight(lanes()[0].parentElement!.parentElement!)
     for (const lane of lanes()) {
-      // The lane sizes to its content: no fixed or stretched height, and no scrolling inside it.
-      expect(lane.style.minHeight).toBe('')
-      expect(lane.style.height).toBe('')
-      expect(lane.style.overflowY).toBe('')
+      expect(lane.style.display).toBe('flex')
+      expect(lane.style.flexDirection).toBe('column')
+      expect(lane.style.flex).toBe('1 1 0px')
+      const scrollers = lane.querySelectorAll<HTMLElement>('[data-lane-scroll]')
+      expect(scrollers).toHaveLength(1)
+      expect(scrollers[0]!.style.overflowY).toBe('auto')
+      // The title row is outside the scroller, so it stays at the top.
+      expect(scrollers[0]!).not.toContainElement(within(lane).getByRole('heading', { level: 3 }))
     }
+    const review = screen.getByRole('region', { name: 'Review' })
+    expect(review.querySelector('[data-lane-scroll]')).toContainElement(within(review).getByRole('button', { name: /Done/ }))
   })
 
   test('an empty lane is a 120 px track with its hint, the others share the rest', () => {
@@ -630,11 +642,11 @@ describe('lanes', () => {
     expect(card('Waiting').style.border).toContain('--mainbus-attention-border')
   })
 
-  test("the empty board's placeholder lanes are full height too, with the lanes' look, and the message lies over them", () => {
+  test("the empty board's placeholder lanes are equal height too, with the lanes' look, and the message lies over them", () => {
     useMainbus.setState({ ...initial, workspace, workspaceLoaded: true, boardLoaded: true, tickets: [] }, true)
     renderWithMantine(<Board />)
     expect(lanes()).toHaveLength(4)
-    expectFullHeight(lanes()[0].parentElement!)
+    expectEqualHeight(lanes()[0].parentElement!)
     for (const lane of lanes()) {
       expect(lane).not.toHaveAttribute('data-with-border')
       expect(lane.style.border).toBe('')
@@ -1014,7 +1026,7 @@ test('the header has no warning when the base is on origin', async () => {
   expect(screen.queryByText(/Pull requests will fail/)).not.toBeInTheDocument()
 })
 
-describe('the header and the column titles stay in sight while the board scrolls', () => {
+describe('the header and the column titles stay in sight', () => {
   test('the header is sticky at the top, on the page ground, above the lanes', () => {
     showBoard(makeTicket({}, { column: 'backlog' }))
     renderWithMantine(<Board />)
@@ -1026,40 +1038,37 @@ describe('the header and the column titles stay in sight while the board scrolls
     expect(within(header).getByRole('button', { name: 'New ticket' })).toBeInTheDocument()
   })
 
-  test('each column title row is sticky under the header on the lane fill', () => {
+  test('each column title row stays above its lane\'s own scroller, on the lane fill', () => {
     showBoard(makeTicket({}, { column: 'backlog' }))
     renderWithMantine(<Board />)
-    const sticky = (name: string): HTMLElement => {
-      const heading = within(screen.getByRole('region', { name })).getByRole('heading', { level: 3 })
-      let el: HTMLElement | null = heading
-      while (el && el.style.position !== 'sticky') el = el.parentElement
-      if (!el) throw new Error(`${name}: no sticky title`)
-      return el
-    }
     for (const name of ['Backlog', 'Ready', 'In progress', 'Review']) {
-      const title = sticky(name)
-      expect(title.style.top).toContain('--board-header-h')
-      expect(title.style.background).toContain('--mainbus-surface-sunken')
-      expect(title).toContainElement(within(screen.getByRole('region', { name })).getByTestId('column-count'))
+      const region = screen.getByRole('region', { name })
+      let title: HTMLElement | null = within(region).getByRole('heading', { level: 3 })
+      while (title && title.style.background === '') title = title.parentElement
+      expect(title).not.toBeNull()
+      expect(title!.style.position).not.toBe('sticky')
+      expect(title!.style.background).toContain('--mainbus-surface-sunken')
+      expect(title).toContainElement(within(region).getByTestId('column-count'))
+      expect(region.querySelector('[data-lane-scroll]')).not.toContainElement(title)
     }
-    // A lane that clipped with overflow hidden would be the scroll container the title sticks in.
-    expect(screen.getByRole('region', { name: 'Backlog' }).style.overflow).not.toBe('hidden')
   })
 
-  test('the columns do not scroll sideways themselves, so the titles can stick, and keep their smallest width', () => {
+  test('the columns do not scroll sideways themselves, and keep their smallest width', () => {
     const style = gridStyle()
     expect(style.overflowX).toBe('clip')
     expect(String(style.minWidth)).toContain('180px')
   })
 
-  test('a card scrolled into view stops below the header and the titles', () => {
+  test('a card scrolled into view stops a little inside its lane\'s list', () => {
     showBoard(makeTicket({ title: 'Scrolled to' }, { column: 'backlog' }))
     renderWithMantine(<Board />)
     const title = screen.getByRole('button', { name: /Scrolled to/ })
     // The title is what gets focus, and takes the wrapper's margin through a variable.
     expect(title.style.scrollMarginTop).toContain('--card-scroll-margin')
     const card = title.closest<HTMLElement>('[data-ticket-id]')!
-    expect(card.style.scrollMarginTop).toContain('--board-header-h')
+    expect(card.style.scrollMarginTop).toBe('var(--mantine-spacing-xs)')
+    expect(card.style.scrollMarginBottom).toBe('var(--mantine-spacing-xs)')
+    expect(card.style.getPropertyValue('--card-scroll-margin')).not.toContain('--board-header-h')
   })
 })
 

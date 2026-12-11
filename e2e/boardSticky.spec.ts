@@ -7,8 +7,9 @@ import { addWorkspace } from './addWorkspace'
 import { createTicket, makeRepo } from './artboardHelpers'
 
 /**
- * While the board scrolls in its area, the header (search, Unattended, New ticket) and the column titles stay at the
- * top, and a card scrolled into view isn't under them. FakeRuntime, a temporary MAINBUS_HOME and a throwaway repo.
+ * The header (search, Unattended, New ticket) and the column titles stay at the top: the page doesn't scroll, each
+ * lane's list does, under its title, and a card scrolled into view isn't under the title. FakeRuntime, a temporary
+ * MAINBUS_HOME and a throwaway repo.
  */
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -69,7 +70,7 @@ test('on the empty board every column title and count lines up on one line', asy
   }
 })
 
-test('the header and the column titles stay at the top while the board scrolls, and a focused card is not under them', async () => {
+test('the header and the column titles stay at the top while a lane scrolls, and a focused card is not under the title', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mainbus-e2e-'))
   let app: ElectronApplication | undefined
   try {
@@ -98,73 +99,48 @@ test('the header and the column titles stay at the top while the board scrolls, 
 
     const scroller = page.getByTestId('main-scroll')
     const header = page.getByTestId('board-header')
+    const list = column(page, 'Backlog').locator('[data-lane-scroll]')
     const title = column(page, 'Backlog').getByRole('heading', { name: 'Backlog' })
-    await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight))
-    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(100)
+    await expect.poll(() => list.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(50)
+    await list.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(50)
 
-    // Scrolled to the bottom: the header is at the top of the area, the titles right under it.
-    const area = (await scroller.boundingBox())!
-    const h = (await header.boundingBox())!
-    expect(h.y).toBeLessThanOrEqual(area.y + 1)
+    // The page itself stays put: the header and every title are in sight, each title in line with its count.
+    expect(await scroller.evaluate((el) => el.scrollTop)).toBe(0)
     await expect(page.getByRole('textbox', { name: 'Search tickets' })).toBeInViewport()
     await expect(page.getByRole('button', { name: 'New ticket' })).toBeInViewport()
+    const h = (await header.boundingBox())!
     const t = (await title.boundingBox())!
     expect(t.y).toBeGreaterThanOrEqual(h.y + h.height - 1)
-    expect(t.y).toBeLessThan(h.y + h.height + 40)
-
-    // No gap: a stuck title row starts at or just under the header's bottom edge, never below it. A lane is only as
-    // tall as its cards, so only the tall one (Backlog) is still under the header; the short lanes have scrolled away.
-    const rows = await page.evaluate(() =>
-      Array.from(document.querySelectorAll('[data-lane]')).filter((lane) => lane.getAttribute('aria-labelledby') === 'column-backlog').map((lane) => {
-        const row = lane.querySelector('h3')?.parentElement
-        return row ? row.getBoundingClientRect().top : null
-      })
-    )
-    const headerBottom = h.y + h.height
-    for (const top of rows) {
-      expect(top).not.toBeNull()
-      expect(top!).toBeLessThanOrEqual(headerBottom + 0.01)
-      expect(top!).toBeGreaterThanOrEqual(headerBottom - 1.5)
-    }
-
-    // In each lane the title and its count form one line (the short lanes have scrolled, so lanes aren't compared).
     const centre = async (loc: ReturnType<Page['locator']>): Promise<number> => {
       const b = (await loc.boundingBox())!
       return b.y + b.height / 2
     }
     for (const name of ['Backlog', 'Ready', 'In progress', 'Review']) {
+      await expect(column(page, name).getByRole('heading', { name })).toBeInViewport()
       const heading = await centre(column(page, name).getByRole('heading', { name }))
       const count = await centre(column(page, name).getByTestId('column-count'))
       expect(Math.abs(heading - count)).toBeLessThanOrEqual(1)
     }
 
-    // The cards scroll under the titles, and are opaque-covered by them, not over them.
-    const top = await page.evaluate(
-      ({ x, y }) => document.elementFromPoint(x, y)?.closest('section')?.getAttribute('aria-labelledby'),
-      { x: t.x + 4, y: t.y + t.height / 2 }
-    )
-    expect(top).toBe('column-backlog')
-
-    // A card focused from above stops below the header and the title.
-    await scroller.evaluate((el) => el.scrollTo(0, 0))
+    // A card focused from below stops under the title, not behind it.
     const first = column(page, 'Backlog').getByRole('button', { name: /Sticky card 1/ })
-    await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight))
     await first.focus()
     await expect(first).toBeInViewport()
     const cardBox = (await first.boundingBox())!
     const titleBox = (await title.boundingBox())!
     expect(cardBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height - 1)
+    expect(await scroller.evaluate((el) => el.scrollTop)).toBe(0)
 
-    // Dragging a card near the top, with the headers stuck, still moves it.
-    await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+    // Dragging the last card to Ready still moves it.
+    await list.evaluate((el) => el.scrollTo(0, el.scrollHeight))
     const last = column(page, 'Backlog').getByRole('button', { name: /Sticky card 8/ })
     const from = (await last.boundingBox())!
     const ready = (await column(page, 'Ready').boundingBox())!
-    const hh = (await header.boundingBox())!
     await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
     await page.mouse.down()
     await page.mouse.move(from.x + from.width / 2 + 20, from.y + from.height / 2, { steps: 5 })
-    await page.mouse.move(ready.x + ready.width / 2, hh.y + hh.height + 80, { steps: 15 })
+    await page.mouse.move(ready.x + ready.width / 2, ready.y + 120, { steps: 15 })
     await page.mouse.up()
     await expect(column(page, 'Ready').getByRole('button', { name: /Sticky card 8/ })).toBeVisible()
   } finally {

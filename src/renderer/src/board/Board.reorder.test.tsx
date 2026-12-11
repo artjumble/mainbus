@@ -17,8 +17,13 @@ function layOut(): void {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     const labelled = this.getAttribute('aria-labelledby') ?? this.querySelector(':scope > section[aria-labelledby]')?.getAttribute('aria-labelledby') ?? null
     if (labelled) return new DOMRect(COLUMN_IDS.indexOf(labelled.replace('column-', '')) * 240, 0, 220, 600)
+    // The drag overlay's box is the held card's own.
+    const held = this.hasAttribute('data-drag-preview') ? this : this.querySelector(':scope > [data-drag-preview]')
+    const heldId = held?.querySelector('[data-ticket-card]')?.getAttribute('data-ticket-card')
+    const original = heldId ? document.querySelector<HTMLElement>(`[data-ticket-id="${heldId}"]`) : null
+    if (original) return original.getBoundingClientRect()
     const section = this.closest('section')
-    const column = COLUMN_IDS.indexOf(section?.getAttribute('aria-labelledby')?.replace('column-', '') ?? '')
+    const column =COLUMN_IDS.indexOf(section?.getAttribute('aria-labelledby')?.replace('column-', '') ?? '')
     if (column < 0) return new DOMRect(0, 0, 0, 0)
     const cards = [...section!.querySelectorAll('[data-ticket-id]')]
     const i = cards.indexOf(this)

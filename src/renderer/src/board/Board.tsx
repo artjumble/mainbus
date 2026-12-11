@@ -1,5 +1,6 @@
 import {
   DndContext,
+  DragOverlay,
   KeyboardSensor,
   PointerSensor,
   rectIntersection,
@@ -63,6 +64,7 @@ import { NewTicketModal } from './NewTicketModal'
 import { MergeModal } from '../ticket/MergeModal'
 import { DeleteTicketModal } from '../ticket/DeleteTicketModal'
 import { ArchiveNotice } from '../archive/ArchiveNotice'
+import { LaneAutoScroll } from './laneScroll'
 import { cardRects, laneOf, makeCoordinates, slotIn } from './reorder'
 import { matchesSearch } from './search'
 import { matchesOwner, OWNER_FILTERS, readOwnerFilter, writeOwnerFilter, type OwnerFilter } from './ownerFilter'
@@ -127,26 +129,22 @@ export const DRAFT_PREFILL = 'Draft tickets for '
 const EMPTY_TRACK = '120px'
 const FULL_TRACK = 'minmax(180px, 1fr)'
 
-/** The height of a column's sticky title row. The cards' `scroll-margin-top` clears it. */
+/** The height of a column's title row. */
 const TITLE_H = '2.5rem'
-/** Where the column titles stick: just under the board's header, whose height Board measures into this variable. */
-const HEADER_H = 'var(--board-header-h, 0px)'
+/** The least height of the lanes: a shorter window scrolls the page instead of squashing them. */
+const LANES_MIN_H = '240px'
 
 /**
- * A column's title row, or a strip's body, stuck under the board's header while the cards scroll under it. It takes
- * the lane's fill so the cards don't show through, and the lane's padding so it spans the lane edge to edge.
+ * A column's title row. It stays at the top of the lane while the lane's list scrolls under it (the list is a
+ * scroller of its own). It takes the lane's padding so it spans the lane edge to edge.
  */
-function stickyTitle(fill: string): CSSProperties {
+function laneTitle(fill: string): CSSProperties {
   const xs = 'var(--mantine-spacing-xs)'
   return {
-    position: 'sticky',
-    // Tucked 1 px under the header (which is above it), so a fractional header height or zoom leaves no sliver for
-    // the cards to show through; the extra top padding keeps the content where it was.
-    top: `calc(${HEADER_H} - 1px)`,
-    zIndex: 1,
+    flex: 'none',
     background: fill,
     margin: `calc(-1 * ${xs}) calc(-1 * ${xs}) 0`,
-    // Every title row, and a strip's count, starts its text at the same height: the first line sits at the top.
+    // Every title row starts its text at the same height: the first line sits at the top.
     padding: `calc(${xs} + 1px) calc(${xs} + 4px) 0`,
     height: TITLE_H,
     boxSizing: 'border-box'
@@ -154,8 +152,8 @@ function stickyTitle(fill: string): CSSProperties {
 }
 
 /**
- * The board's grid: each lane sizes to its content. An empty lane (`counts` of 0) is a narrow track with a hint; the
- * others share the rest. No counts means every lane is full.
+ * The board's grid: every lane is the same height, filling the board area. An empty lane (`counts` of 0) is a narrow
+ * track with a hint; the others share the rest. No counts means every lane is full.
  */
 export function gridStyle(counts?: Partial<Record<Column, number>>): CSSProperties {
   const empty = LANES.map((c) => counts !== undefined && (counts[c.id] ?? 0) === 0)
@@ -164,15 +162,16 @@ export function gridStyle(counts?: Partial<Record<Column, number>>): CSSProperti
     display: 'grid',
     gridTemplateColumns: empty.map((e) => (e ? EMPTY_TRACK : FULL_TRACK)).join(' '),
     gap: 'var(--mantine-spacing-sm)',
-    // The columns don't scroll sideways themselves, or they would be the scroll container the sticky titles stick in,
-    // and they would never stick. When they don't fit, the board area scrolls: the grid keeps its smallest width.
+    // The columns don't scroll sideways themselves. When they don't fit, the board area scrolls: the grid keeps its
+    // smallest width.
     overflowX: 'clip',
-    // Also vertically, as the old scroll container did: a card carried past the board's bottom must not grow the board area.
     overflowY: 'clip',
     minWidth: `calc(${emptyCount} * ${EMPTY_TRACK} + ${LANES.length - emptyCount} * 180px + ${LANES.length - 1} * var(--mantine-spacing-sm))`,
-    // The grid fills the height left under the usage banner, so each lane's cell takes a drop anywhere in its track,
-    // while the lane itself ends at its cards.
-    flex: '1 0 auto',
+    // The grid fills the height left under the header, and its one row is that tall: every lane is the same height,
+    // and each lane's list scrolls inside it.
+    flex: '1 1 0px',
+    gridTemplateRows: 'minmax(0, 1fr)',
+    minHeight: LANES_MIN_H,
     alignItems: 'stretch',
     // The containing block of the columns' visually hidden text, so it scrolls with the board, not the page.
     position: 'relative'
@@ -197,7 +196,7 @@ function PlaceholderLanes(): ReactElement {
     <Box aria-hidden style={{ ...gridStyle(), overflowX: 'hidden', minWidth: 0 }}>
       {LANES.map((c) => (
         <Paper key={c.id} component="section" data-lane radius={0} bg={laneFill()} p="xs">
-          <Group justify="space-between" align="center" wrap="nowrap" style={stickyTitle(laneCss())}>
+          <Group justify="space-between" align="center" wrap="nowrap" style={laneTitle(laneCss())}>
             <LaneTitle id={`empty-${c.id}`}>{c.title}</LaneTitle>
             <Text size="xs" c="dimmed" data-testid="column-count">
               0
@@ -257,6 +256,7 @@ interface DropAt {
   total: number
 }
 
+const noop = (): void => undefined
 const NO_IDS: string[] = []
 const NO_TICKETS: BoardTicket[] = []
 
@@ -545,24 +545,26 @@ export function Board(): ReactElement {
   // The columns' grid clips sideways (see gridStyle), so a card carried past the board's right edge, towards Done,
   // neither grows a scrollbar nor scrolls the board.
 
-  // The header's height, which the column titles stick under and the cards' scroll margin clears.
-  const rootRef = useRef<HTMLDivElement>(null)
-  const headerRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const root = rootRef.current
-    const header = headerRef.current
-    if (!root || !header) return
-    const measure = (): void =>
-      root.style.setProperty('--board-header-h', `${header.getBoundingClientRect().height}px`)
-    measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(measure)
-    observer.observe(header)
-    return () => observer.disconnect()
-  }, [])
+  // The card being dragged, shown in the drag overlay (a lane's list clips what moves inside it).
+  const [activeId, setActiveId] = useState<string | null>(null)
+  const activeTicket = activeId === null ? null : (tickets.find((t) => t.id === activeId) ?? null)
+  // The last place a drag reported, so a lane that scrolls under a still pointer can work out the drop line again.
+  const lastDrag = useRef<{ active: Active; over: Over | null } | null>(null)
+  const onDragSpotTracked = useCallback(
+    (e: { active: Active; over: Over | null }): void => {
+      lastDrag.current = e
+      onDragSpot(e)
+    },
+    [onDragSpot]
+  )
+  const onLaneScrolled = useCallback((): void => {
+    if (lastDrag.current) onDragSpot(lastDrag.current)
+  }, [onDragSpot])
 
   function onDragEnd({ active, over }: DragEndEvent): void {
     setDrop(null)
+    setActiveId(null)
+    lastDrag.current = null
     const target = over ? (String(over.id) as Column) : null
     const ticket = tickets.find((t) => t.id === active.id)
     if (!ticket || target === null || !over) return
@@ -577,17 +579,16 @@ export function Board(): ReactElement {
   }
 
   return (
-    <Stack ref={rootRef} gap="md" px="md" pb="md" style={{ flex: '1 0 auto' }}>
+    <Stack gap="md" px="md" pb="md" style={{ flex: '1 1 0px', minHeight: 0 }}>
       <VisuallyHidden role="status" aria-live="polite" data-testid="board-announcer">
         {status}
       </VisuallyHidden>
       <VisuallyHidden role="status" aria-live="polite" data-testid="filter-announcer">
         {filterStatus}
       </VisuallyHidden>
-      {/* Stays at the top of the board area while the board scrolls, on the page's own ground so the cards don't show
-          through. Row 1: the workspace, the fleet, Unattended and New ticket. Row 2: search and the owner filter. */}
+      {/* Stays at the top of the board area, on the page's own ground. Row 1: the workspace, the fleet, Unattended and
+          New ticket. Row 2: search and the owner filter. */}
       <Stack
-        ref={headerRef}
         gap="xs"
         data-testid="board-header"
         style={{
@@ -714,7 +715,7 @@ export function Board(): ReactElement {
       {!empty && <NeedsYouInbox />}
 
       {empty ? (
-        <Box pos="relative" style={{ flex: '1 0 auto', display: 'flex', flexDirection: 'column' }}>
+        <Box pos="relative" style={{ flex: '1 1 0px', minHeight: LANES_MIN_H, display: 'flex', flexDirection: 'column' }}>
           {/* The lanes the board will have, full height, with their names: no scrolling, they share the width. */}
           <PlaceholderLanes />
           {/* The message lies over the lanes, on a surface of its own. */}
@@ -740,9 +741,14 @@ export function Board(): ReactElement {
           sensors={sensors}
           collisionDetection={collisionDetection}
           onDragEnd={onDragEnd}
-          onDragMove={onDragSpot}
-          onDragOver={onDragSpot}
-          onDragCancel={() => setDrop(null)}
+          onDragStart={({ active }) => setActiveId(String(active.id))}
+          onDragMove={onDragSpotTracked}
+          onDragOver={onDragSpotTracked}
+          onDragCancel={() => {
+            setDrop(null)
+            setActiveId(null)
+            lastDrag.current = null
+          }}
           accessibility={{ announcements, screenReaderInstructions: SCREEN_READER_INSTRUCTIONS }}
         >
           <Box
@@ -789,6 +795,23 @@ export function Board(): ReactElement {
               )
             })}
           </Box>
+          <LaneAutoScroll onScrolled={onLaneScrolled} />
+          {/* The held card, above every lane: a lane's list clips what moves inside it. */}
+          <DragOverlay dropAnimation={null}>
+            {activeTicket && (
+              <div aria-hidden inert data-drag-preview>
+                <TicketCard
+                  ticket={activeTicket}
+                  onOpen={noop}
+                  handle={
+                    <ActionIcon variant="subtle" color="gray" size="xs" tabIndex={-1} style={{ cursor: 'grabbing' }}>
+                      <span aria-hidden>⠿</span>
+                    </ActionIcon>
+                  }
+                />
+              </div>
+            )}
+          </DragOverlay>
         </DndContext>
       )}
 
@@ -873,12 +896,13 @@ const BoardColumn = memo(function BoardColumn({
   onMerge,
   onDelete
 }: ColumnProps & { collapsed?: boolean; expandable?: boolean; onToggleMore?: () => void; footer?: ReactNode }): ReactElement {
-  // The droppable is the lane's whole grid cell, so a drop below a short lane still lands in it; the lane inside ends at its cards.
+  // The droppable is the lane's whole grid cell, so a drop anywhere in the lane, its title included, lands in it.
   const { setNodeRef, isOver } = useDroppable({ id })
   const headingId = `column-${id}`
   const shown = collapsed ? tickets.slice(0, BACKLOG_SHOWN) : tickets
+  const xs = 'var(--mantine-spacing-xs)'
   return (
-    <Box ref={setNodeRef} style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+    <Box ref={setNodeRef} style={{ display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0 }}>
       <Paper
         component="section"
         aria-labelledby={headingId}
@@ -886,35 +910,50 @@ const BoardColumn = memo(function BoardColumn({
         p="xs"
         radius={0}
         bg={laneFill(isOver)}
+        style={{ flex: '1 1 0px', minHeight: 0, display: 'flex', flexDirection: 'column' }}
       >
-        <Group justify="space-between" align="center" wrap="nowrap" style={stickyTitle(laneCss(isOver))}>
+        <Group justify="space-between" align="center" wrap="nowrap" style={laneTitle(laneCss(isOver))}>
           <LaneTitle id={headingId}>{title}</LaneTitle>
           <Text size="xs" c="dimmed" data-testid="column-count" aria-hidden>
             {tickets.length}
           </Text>
           <VisuallyHidden>{ticketCount(tickets.length)}</VisuallyHidden>
         </Group>
-        <ColumnCards
-          id={id}
-          tickets={shown}
-          pendingMoves={pendingMoves}
-          recentlyChanged={recentlyChanged}
-          filtering={filtering}
-          columnIds={columnIds}
-          dropBefore={dropBefore}
-          onOpen={onOpen}
-          onMove={onMove}
-          onReorder={onReorder}
-          onPropose={onPropose}
-          onMerge={onMerge}
-          onDelete={onDelete}
-        />
-        {expandable && (
-          <Anchor component="button" type="button" size="sm" mt="xs" data-backlog-more onClick={onToggleMore}>
-            {collapsed ? `Show ${tickets.length - BACKLOG_SHOWN} more` : 'Show fewer'}
-          </Anchor>
-        )}
-        {footer}
+        {/* The lane's list scrolls on its own, under the title. The negative margins put its scrollbar at the lane's
+            edge; the padding keeps the cards' focus rings from being clipped. */}
+        <Box
+          data-lane-scroll
+          style={{
+            flex: '1 1 0px',
+            minHeight: 0,
+            overflowY: 'auto',
+            overscrollBehavior: 'contain',
+            margin: `0 calc(-1 * ${xs}) calc(-1 * ${xs})`,
+            padding: `2px ${xs} ${xs}`
+          }}
+        >
+          <ColumnCards
+            id={id}
+            tickets={shown}
+            pendingMoves={pendingMoves}
+            recentlyChanged={recentlyChanged}
+            filtering={filtering}
+            columnIds={columnIds}
+            dropBefore={dropBefore}
+            onOpen={onOpen}
+            onMove={onMove}
+            onReorder={onReorder}
+            onPropose={onPropose}
+            onMerge={onMerge}
+            onDelete={onDelete}
+          />
+          {expandable && (
+            <Anchor component="button" type="button" size="sm" mt="xs" data-backlog-more onClick={onToggleMore}>
+              {collapsed ? `Show ${tickets.length - BACKLOG_SHOWN} more` : 'Show fewer'}
+            </Anchor>
+          )}
+          {footer}
+        </Box>
       </Paper>
     </Box>
   )
@@ -1024,7 +1063,7 @@ const DraggableTicket = memo(function DraggableTicket({
   // A running ticket can't be dragged or moved from the board: leaving In progress stops its agent, so
   // it takes the ticket view's confirmed move.
   const locked = isLocked(ticket)
-  const { setNodeRef, setActivatorNodeRef, attributes, listeners, transform, isDragging } = useDraggable({
+  const { setNodeRef, setActivatorNodeRef, attributes, listeners, isDragging } = useDraggable({
     id: ticket.id,
     data: { yours: !agentsMayAct(ticket) },
     disabled: moving || locked
@@ -1089,14 +1128,14 @@ const DraggableTicket = memo(function DraggableTicket({
           if (!moving) openMenu()
         }}
         style={{
-          transform: !locked && transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
-          opacity: isDragging ? 0.8 : 1,
+          // The held card is shown in the drag overlay; this one stays as a dim placeholder.
+          opacity: isDragging ? 0.4 : 1,
           position: 'relative',
-          zIndex: isDragging ? 3 : undefined,
-          // Scrolled into view (focus, a search result), the card stops below the sticky header and titles.
-          scrollMarginTop: `calc(${HEADER_H} + ${TITLE_H} + var(--mantine-spacing-xs))`,
+          // Scrolled into view (focus, a search result), the card stops a little inside its lane's list.
+          scrollMarginTop: 'var(--mantine-spacing-xs)',
+          scrollMarginBottom: 'var(--mantine-spacing-xs)',
           // The card's title is what gets focus now, so it needs the same margin.
-          ['--card-scroll-margin' as string]: `calc(${HEADER_H} + ${TITLE_H} + var(--mantine-spacing-xs))`,
+          ['--card-scroll-margin' as string]: 'var(--mantine-spacing-xs)',
           touchAction: locked ? undefined : 'none'
         }}
       >

@@ -205,22 +205,27 @@ export function laneLayout(page: Page): Promise<LaneLayout> {
 }
 
 /**
- * Every lane's cell runs the board's full height (a drop anywhere in the track lands), the board at least to the bottom
- * of the window's board area; a lane itself starts at the board's top and ends at its content, never past the board;
- * lanes have no top or bottom border, and cards keep theirs.
+ * Every lane is the same height: it starts at the board's top and ends at its bottom, and the board ends at the bottom
+ * of the window's board area, so the page has no vertical scroll (each lane's list scrolls on its own). Lanes have no
+ * top or bottom border, and cards keep theirs.
  */
 export async function expectFullHeightLanes(page: Page): Promise<LaneLayout> {
   const layout = await laneLayout(page)
   expect(layout.lanes).toHaveLength(4)
   for (const lane of layout.lanes) {
     expect(lane.top).toBeCloseTo(layout.board.top, 0)
-    expect(lane.bottom).toBeLessThanOrEqual(layout.board.bottom + 1)
+    expect(lane.bottom).toBeCloseTo(layout.board.bottom, 0)
   }
   for (const cell of layout.cells) {
     expect(cell.top).toBeCloseTo(layout.board.top, 0)
     expect(cell.bottom).toBeCloseTo(layout.board.bottom, 0)
   }
-  expect(layout.board.bottom).toBeGreaterThanOrEqual(layout.areaBottom - 1)
+  expect(Math.abs(layout.board.bottom - layout.areaBottom)).toBeLessThanOrEqual(1)
+  const overflow = await page.evaluate(() => {
+    const main = document.querySelector('[data-testid="main-scroll"]')!
+    return main.scrollHeight - main.clientHeight
+  })
+  expect(overflow).toBeLessThanOrEqual(1)
   for (const w of layout.laneBorders) expect(w).toBe(0)
   // 1 px, which the display's scaling can round down to a device pixel.
   for (const w of layout.cardBorders) expect(w).toBeGreaterThan(0)
