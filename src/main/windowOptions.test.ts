@@ -32,7 +32,15 @@ test('with no test mode the options are exactly the normal ones', () => {
   expect(mainWindowOptions({ preload: 'p.cjs', icon: 'i.png', background: null, testMode: null })).toStrictEqual(normal)
 })
 
-test.each(['hidden', 'inactive'] as const)('the %s test mode creates a hidden window with background throttling off', (testMode) => {
+test('the hidden test mode puts the window off-screen and off the taskbar; inactive does not', () => {
+  const hidden = mainWindowOptions({ preload: 'p.cjs', icon: 'i.png', background: null, testMode: 'hidden' })
+  expect(hidden).toMatchObject({ x: -10000, y: -10000, skipTaskbar: true })
+  const inactive = mainWindowOptions({ preload: 'p.cjs', icon: 'i.png', background: null, testMode: 'inactive' })
+  expect(inactive).not.toHaveProperty('x')
+  expect(inactive).not.toHaveProperty('skipTaskbar')
+})
+
+test.each(['hidden', 'inactive'] as const)('the %s test mode creates a window that is not shown yet, with background throttling off', (testMode) => {
   const o = mainWindowOptions({ preload: 'p.cjs', icon: 'i.png', background: null, testMode })
   expect(o.show).toBe(false)
   expect(o.webPreferences).toEqual({ preload: 'p.cjs', contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false })

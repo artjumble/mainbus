@@ -13,9 +13,10 @@ export function mainWindowOptions(o: {
   /** End-to-end tests only: the content size, which may be larger than the screen (macOS), so a runner's screen doesn't matter. */
   testSize?: { width: number; height: number } | null
   /**
-   * End-to-end tests only: the window is created hidden, and Chromium's background throttling is off, so the page keeps
-   * reporting visible and keeps painting (paintWhenInitiallyHidden is already true by default) and timers, requestAnimationFrame
-   * and CSS animations keep running. An `inactive` window is then shown by windowMode.ts without taking focus.
+   * End-to-end tests only: the window is created not shown, with Chromium's background throttling off, and windowMode.ts then
+   * shows it without taking focus (showInactive). `hidden` also puts it far off-screen and off the taskbar. A window that is
+   * never shown, or is hidden, paints at about 1.5 frames per second on Windows even with throttling off (measured in #260),
+   * which stalls transitions and Playwright's stability checks, so the page needs a shown widget to render at a normal rate.
    */
   testMode?: TestWindowMode | null
 }): BrowserWindowConstructorOptions {
@@ -28,6 +29,7 @@ export function mainWindowOptions(o: {
     autoHideMenuBar: true,
     ...(o.background ? { backgroundColor: o.background } : {}),
     ...(o.testMode ? { show: false } : {}),
+    ...(o.testMode === 'hidden' ? { x: -10000, y: -10000, skipTaskbar: true } : {}),
     webPreferences: {
       preload: o.preload,
       contextIsolation: true,

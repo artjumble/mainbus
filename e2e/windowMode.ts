@@ -2,7 +2,7 @@ import { _electron as electron, test } from '@playwright/test'
 
 /**
  * How the app's window shows in each Playwright project (MAINBUS_E2E_WINDOW, read by src/main/testHooks.ts):
- *   hidden   the `parallel` project: no window appears, and background throttling is off, so timers, requestAnimationFrame
+ *   hidden   the `parallel` project: the window is shown but far off-screen, off the taskbar and without focus, so nobody sees it. A window never shown (or hidden) renders at ~1.5 fps on Windows (#260), so it can't be hidden for real. Background throttling is off, so timers, requestAnimationFrame
  *            and CSS animations keep running and the page keeps reporting visible.
  *   inactive the `serial` project: the window is visible (hover, screenshots) but is shown without taking the keyboard.
  * The project's `metadata.e2eWindow` sets it for every launch here, so no spec sets it. A spec's own value wins, and so

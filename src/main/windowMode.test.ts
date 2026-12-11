@@ -30,10 +30,10 @@ describe('bringBack', () => {
     bringBack(win, 'inactive')
     expect(calls).toEqual(['showInactive'])
   })
-  test('a hidden window stays hidden', () => {
+  test('a hidden (off-screen) window is shown without focus too', () => {
     const { win, calls } = fakeWindow(true)
     bringBack(win, 'hidden')
-    expect(calls).toEqual([])
+    expect(calls).toEqual(['showInactive'])
   })
 })
 
@@ -51,9 +51,9 @@ describe('openOnLaunch', () => {
     openOnLaunch(win, { mode: 'inactive', maximize: true })
     expect(calls).toEqual(['showInactive'])
   })
-  test('hidden does nothing', () => {
+  test('hidden shows without focus and never maximizes', () => {
     const { win, calls } = fakeWindow()
     openOnLaunch(win, { mode: 'hidden', maximize: true })
-    expect(calls).toEqual([])
+    expect(calls).toEqual(['showInactive'])
   })
 })

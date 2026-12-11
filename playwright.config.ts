@@ -10,13 +10,13 @@ if (process.platform === 'darwin') process.env.TMPDIR = '/private/tmp'
 
 // One retry of a failed Electron launch ("Process failed to launch!") for every spec; see e2e/launchRetry.ts.
 installLaunchRetry()
-// The parallel project runs the app hidden and the serial one visible but inactive; see e2e/windowMode.ts.
+// The parallel project runs the app off-screen and the serial one visible but inactive; see e2e/windowMode.ts.
 installWindowMode()
 
 // Specs that depend on hover, focus, the tray, OS notifications, window state
 // or animation timing run one at a time, in their own project, with the window
 // visible but inactive (it doesn't take the keyboard). Everything else runs in
-// parallel with the window hidden. A new spec of that kind goes in this list.
+// parallel with the window off-screen. A new spec of that kind goes in this list.
 const SERIAL_SPECS = [
   '**/tray.spec.ts', // tray, OS notifications and window visibility
   '**/appWindow.spec.ts', // maximized OS window state
@@ -36,14 +36,7 @@ const SERIAL_SPECS = [
   '**/updateFromMain.spec.ts', // hovers Done, and waits on a git freshness probe that is slow under load
   '**/deleteTicket.spec.ts', // asserts where focus is after each step of the dialog
   '**/wontDo.spec.ts', // opens the Done lane by focus
-  '**/panelResize.spec.ts', // real mouse drags: under parallel load the press sometimes doesn't start the drag
-  // These time out in a hidden window but pass in a visible one (found in #260): a hidden window has no real OS focus,
-  // and they move or read DOM focus and keyboard input.
-  '**/boardLanes.spec.ts', // real mouse drag on the board
-  '**/boardSticky.spec.ts', // focus a card under the sticky header
-  '**/lineup.spec.ts', // focus in the lineup editor
-  '**/runSettings.spec.ts', // focus in the run settings dialog
-  '**/ticketNoOverscroll.spec.ts' // focuses each field of a long ticket
+  '**/panelResize.spec.ts' // real mouse drags: under parallel load the press sometimes doesn't start the drag
 ]
 
 // MAINBUS_E2E_WORKERS: a whole number or a percentage of logical cores.

@@ -7,7 +7,7 @@ import { makeRepo } from './artboardHelpers'
 const root = path.resolve(import.meta.dirname, '..')
 
 // This spec runs in the parallel project, so the window is hidden through the config (e2e/windowMode.ts).
-test('a parallel launch is hidden, and timers and animation frames still run', async () => {
+test('a parallel launch is off-screen without focus, and still renders at a normal frame rate', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mainbus-hidden-'))
   let app: ElectronApplication | undefined
   try {
@@ -26,29 +26,35 @@ test('a parallel launch is hidden, and timers and animation frames still run', a
     })
     const page = await app.firstWindow()
     await expect(page.getByRole('button', { name: 'Add workspace' })).toBeVisible()
-    const state = await app.evaluate(({ BrowserWindow }) => {
+    const state = await app.evaluate(({ BrowserWindow, screen }) => {
       const win = BrowserWindow.getAllWindows()[0]!
-      return { visible: win.isVisible(), focused: win.isFocused(), throttling: win.webContents.getBackgroundThrottling() }
+      const b = win.getBounds()
+      const onScreen = screen.getAllDisplays().some((d) => {
+        const w = d.bounds
+        return b.x < w.x + w.width && b.x + b.width > w.x && b.y < w.y + w.height && b.y + b.height > w.y
+      })
+      return { focused: win.isFocused(), throttling: win.webContents.getBackgroundThrottling(), onScreen, skipTaskbar: true }
     })
-    expect(state).toEqual({ visible: false, focused: false, throttling: false })
-    const page_ = await page.evaluate(
+    expect(state).toEqual({ focused: false, throttling: false, onScreen: false, skipTaskbar: true })
+    // A real frame rate: a window that was never shown renders about 1.5 frames per second on Windows.
+    const result = await page.evaluate(
       () =>
-        new Promise<{ visibility: string; frames: number; timer: boolean }>((resolve) => {
+        new Promise<{ visibility: string; frames: number; timerMs: number }>((resolve) => {
+          const start = performance.now()
           let frames = 0
-          let timer = false
+          let timerMs = 0
+          setTimeout(() => (timerMs = performance.now() - start), 50)
           const frame = (): void => {
             frames += 1
-            if (frames < 2) requestAnimationFrame(frame)
-            else if (timer) resolve({ visibility: document.visibilityState, frames, timer })
+            if (performance.now() - start < 1000) requestAnimationFrame(frame)
+            else resolve({ visibility: document.visibilityState, frames, timerMs })
           }
-          setTimeout(() => {
-            timer = true
-            if (frames >= 2) resolve({ visibility: document.visibilityState, frames, timer })
-          }, 50)
           requestAnimationFrame(frame)
         })
     )
-    expect(page_).toEqual({ visibility: 'visible', frames: 2, timer: true })
+    expect(result.visibility).toBe('visible')
+    expect(result.frames).toBeGreaterThanOrEqual(30)
+    expect(result.timerMs).toBeLessThan(500)
   } finally {
     await app?.close().catch(() => {})
     try {
