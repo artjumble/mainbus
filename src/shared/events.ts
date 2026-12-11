@@ -2,7 +2,7 @@
 import type { ImageRef } from './attachments'
 import type { MentionRef } from './mentions'
 import type { LocalMergeHow, MergeMethod } from './merge'
-import type { AgentStatus, StuckRule, TicketEdit, Verdict } from './domain'
+import type { AgentStatus, StuckRule, TicketEdit, TicketReorder, Verdict } from './domain'
 import type { Proposal } from './proposals'
 
 /** What an agent asks the user; the engine turns it into a stored Decision. */
@@ -187,6 +187,8 @@ export type ThreadEvent =
   | { kind: 'tickets_created'; workspaceId: string; workspace: string; tickets: { id: string; number: number; title: string; owner?: 'human' }[]; context?: true; images?: number }
   /** The orchestrator edited this ticket directly, at the user's request; the panel shows a receipt (the edit, by id) with Undo. */
   | { kind: 'ticket_edited'; editId: string; workspaceId: string; workspace: string; ticket: { id: string; number: number; title: string } }
+  /** The orchestrator reordered Backlog or Ready directly, at the user's request; the panel shows a receipt (the reorder, by id) with Undo. */
+  | { kind: 'tickets_reordered'; reorderId: string; workspaceId: string; workspace: string; column: 'backlog' | 'ready' }
 
 export type StoredEvent = { runId: string; seq: number; at: string; event: ThreadEvent }
 
@@ -225,6 +227,8 @@ export interface OrchestratorThread {
   proposals: Proposal[]
   /** Every edit the orchestrator made to a ticket, oldest first. */
   edits: TicketEdit[]
+  /** Every reorder the orchestrator made, oldest first. */
+  reorders: TicketReorder[]
   /** The user's messages waiting for the turn under way to end. */
   queue: OrchestratorQueue
 }

@@ -126,7 +126,7 @@ describe('a failure', () => {
     expect(thread.events.filter((e) => e.event.kind === 'proposal')).toHaveLength(1)
   })
 
-  test('cannot draft, create or edit tickets: that needs a message of the user', async () => {
+  test('cannot draft, create, edit or reorder tickets: that needs a message of the user', async () => {
     const { engine, runtime, ticket } = await failed([session('orch')])
     await clock.advance(WAKE_DEBOUNCE_MS)
     await eventually(() => expect(runtime.orchestratorSpecs).toHaveLength(1))
@@ -138,7 +138,11 @@ describe('a failure', () => {
     expect(await tools.updateTicket({ ticket: ticket.number, title: 'Other' })).toBe(
       'Tickets can only be edited in answer to a message of the user. Nothing was changed.'
     )
+    expect(await tools.reorderTickets({ column: 'backlog', order: [ticket.number] })).toBe(
+      'Tickets can only be reordered in answer to a message of the user. Nothing was changed.'
+    )
     expect((await orchestratorOf(engine)).proposals).toEqual([])
+    expect((await orchestratorOf(engine)).reorders).toEqual([])
     const board = (await engine.invoke('board.get')).tickets
     expect(board).toHaveLength(1)
     expect(board[0]!.title).toBe(ticket.title)

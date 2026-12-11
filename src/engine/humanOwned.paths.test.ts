@@ -56,6 +56,7 @@ const COMMANDS: Record<CommandName, Effect> = {
   'ticket.setBlockedBy': 'none',
   'ticket.appendIntent': 'none',
   'ticket.undoEdit': 'none',
+  'ticket.undoReorder': 'none',
   'ticket.wontDo': 'none',
   'ticket.deletePreview': 'none',
   'ticket.delete': 'none',

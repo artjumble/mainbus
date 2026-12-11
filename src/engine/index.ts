@@ -28,6 +28,7 @@ import {
   type StuckEpisode,
   type Ticket,
   type TicketEdit,
+  type TicketReorder,
   type TicketOwner,
   type TicketRef,
   type Workspace
@@ -59,7 +60,7 @@ import { orchestratorFolder, scratchPathFor, ticketFoldersFor, ticketPathsFor, t
 import { checkTicketFoldersLocation } from './ticketFolders/location'
 import { Attachments, type AttachmentWithPath } from './attachments/attachments'
 import { createIntakeHandler, type IntakeHandler } from './intake/methods'
-import { BOARD_COLUMNS, compareRank, isRanked, placement } from '../shared/boardOrder'
+import { BOARD_COLUMNS, blockPlacement, compareRank, isRanked, placement, type BlockPlace } from '../shared/boardOrder'
 import { COLUMNS, createReadTools } from './orchestrator/readTools'
 import { ticketTimeFor, workspaceTimeFor } from './time/report'
 import type { AnsweredDecision } from './orchestrator/answeredBlock'
@@ -72,6 +73,8 @@ import { OrchestratorModels } from './orchestrator/models'
 import { modelOptions, setModelOptions } from '../shared/models'
 import { familyName, isOrchestratorFamily, type OrchestratorModelState } from '../shared/orchestratorModel'
 import { ProposalInvalid, type TicketToCreate } from './proposals/kind'
+import { nextUpOf, type ReorderInput } from './tickets/reorder'
+import type { NewTicketReorder } from './store/ticketReorders'
 import type { BatchItem } from 'drizzle-orm/batch'
 import { insertDependencyStatements, replaceDependencyStatements } from './store/dependencies'
 import { checkBlockers } from './tickets/dependencies'
@@ -1326,6 +1329,148 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       })
     }
 
+    /** Columns being reordered or having a reorder undone, so two of them never overlap. */
+    const reordering = new Set<string>()
+    const withReorderGuard = async <T>(workspaceId: string, column: 'backlog' | 'ready', step: () => Promise<T>): Promise<T> => {
+      const key = `${workspaceId}:${column}`
+      if (reordering.has(key)) throw new Error(`${COLUMNS[column]} is being reordered right now; try again in a moment`)
+      reordering.add(key)
+      try {
+        return await step()
+      } finally {
+        reordering.delete(key)
+      }
+    }
+    /**
+     * The one way a ranked column is reordered, for the user's own reorder and the orchestrator's: `plan` picks the block and
+     * where it goes from the column as it is (and may throw to refuse); the block's new ranks are written (with `record`'s
+     * record of it in the same batch, when given; it answers null for no record, and then nothing is written) and the board
+     * is told. Only ranks are written: a reorder is not a change to the ticket (its updatedAt stays).
+     */
+    const reorderColumn = async (
+      workspaceId: string,
+      column: 'backlog' | 'ready',
+      plan: (inColumn: Ticket[]) => { ids: string[]; place: BlockPlace } | Promise<{ ids: string[]; place: BlockPlace }>,
+      record?: (inColumn: Ticket[], order: string[]) => Promise<NewTicketReorder | null>
+    ): Promise<TicketReorder | null> =>
+      withReorderGuard(workspaceId, column, async () => {
+        const inColumn = await columnInOrder(workspaceId, column)
+        const { ids, place } = await plan(inColumn)
+        const { order, ranks } = blockPlacement(inColumn, ids, place)
+        let made: TicketReorder | null = null
+        if (record) {
+          const input = await record(inColumn, order)
+          if (input === null) return null
+          made = await repos.ticketReorders.apply(ranks, input)
+        } else {
+          await repos.tickets.setRanks(ranks)
+        }
+        emit({ type: 'board.changed', workspaceId })
+        if (made) emit({ type: 'ticketReorder.changed', reorder: made })
+        return made
+      })
+
+    /**
+     * The orchestrator's reorder_tickets, at the user's request: the tickets named (by number) go to the top, the bottom or
+     * next to a ticket of Backlog or Ready as a block. Everything is checked before anything is written: a refusal changes
+     * nothing. Null when the column is already in that order.
+     */
+    const reorderByOrchestrator = async (
+      ws: Workspace,
+      input: ReorderInput,
+      ctx: { orchestratorRunId: string }
+    ): Promise<TicketReorder | null> => {
+      const { column } = input
+      const named = new Set<number>()
+      for (const n of input.order) {
+        if (named.has(n)) throw new Error(`#${n} is named twice`)
+        named.add(n)
+      }
+      const anchorNumber = typeof input.placement === 'object' ? ('before' in input.placement ? input.placement.before : input.placement.after) : null
+      const numberToId = async (inColumn: Ticket[], n: number, what: string): Promise<string> => {
+        const found = inColumn.find((t) => t.number === n)
+        if (found) return found.id
+        const other = await repos.tickets.byNumber(ws.id, n)
+        if (!other) throw new Error(`There is no ticket #${n} in ${ws.name}`)
+        throw new Error(`#${n}${what} is in ${COLUMNS[(await runner.stateOf(other.id)).column]}, not ${COLUMNS[column]}`)
+      }
+      const skip =
+        column === 'ready'
+          ? { held: await holds.heldIds(), blocked: await repos.dependencies.blockedIds(ws.id) }
+          : { held: new Set<string>(), blocked: new Set<string>() }
+      let ids: string[] = []
+      let anchor: string | null = null
+      return reorderColumn(
+        ws.id,
+        column,
+        async (inColumn) => {
+          ids = []
+          for (const n of input.order) ids.push(await numberToId(inColumn, n, ''))
+          if (anchorNumber !== null) {
+            if (named.has(anchorNumber)) throw new Error(`#${anchorNumber} is both in the order and the place to put it next to`)
+            anchor = await numberToId(inColumn, anchorNumber, '')
+          }
+          const place: BlockPlace =
+            input.placement === 'top' || input.placement === 'bottom'
+              ? { at: input.placement }
+              : 'before' in input.placement
+                ? { at: 'before', id: anchor! }
+                : { at: 'after', id: anchor! }
+          return { ids, place }
+        },
+        async (inColumn, order) => {
+          if (order.every((id, i) => id === inColumn[i]!.id)) return null
+          const byId = new Map(inColumn.map((t) => [t.id, t]))
+          const nextUp =
+            column === 'ready'
+              ? { before: nextUpOf(inColumn, skip), after: nextUpOf(order.map((id) => byId.get(id)!), skip) }
+              : null
+          return {
+            workspaceId: ws.id,
+            orchestratorRunId: ctx.orchestratorRunId,
+            column,
+            placement: input.placement,
+            moved: ids.map((id) => ({
+              id,
+              number: byId.get(id)!.number,
+              title: byId.get(id)!.title,
+              from: inColumn.findIndex((t) => t.id === id) + 1,
+              to: order.indexOf(id) + 1
+            })),
+            before: inColumn.map((t) => ({ id: t.id, number: t.number, rank: t.rank })),
+            after: order,
+            nextUp: nextUp !== null && nextUp.before !== nextUp.after ? nextUp : null
+          }
+        }
+      )
+    }
+
+    /** Undo of an orchestrator reorder, refused with the reason when the column changed since. */
+    const undoReorder = async (reorderId: string): Promise<TicketReorder> => {
+      const reorder = await repos.ticketReorders.get(reorderId)
+      return withReorderGuard(reorder.workspaceId, reorder.column, async () => {
+        if (reorder.undoneAt !== null) throw new Error(`This reorder of ${COLUMNS[reorder.column]} is already undone`)
+        const now = (await columnInOrder(reorder.workspaceId, reorder.column)).map((t) => t.id)
+        if (now.length !== reorder.after.length || now.some((id, i) => id !== reorder.after[i])) {
+          const label = COLUMNS[reorder.column]
+          const numbers = new Map(reorder.before.map((t) => [t.id, t.number]))
+          const gone = reorder.after.find((id) => !now.includes(id))
+          const added = now.find((id) => !reorder.after.includes(id))
+          throw new Error(
+            gone !== undefined
+              ? `Can't undo: #${numbers.get(gone)} is no longer in ${label}`
+              : added !== undefined
+                ? `Can't undo: a ticket was added to ${label} since`
+                : `Can't undo: ${label}'s order was changed since`
+          )
+        }
+        const undone = await repos.ticketReorders.undo(reorder)
+        emit({ type: 'board.changed', workspaceId: reorder.workspaceId })
+        emit({ type: 'ticketReorder.changed', reorder: undone })
+        return undone
+      })
+    }
+
     /** What the renderer is told of an attachment: never where its file is. */
     const withoutPath = ({ path: _path, ...a }: AttachmentWithPath) => a
 
@@ -1462,6 +1607,8 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       createTickets: (ws, inputs) => createTickets(ws, inputs),
       editTicket: editByOrchestrator,
       edits: () => repos.ticketEdits.listAll(),
+      reorderTickets: reorderByOrchestrator,
+      reorders: () => repos.ticketReorders.listAll(),
       answeredSince: async (since) => {
         const answered: AnsweredDecision[] = []
         for (const ws of await repos.workspaces.list()) {
@@ -1890,6 +2037,8 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       },
       // Reached only through `invoke` (the renderer's IPC): only the user undoes the orchestrator's edit.
       'ticket.undoEdit': (editId) => undoEdit(editId),
+      // Reached only through `invoke` (the renderer's IPC): only the user undoes the orchestrator's reorder.
+      'ticket.undoReorder': (reorderId) => undoReorder(reorderId),
       'ticket.move': async (id, input, before) => {
         // The renderer is untrusted.
         const column = z.enum(BOARD_COLUMNS as [Column, ...Column[]]).parse(input)
@@ -1957,12 +2106,11 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
         const ticket = await repos.tickets.get(id)
         const { column } = await runner.stateOf(id)
         if (!isRanked(column)) throw new Error(`#${ticket.number} is in ${COLUMNS[column]}; only Backlog and Ready can be reordered`)
-        const inColumn = await columnInOrder(ticket.workspaceId, column)
-        if (before !== null && !inColumn.some((t) => t.id === before)) throw new Error(`That ticket isn't in ${COLUMNS[column]} any more`)
-        const place = placement(inColumn, id, before)
-        await repos.tickets.setRanks(place.rebalance)
-        await repos.tickets.setRank(id, place.rank)
-        emit({ type: 'board.changed', workspaceId: ticket.workspaceId })
+        await reorderColumn(ticket.workspaceId, column, (inColumn) => {
+          if (before !== null && !inColumn.some((t) => t.id === before)) throw new Error(`That ticket isn't in ${COLUMNS[column]} any more`)
+          if (before === id) throw new Error('A ticket cannot be placed before itself')
+          return { ids: [id], place: before === null ? { at: 'bottom' } : { at: 'before', id: before } }
+        })
       },
       'ticket.draftPromotion': async (id) => {
         const ticket = await repos.tickets.get(id)

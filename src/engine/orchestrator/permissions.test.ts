@@ -76,7 +76,9 @@ describe('orchestratorVerdict', () => {
       // Creating only puts tickets in a Backlog, where nothing runs.
       ['mcp__mainbus__create_tickets', { workspace: 'repo', tickets: [{ title: 'Add login' }] }],
       // Editing only changes tickets that have no run open, and can be undone.
-      ['mcp__mainbus__update_ticket', { workspace: 'repo', ticket: 1, spec: 'Smaller', add_user_words: true }]
+      ['mcp__mainbus__update_ticket', { workspace: 'repo', ticket: 1, spec: 'Smaller', add_user_words: true }],
+      // Reordering only changes the order of Backlog or Ready, and can be undone.
+      ['mcp__mainbus__reorder_tickets', { workspace: 'repo', column: 'ready', order: [3, 1] }]
     ]
     for (const [tool, input] of allowed) expect(await verdict(tool, input), `${tool} ${JSON.stringify(input)}`).toEqual({ allow: true })
   })

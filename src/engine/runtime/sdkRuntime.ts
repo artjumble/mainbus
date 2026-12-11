@@ -60,7 +60,7 @@ function roleTools(endsWithReport: boolean | undefined, setsVerdicts: boolean | 
 /**
  * The orchestrator's Mainbus tools, pre-approved like the role tools: the read tools, create_tickets, which only
  * creates tickets in a Backlog (where nothing runs), update_ticket, which only edits tickets that have no run open
- * (and has an Undo), and the propose tools, which only store a proposal for the user to decide.
+ * (and has an Undo), reorder_tickets, which only changes the order of Backlog or Ready (and has an Undo), and the propose tools, which only store a proposal for the user to decide.
  */
 export const ORCHESTRATOR_MAINBUS_TOOLS = [
   'mcp__mainbus__list_workspaces',
@@ -72,6 +72,7 @@ export const ORCHESTRATOR_MAINBUS_TOOLS = [
   'mcp__mainbus__list_pending_decisions',
   'mcp__mainbus__create_tickets',
   'mcp__mainbus__update_ticket',
+  'mcp__mainbus__reorder_tickets',
   'mcp__mainbus__propose_create_tickets',
   'mcp__mainbus__propose_start',
   'mcp__mainbus__propose_pause',
@@ -631,7 +632,7 @@ export class SdkRuntime implements AgentRuntime {
 
   /**
    * The orchestrator reads and changes nothing but a Backlog's new tickets and the fields of tickets that haven't started:
-   * only Read, Grep and Glob among the built-in tools, the Mainbus read tools, create_tickets, update_ticket and the propose tools, and no settings files. Every call it makes goes through `spec.onPermission`, which never
+   * only Read, Grep and Glob among the built-in tools, the Mainbus read tools, create_tickets, update_ticket, reorder_tickets and the propose tools, and no settings files. Every call it makes goes through `spec.onPermission`, which never
    * raises a card.
    */
   private orchestratorOptions(
@@ -795,6 +796,24 @@ export class SdkRuntime implements AgentRuntime {
           },
           // The engine validates it again, strictly: the SDK passes what the agent sent.
           async (a) => toolText(await t.updateTicket(a))
+        ),
+        sdk.tool(
+          'reorder_tickets',
+          "Reorder a workspace's Backlog or Ready, now, with no card, when the user asks. order is the ticket numbers in the wanted order; they move together as a block, keeping that order, to the top (the default), the bottom, or just before or after another ticket of the same column (placement {before: n} or {after: n}); every other ticket keeps its relative order. Only the order changes: no ticket changes lane, starts or is held, and a ticket of the user's own can be moved too. A ticket that isn't in that column, or is named twice, refuses the whole call. Unattended mode starts Ready from the top, so when the order of Ready changes what it starts next, the answer says so: tell the user. The user can Undo it. Then tell the user the new order.",
+          {
+            workspace: z
+              .string()
+              .optional()
+              .describe("The workspace, by name or id. Required when more than one workspace is open; there is no default to the focused one"),
+            column: z.enum(['backlog', 'ready']).describe('The column to reorder'),
+            order: z.array(z.number().int()).describe('The ticket numbers to move, in the order they should have'),
+            placement: z
+              .union([z.enum(['top', 'bottom']), z.object({ before: z.number().int() }), z.object({ after: z.number().int() })])
+              .optional()
+              .describe("Where the block goes: 'top' (the default), 'bottom', {before: n} or {after: n} for a ticket of the column that is not in order")
+          },
+          // The engine validates it again, strictly: the SDK passes what the agent sent.
+          async (a) => toolText(await t.reorderTickets(a))
         ),
         sdk.tool(
           'propose_create_tickets',

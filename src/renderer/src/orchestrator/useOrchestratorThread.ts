@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { EngineEvent } from '../../../shared/api'
-import type { TicketEdit } from '../../../shared/domain'
+import type { TicketEdit, TicketReorder } from '../../../shared/domain'
 import type { OrchestratorQueue, OrchestratorStatus, StoredEvent, ThreadRun } from '../../../shared/events'
 import type { Proposal } from '../../../shared/proposals'
 import { invoke, onEngineEvent } from '../api'
@@ -16,6 +16,8 @@ export interface OrchestratorThreadState {
   proposals: Record<string, Proposal>
   /** Every edit it made to a ticket, by id: their receipts are in the thread. */
   edits: Record<string, TicketEdit>
+  /** Every reorder it made, by id: their receipts are in the thread. */
+  reorders: Record<string, TicketReorder>
   /** The user's messages waiting for the turn under way to end. */
   queue: OrchestratorQueue
 }
@@ -40,6 +42,7 @@ function apply(state: OrchestratorThreadState, e: EngineEvent): OrchestratorThre
   if (e.type === 'orchestrator.queue') return { ...state, queue: e.queue }
   if (e.type === 'proposal.changed') return { ...state, proposals: { ...state.proposals, [e.proposal.id]: e.proposal } }
   if (e.type === 'ticketEdit.changed') return { ...state, edits: { ...state.edits, [e.edit.id]: e.edit } }
+  if (e.type === 'ticketReorder.changed') return { ...state, reorders: { ...state.reorders, [e.reorder.id]: e.reorder } }
   return state
 }
 
@@ -67,13 +70,14 @@ export function useOrchestratorThread(): OrchestratorThreadState | null {
         const runs = Object.fromEntries(history.runs.map((r) => [r.id, threadRun(r.id)]))
         const proposals = Object.fromEntries(history.proposals.map((p) => [p.id, p]))
         const edits = Object.fromEntries(history.edits.map((x) => [x.id, x]))
-        setState(held.reduce(apply, { events, status: history.status, runs, proposals, edits, queue: history.queue ?? NO_QUEUE }))
+        const reorders = Object.fromEntries((history.reorders ?? []).map((x) => [x.id, x]))
+        setState(held.reduce(apply, { events, status: history.status, runs, proposals, edits, reorders, queue: history.queue ?? NO_QUEUE }))
       },
       (err: unknown) => {
         if (cancelled) return
         loaded = true
         showError(err, 'Could not load the orchestrator')
-        setState({ events: [], status: 'idle', runs: {}, proposals: {}, edits: {}, queue: NO_QUEUE })
+        setState({ events: [], status: 'idle', runs: {}, proposals: {}, edits: {}, reorders: {}, queue: NO_QUEUE })
       }
     )
     return () => {

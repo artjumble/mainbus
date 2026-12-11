@@ -431,6 +431,29 @@ export const ticketEdits = sqliteTable(
   (t) => [index('ticket_edits_ticket_idx').on(t.ticketId)]
 )
 
+// What the orchestrator reordered in Backlog or Ready at the user's request: what Undo puts back.
+export const ticketReorders = sqliteTable(
+  'ticket_reorders',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    orchestratorRunId: text('orchestrator_run_id')
+      .notNull()
+      .references(() => orchestratorRuns.id, { onDelete: 'cascade' }),
+    column: text('column', { enum: ['backlog', 'ready'] }).notNull(),
+    at: text('at').notNull(),
+    placement: text('placement').notNull(), // JSON: top, bottom, or before/after a ticket number
+    moved: text('moved').notNull(), // JSON: the moved tickets with their positions before and after
+    before: text('before').notNull(), // JSON: the whole column before, top first: id, number, rank
+    after: text('after').notNull(), // JSON: the whole column's ids after, top first
+    nextUp: text('next_up'), // JSON: the ticket unattended mode starts next, before and after (Ready only)
+    undoneAt: text('undone_at')
+  },
+  (t) => [index('ticket_reorders_workspace_idx').on(t.workspaceId)]
+)
+
 /** "Blocked by" links: the ticket is not to start until the blocking ticket is Done. Both tickets are in one workspace. */
 export const ticketDependencies = sqliteTable(
   'ticket_dependencies',

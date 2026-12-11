@@ -14,7 +14,8 @@ import { SentImages } from '../attachments/Attachments'
 import { CodeBlock } from '../code/CodeBlock'
 import { CreatedTicketsReceipt } from '../orchestrator/CreatedTicketsReceipt'
 import { TicketEditReceipt } from '../orchestrator/TicketEditReceipt'
-import type { TicketEdit } from '../../../shared/domain'
+import { TicketReorderReceipt } from '../orchestrator/TicketReorderReceipt'
+import type { TicketEdit, TicketReorder } from '../../../shared/domain'
 import { ProposalCard } from '../orchestrator/ProposalCard'
 import { annotate, type Annotation } from './annotate'
 import { DecisionCard } from './DecisionCard'
@@ -145,6 +146,7 @@ export function Thread({
                   decision={event.kind === 'decision' ? decisionById.get(event.decisionId) : undefined}
                   proposal={event.kind === 'proposal' ? proposals[event.proposalId] : undefined}
                   edit={event.kind === 'ticket_edited' ? edits[event.editId] : undefined}
+                  reorder={undefined}
                 />
               )}
             </Fragment>
@@ -328,6 +330,8 @@ export interface Lookup {
   proposal: Proposal | undefined
   /** For a ticket_edited event: the edit it points at, once loaded. */
   edit: TicketEdit | undefined
+  /** For a tickets_reordered event: the reorder it points at, once loaded. */
+  reorder: TicketReorder | undefined
 }
 
 function renderEvent(event: ThreadEvent, lookup: Lookup): ReactElement | null {
@@ -538,6 +542,12 @@ function renderEvent(event: ThreadEvent, lookup: Lookup): ReactElement | null {
         <TicketEditReceipt event={event} edit={lookup.edit} />
       ) : (
         <PendingEditReceipt ticketId={event.ticket.id} number={event.ticket.number} />
+      )
+    case 'tickets_reordered':
+      return lookup.reorder ? (
+        <TicketReorderReceipt event={event} reorder={lookup.reorder} />
+      ) : (
+        <Loader size="xs" type="dots" role="status" aria-label="Loading the reorder" data-event="tickets_reordered" />
       )
     default:
       // session, rate_limit, vcs_changed, turn_end, role_handoff and role_hand_back (the handoff or hand-back

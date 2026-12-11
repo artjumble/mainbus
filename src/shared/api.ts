@@ -46,6 +46,7 @@ import type {
   TicketKind,
   TicketEdit,
   TicketEditNote,
+  TicketReorder,
   TicketPatch,
   ThemeId,
   TicketState,
@@ -243,6 +244,8 @@ export type EngineEvent =
   | { type: 'proposal.changed'; proposal: Proposal }
   /** The orchestrator edited a ticket, or the edit was undone. */
   | { type: 'ticketEdit.changed'; edit: TicketEdit }
+  /** The orchestrator reordered Backlog or Ready, or the reorder was undone. */
+  | { type: 'ticketReorder.changed'; reorder: TicketReorder }
   /** The Theme setting changed: the window and the page switch theme without a restart. */
   | { type: 'theme.changed'; theme: ThemeId }
   /** The Voice input setting changed. */
@@ -418,6 +421,11 @@ export interface EngineCommands {
    * Refused, with the reason, when the ticket changed or started since, or the edit is already undone. Only the renderer can reach it.
    */
   'ticket.undoEdit'(editId: string): TicketEdit
+  /**
+   * Puts the column back in the order before the orchestrator's reorder. Refused, with the reason, when the column changed
+   * since or the reorder is already undone. Only the renderer can reach it.
+   */
+  'ticket.undoReorder'(reorderId: string): TicketReorder
   /** Moving to done can answer 'dirty': the worktree has uncommitted work and the ticket stays where it was. */
   'ticket.move'(id: string, c: Column, before?: string | null): 'moved' | 'dirty' | 'asked'
   /**
