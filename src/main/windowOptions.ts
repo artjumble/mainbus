@@ -1,4 +1,5 @@
 import type { BrowserWindowConstructorOptions } from 'electron'
+import type { TestWindowMode } from './testHooks'
 
 /**
  * The main window's options. `icon` is the app icon (appIcon.ts), for the window and its taskbar button: without it,
@@ -11,6 +12,13 @@ export function mainWindowOptions(o: {
   background: string | null
   /** End-to-end tests only: the content size, which may be larger than the screen (macOS), so a runner's screen doesn't matter. */
   testSize?: { width: number; height: number } | null
+  /**
+   * End-to-end tests only: the window is created not shown, with Chromium's background throttling off, and windowMode.ts then
+   * shows it without taking focus (showInactive). `hidden` also puts it far off-screen and off the taskbar. A window that is
+   * never shown, or is hidden, paints at about 1.5 frames per second on Windows even with throttling off (measured in #260),
+   * which stalls transitions and Playwright's stability checks, so the page needs a shown widget to render at a normal rate.
+   */
+  testMode?: TestWindowMode | null
 }): BrowserWindowConstructorOptions {
   return {
     width: o.testSize?.width ?? 1280,
@@ -20,11 +28,14 @@ export function mainWindowOptions(o: {
     icon: o.icon,
     autoHideMenuBar: true,
     ...(o.background ? { backgroundColor: o.background } : {}),
+    ...(o.testMode ? { show: false } : {}),
+    ...(o.testMode === 'hidden' ? { x: -10000, y: -10000, skipTaskbar: true } : {}),
     webPreferences: {
       preload: o.preload,
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true
+      sandbox: true,
+      ...(o.testMode ? { backgroundThrottling: false } : {})
     }
   }
 }

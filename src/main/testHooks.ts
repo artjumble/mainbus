@@ -58,6 +58,20 @@ export function launchMaximizedFromEnv(env: NodeJS.ProcessEnv): boolean {
   return !trayTestHookFromEnv(env) || env['MAINBUS_TEST_MAXIMIZED'] === '1'
 }
 
+/** How a scripted test run shows the main window: not at all (`hidden`), or visible without taking focus (`inactive`). */
+export type TestWindowMode = 'hidden' | 'inactive'
+
+/**
+ * `MAINBUS_E2E_WINDOW=hidden|inactive`: the main window opens hidden, or shown without taking the keyboard, and in both
+ * cases with background throttling off, so timers and animations keep running. `normal`, unset or anything else is null:
+ * today's behavior. Honored on the same terms as `MAINBUS_TEST_REPO`: only with MAINBUS_HOME set and a fake runtime.
+ */
+export function testWindowModeFromEnv(env: NodeJS.ProcessEnv): TestWindowMode | null {
+  if (!trayTestHookFromEnv(env)) return null
+  const value = env['MAINBUS_E2E_WINDOW']
+  return value === 'hidden' || value === 'inactive' ? value : null
+}
+
 /**
  * Whether voice dictation runs with a fake transcriber and Chromium's fake microphone (`MAINBUS_TEST_VOICE=fake`), so an
  * end-to-end test can dictate without a real microphone or a model download. Honored on the same terms as

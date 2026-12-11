@@ -19,6 +19,33 @@ test('the page stays sandboxed behind the preload', () => {
   })
 })
 
+test('with no test mode the options are exactly the normal ones', () => {
+  const normal = {
+    width: 1280,
+    height: 800,
+    title: 'Mainbus',
+    icon: 'i.png',
+    autoHideMenuBar: true,
+    webPreferences: { preload: 'p.cjs', contextIsolation: true, nodeIntegration: false, sandbox: true }
+  }
+  expect(mainWindowOptions({ preload: 'p.cjs', icon: 'i.png', background: null })).toStrictEqual(normal)
+  expect(mainWindowOptions({ preload: 'p.cjs', icon: 'i.png', background: null, testMode: null })).toStrictEqual(normal)
+})
+
+test('the hidden test mode puts the window off-screen and off the taskbar; inactive does not', () => {
+  const hidden = mainWindowOptions({ preload: 'p.cjs', icon: 'i.png', background: null, testMode: 'hidden' })
+  expect(hidden).toMatchObject({ x: -10000, y: -10000, skipTaskbar: true })
+  const inactive = mainWindowOptions({ preload: 'p.cjs', icon: 'i.png', background: null, testMode: 'inactive' })
+  expect(inactive).not.toHaveProperty('x')
+  expect(inactive).not.toHaveProperty('skipTaskbar')
+})
+
+test.each(['hidden', 'inactive'] as const)('the %s test mode creates a window that is not shown yet, with background throttling off', (testMode) => {
+  const o = mainWindowOptions({ preload: 'p.cjs', icon: 'i.png', background: null, testMode })
+  expect(o.show).toBe(false)
+  expect(o.webPreferences).toEqual({ preload: 'p.cjs', contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false })
+})
+
 test('a test size is the content size, and may be larger than the screen', () => {
   const o = mainWindowOptions({ preload: 'p.cjs', icon: 'i.png', background: null, testSize: { width: 1024, height: 649 } })
   expect(o).toMatchObject({ width: 1024, height: 649, useContentSize: true, enableLargerThanScreen: true })

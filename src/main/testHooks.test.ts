@@ -4,6 +4,7 @@ import {
   launchMaximizedFromEnv,
   testClockStartFromEnv,
   testReposFromEnv as testRepoFromEnv,
+  testWindowModeFromEnv,
   testWindowSizeFromEnv,
   trayTestHookFromEnv,
   voiceFakeFromEnv
@@ -111,5 +112,21 @@ describe('testWindowSizeFromEnv', () => {
   test('is null outside a test run', () => {
     expect(testWindowSizeFromEnv({ MAINBUS_TEST_WINDOW_SIZE: '1024x649' })).toBeNull()
     expect(testWindowSizeFromEnv({ ...test_env, MAINBUS_HOME: undefined })).toBeNull()
+  })
+})
+
+describe('testWindowModeFromEnv', () => {
+  test('honors hidden and inactive in a test run', () => {
+    expect(testWindowModeFromEnv({ ...test_env, MAINBUS_E2E_WINDOW: 'hidden' })).toBe('hidden')
+    expect(testWindowModeFromEnv({ ...test_env, MAINBUS_E2E_WINDOW: 'inactive' })).toBe('inactive')
+  })
+  test('normal, unset and unknown values are the normal window', () => {
+    expect(testWindowModeFromEnv({ ...test_env, MAINBUS_E2E_WINDOW: 'normal' })).toBeNull()
+    expect(testWindowModeFromEnv(test_env)).toBeNull()
+    expect(testWindowModeFromEnv({ ...test_env, MAINBUS_E2E_WINDOW: 'junk' })).toBeNull()
+  })
+  test('is null outside a test run', () => {
+    expect(testWindowModeFromEnv({ ...test_env, MAINBUS_HOME: undefined, MAINBUS_E2E_WINDOW: 'hidden' })).toBeNull()
+    expect(testWindowModeFromEnv({ ...test_env, MAINBUS_RUNTIME: undefined, MAINBUS_E2E_WINDOW: 'hidden' })).toBeNull()
   })
 })
