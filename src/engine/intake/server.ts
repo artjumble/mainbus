@@ -4,6 +4,7 @@ import { IntakeFailure, type IntakeHandler } from './methods'
 import {
   INTAKE_METHODS,
   INTAKE_VERSION,
+  versionMismatchMessage,
   MAX_LINE_BYTES,
   type IntakeError,
   type IntakeMethod,
@@ -147,8 +148,15 @@ export async function startIntakeServer(
       if (!request || id === null || typeof request.method !== 'string') {
         return fatal(id, { code: 'bad_request', message: 'Expected {"v": 1, "id", "method", "params"}' })
       }
+      if (!Number.isInteger(request.v)) {
+        return fatal(id, { code: 'bad_request', message: 'Expected {"v": 1, "id", "method", "params"}' })
+      }
       if (request.v !== INTAKE_VERSION) {
-        return fatal(id, { code: 'bad_request', message: `Unsupported protocol version: expected v ${INTAKE_VERSION}` })
+        return fatal(id, {
+          code: 'version_mismatch',
+          protocol: INTAKE_VERSION,
+          message: versionMismatchMessage(request.v as number, INTAKE_VERSION)
+        })
       }
       const method = request.method
       if (!isMethod(method)) {

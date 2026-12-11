@@ -311,6 +311,7 @@ if (!app.requestSingleInstanceLock()) {
       const { runtime, exec, commands } = await chooseRuntime(clock)
       engine = await createEngine({
         paths: home,
+        appVersion: app.getVersion(),
         migrationsDir: app.isPackaged
           ? path.join(process.resourcesPath, 'migrations')
           : path.join(app.getAppPath(), 'src/engine/db/migrations'),

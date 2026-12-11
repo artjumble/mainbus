@@ -122,6 +122,8 @@ const archiveDays = z.union([z.literal(7), z.literal(14), z.literal(30), z.liter
 export interface EngineConfig {
   paths: HomePaths
   migrationsDir: string
+  /** The app's version, recorded in the database when it migrates it. */
+  appVersion?: string
   /** Null when setup is incomplete: agent commands then throw SetupRequiredError. */
   runtime: AgentRuntime | null
   git: GitRunner
@@ -217,7 +219,7 @@ const RECOVERY_WAIT_MS = 5_000
 export async function createEngine(cfg: EngineConfig): Promise<Engine> {
   const clock = cfg.clock ?? realClock
   const now = () => clock.now()
-  const handle = await openDb(cfg.paths, cfg.migrationsDir)
+  const handle = await openDb(cfg.paths, cfg.migrationsDir, undefined, undefined, cfg.appVersion ?? null)
   try {
     const repos = createRepos(handle.db, now)
     // Someone who had Match Windows keeps the theme they were seeing: the stored 'system' becomes their light or dark theme, once.

@@ -15,6 +15,25 @@ export interface DbHandle {
 
 const MIGRATIONS_TABLE = '__drizzle_migrations'
 
+/** app_settings key holding the Mainbus version that last migrated the database. */
+export const UPGRADED_BY_KEY = 'database_upgraded_by'
+
+/** The database was migrated by a newer Mainbus than this build, so this build must not open it. */
+export class NewerDatabaseError extends Error {
+  constructor(
+    readonly upgradedBy: string | null,
+    readonly thisVersion: string | null,
+    dbPath: string
+  ) {
+    const mine = thisVersion ? ` (${thisVersion})` : ''
+    const needed = upgradedBy
+      ? `Mainbus ${upgradedBy}, which is newer than this Mainbus${mine}. Install Mainbus ${upgradedBy} or newer to open it.`
+      : `a newer Mainbus than this one${mine}. Install the latest Mainbus to open it.`
+    super(`This Mainbus data was upgraded by ${needed} Database: ${dbPath}`)
+    this.name = 'NewerDatabaseError'
+  }
+}
+
 /** After a successful migration, backups are kept if they are among the newest this many... */
 export const BACKUPS_TO_KEEP = 5
 /** ...or younger than this many days. All others are deleted. */
@@ -28,18 +47,28 @@ export async function openDb(
   paths: HomePaths,
   migrationsDir: string,
   now: () => Date = () => new Date(),
-  log: (message: string) => void = (m) => console.info(m)
+  log: (message: string) => void = (m) => console.info(m),
+  appVersion: string | null = null
 ): Promise<DbHandle> {
   fs.mkdirSync(paths.root, { recursive: true })
   const existed = fs.existsSync(paths.db)
 
   const sqlite = new DatabaseSync(paths.db)
   try {
+    const journal = readJournal(migrationsDir)
+    // Before any PRAGMA, backup or migration: a newer database is left exactly as it is.
+    if (existed) {
+      const newest = newestApplied(sqlite)
+      const ours = Math.max(0, ...journal.entries.map((e) => e.when ?? 0))
+      if (newest !== null && newest > ours) {
+        throw new NewerDatabaseError(readUpgradedBy(sqlite), appVersion, paths.db)
+      }
+    }
     sqlite.exec('PRAGMA journal_mode = WAL')
     sqlite.exec('PRAGMA foreign_keys = ON')
 
     let takenBackup: string | null = null
-    if (existed && countPending(sqlite, migrationsDir) > 0) {
+    if (existed && countPending(sqlite, journal) > 0) {
       takenBackup = backUp(sqlite, paths.backups, now())
     }
 
@@ -58,6 +87,13 @@ export async function openDb(
           sqlite.exec('BEGIN')
           try {
             for (const query of queries) sqlite.exec(query)
+            if (queries.length > 0 && appVersion) {
+              sqlite
+                .prepare(
+                  'INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
+                )
+                .run(UPGRADED_BY_KEY, appVersion)
+            }
             // Checked before COMMIT so a bad migration rolls back instead of landing.
             const violations = sqlite.prepare('PRAGMA foreign_key_check').all()
             if (violations.length > 0) {
@@ -126,14 +162,38 @@ function runBatch(
   }
 }
 
+interface Journal {
+  entries: { when?: number }[]
+}
+
+function readJournal(migrationsDir: string): Journal {
+  return JSON.parse(fs.readFileSync(path.join(migrationsDir, 'meta', '_journal.json'), 'utf8')) as Journal
+}
+
+function hasTable(sqlite: DatabaseSync, name: string): boolean {
+  return !!sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name)
+}
+
+/** The newest applied migration's timestamp (drizzle's own rule), or null when none is recorded. */
+function newestApplied(sqlite: DatabaseSync): number | null {
+  if (!hasTable(sqlite, MIGRATIONS_TABLE)) return null
+  const row = sqlite.prepare(`SELECT max(CAST(created_at AS INTEGER)) AS m FROM "${MIGRATIONS_TABLE}"`).get() as {
+    m: number | null
+  }
+  return row.m
+}
+
+function readUpgradedBy(sqlite: DatabaseSync): string | null {
+  if (!hasTable(sqlite, 'app_settings')) return null
+  const row = sqlite.prepare('SELECT value FROM app_settings WHERE key = ?').get(UPGRADED_BY_KEY) as
+    | { value: unknown }
+    | undefined
+  return typeof row?.value === 'string' && row.value ? row.value : null
+}
+
 /** Migrations in the journal that the database hasn't applied yet. */
-function countPending(sqlite: DatabaseSync, migrationsDir: string): number {
-  const journalPath = path.join(migrationsDir, 'meta', '_journal.json')
-  const journal = JSON.parse(fs.readFileSync(journalPath, 'utf8')) as { entries: unknown[] }
-  const hasTable = sqlite
-    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
-    .get(MIGRATIONS_TABLE)
-  const applied = hasTable
+function countPending(sqlite: DatabaseSync, journal: Journal): number {
+  const applied = hasTable(sqlite, MIGRATIONS_TABLE)
     ? (sqlite.prepare(`SELECT count(*) AS n FROM "${MIGRATIONS_TABLE}"`).get() as { n: number }).n
     : 0
   return journal.entries.length - applied
