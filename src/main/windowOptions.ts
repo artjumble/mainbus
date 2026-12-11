@@ -1,4 +1,5 @@
 import type { BrowserWindowConstructorOptions } from 'electron'
+import type { TestWindowMode } from './testHooks'
 
 /**
  * The main window's options. `icon` is the app icon (appIcon.ts), for the window and its taskbar button: without it,
@@ -11,6 +12,12 @@ export function mainWindowOptions(o: {
   background: string | null
   /** End-to-end tests only: the content size, which may be larger than the screen (macOS), so a runner's screen doesn't matter. */
   testSize?: { width: number; height: number } | null
+  /**
+   * End-to-end tests only: the window is created hidden, and Chromium's background throttling is off, so the page keeps
+   * reporting visible and keeps painting (paintWhenInitiallyHidden is already true by default) and timers, requestAnimationFrame
+   * and CSS animations keep running. An `inactive` window is then shown by windowMode.ts without taking focus.
+   */
+  testMode?: TestWindowMode | null
 }): BrowserWindowConstructorOptions {
   return {
     width: o.testSize?.width ?? 1280,
@@ -20,11 +27,13 @@ export function mainWindowOptions(o: {
     icon: o.icon,
     autoHideMenuBar: true,
     ...(o.background ? { backgroundColor: o.background } : {}),
+    ...(o.testMode ? { show: false } : {}),
     webPreferences: {
       preload: o.preload,
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true
+      sandbox: true,
+      ...(o.testMode ? { backgroundThrottling: false } : {})
     }
   }
 }

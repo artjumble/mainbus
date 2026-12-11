@@ -4,6 +4,8 @@ import { app, BrowserWindow, Menu, nativeImage, nativeTheme, Notification, shell
 import { NAVIGATE_CHANNEL, type AppNavigation } from '../../shared/api'
 import { trayIconFile, type TrayShade } from '../appIcon'
 import type { MenuEntry, Notifier, Prefs, TrayView, WindowPort } from './controller'
+import type { TestWindowMode } from '../testHooks'
+import { bringBack } from '../windowMode'
 import { badgeKind } from './badge'
 import { badgeIcon, trayIconSet, type Bitmap } from './icons'
 import { shortcutNeedsWrite, type ShortcutDetails } from './shortcut'
@@ -83,7 +85,11 @@ export function electronTrayView(dir: string): TrayView {
 }
 
 /** The main window as the tray controller drives it. `create` opens a new one if the old is gone. */
-export function electronWindowPort(getWindow: () => BrowserWindow | null, create: () => BrowserWindow): WindowPort {
+export function electronWindowPort(
+  getWindow: () => BrowserWindow | null,
+  create: () => BrowserWindow,
+  mode: TestWindowMode | null = null
+): WindowPort {
   const live = (): BrowserWindow | null => {
     const win = getWindow()
     return win && !win.isDestroyed() ? win : null
@@ -93,10 +99,7 @@ export function electronWindowPort(getWindow: () => BrowserWindow | null, create
     isVisible: () => live()?.isVisible() ?? false,
     isFocused: () => live()?.isFocused() ?? false,
     show: () => {
-      const win = live() ?? create()
-      if (win.isMinimized()) win.restore()
-      win.show()
-      win.focus()
+      bringBack(live() ?? create(), mode)
     },
     hide: () => {
       const win = live()

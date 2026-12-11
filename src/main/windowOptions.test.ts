@@ -19,6 +19,25 @@ test('the page stays sandboxed behind the preload', () => {
   })
 })
 
+test('with no test mode the options are exactly the normal ones', () => {
+  const normal = {
+    width: 1280,
+    height: 800,
+    title: 'Mainbus',
+    icon: 'i.png',
+    autoHideMenuBar: true,
+    webPreferences: { preload: 'p.cjs', contextIsolation: true, nodeIntegration: false, sandbox: true }
+  }
+  expect(mainWindowOptions({ preload: 'p.cjs', icon: 'i.png', background: null })).toStrictEqual(normal)
+  expect(mainWindowOptions({ preload: 'p.cjs', icon: 'i.png', background: null, testMode: null })).toStrictEqual(normal)
+})
+
+test.each(['hidden', 'inactive'] as const)('the %s test mode creates a hidden window with background throttling off', (testMode) => {
+  const o = mainWindowOptions({ preload: 'p.cjs', icon: 'i.png', background: null, testMode })
+  expect(o.show).toBe(false)
+  expect(o.webPreferences).toEqual({ preload: 'p.cjs', contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false })
+})
+
 test('a test size is the content size, and may be larger than the screen', () => {
   const o = mainWindowOptions({ preload: 'p.cjs', icon: 'i.png', background: null, testSize: { width: 1024, height: 649 } })
   expect(o).toMatchObject({ width: 1024, height: 649, useContentSize: true, enableLargerThanScreen: true })

@@ -31,9 +31,13 @@ import { electronNotifier, electronTrayView, electronWindowPort, ensureStartMenu
 import { recordingNotifier, recordTrayView, type TrayTestHook } from './tray/recording'
 import { MODEL_SCHEME, modelFilePath } from './modelProtocol'
 import { allowPermission } from './permissions'
-import { launchMaximizedFromEnv, testClockStartFromEnv, testReposFromEnv, testWindowSizeFromEnv, trayTestHookFromEnv, voiceFakeFromEnv } from './testHooks'
+import { launchMaximizedFromEnv, testClockStartFromEnv, testReposFromEnv, testWindowModeFromEnv, testWindowSizeFromEnv, trayTestHookFromEnv, voiceFakeFromEnv } from './testHooks'
+import { bringBack, openOnLaunch } from './windowMode'
 import { mainWindowOptions, minimumWindowSize } from './windowOptions'
 import { WindowTheme } from './windowTheme'
+
+/** End-to-end tests only (MAINBUS_E2E_WINDOW): the main window is hidden, or shown without focus, with background throttling off. Null is the normal app. */
+const windowMode = testWindowModeFromEnv(process.env)
 
 // Electron's fs treats a .asar file as a folder, so deleting a ticket's scratch folder that holds an agent's
 // node_modules\electron (its dist\resources\default_app.asar) never finished, and the window never opened.
@@ -74,7 +78,7 @@ function startTray(running: Engine): void {
     const controller = new TrayController({
       source: { invoke: (command, ...args) => (running.invoke as (k: string, ...a: unknown[]) => never)(command, ...args), on: (l) => running.on(l) },
       view,
-      window: electronWindowPort(() => mainWindow, openMainWindow),
+      window: electronWindowPort(() => mainWindow, openMainWindow, windowMode),
       notifier,
       prefs: filePrefs(path.join(home.root, 'electron', 'tray.json')),
       quit: () => app.quit(),
@@ -133,9 +137,7 @@ function openMainWindow(): BrowserWindow {
 /** Restores, shows and focuses the main window; opens a new one if it was destroyed. */
 function showMainWindow(): BrowserWindow {
   if (!mainWindow || mainWindow.isDestroyed()) return openMainWindow()
-  if (mainWindow.isMinimized()) mainWindow.restore()
-  mainWindow.show()
-  mainWindow.focus()
+  bringBack(mainWindow, windowMode)
   return mainWindow
 }
 
@@ -153,7 +155,8 @@ function createWindow(): BrowserWindow {
       preload: path.join(import.meta.dirname, '../preload/index.cjs'),
       icon: windowIcon,
       background: windowTheme?.background() ?? null,
-      testSize: testWindowSizeFromEnv(process.env)
+      testSize: testWindowSizeFromEnv(process.env),
+      testMode: windowMode
     })
   )
   if (trayTestHookFromEnv(process.env)) {
@@ -164,11 +167,12 @@ function createWindow(): BrowserWindow {
   // Opens maximized; 1280×800 is the size it restores to, and the smallest it can be made, or the screen's usable area if that is smaller.
   // A scripted run keeps its fixed size and no minimum (its specs use smaller windows) unless it asks for the normal launch.
   // setMinimumSize, not minWidth in the options: with useContentSize (test runs) those would limit the content size.
-  if (launchMaximizedFromEnv(process.env)) {
+  const maximize = launchMaximizedFromEnv(process.env)
+  if (maximize) {
     const { width, height } = minimumWindowSize(screen.getDisplayMatching(win.getBounds()).workAreaSize)
     win.setMinimumSize(width, height)
-    win.maximize()
   }
+  openOnLaunch(win, { mode: windowMode, maximize })
 
   // With agents open, closing the window hides it to the tray instead. Electron can't wait for an async answer,
   // so the close is always held back and the tray controller then hides the window or quits.

@@ -22,7 +22,9 @@ test('the main window opens maximized, and the window and the tray use the app i
         MAINBUS_HOME: path.join(tmp, 'home'),
         MAINBUS_RUNTIME: 'fake:e2e/fixtures/artboard-detail-by-role.json',
         MAINBUS_TEST_REPO: makeRepo(tmp, 'web-app'),
-        MAINBUS_TEST_MAXIMIZED: '1'
+        MAINBUS_TEST_MAXIMIZED: '1',
+        // This checks the real maximized launch, which needs a normal window: Windows activates a maximized window, so this one launch takes focus.
+        MAINBUS_E2E_WINDOW: 'normal'
       }
     })
     const page = await app.firstWindow()
@@ -61,6 +63,42 @@ test('the main window opens maximized, and the window and the tray use the app i
     await expect.poll(() => app!.evaluate(() => Boolean((globalThis as { __mainbusTray?: unknown }).__mainbusTray))).toBe(true)
     // The page has its favicon.
     await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', /favicon\.ico$/)
+  } finally {
+    await app?.close().catch(() => {})
+    try {
+      fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+    } catch {
+      // Windows can hold a file briefly after the app quits.
+    }
+  }
+})
+
+// The serial project launches visible but inactive, with background throttling off (e2e/windowMode.ts).
+test('a serial launch is visible without taking focus, and background throttling is off', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mainbus-inactive-'))
+  let app: ElectronApplication | undefined
+  try {
+    const env: Record<string, string> = {}
+    for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v
+    delete env['ELECTRON_RUN_AS_NODE']
+    app = await electron.launch({
+      args: ['.'],
+      cwd: root,
+      env: {
+        ...env,
+        MAINBUS_HOME: path.join(tmp, 'home'),
+        MAINBUS_RUNTIME: 'fake:e2e/fixtures/artboard-detail-by-role.json',
+        MAINBUS_TEST_REPO: makeRepo(tmp, 'web-app')
+      }
+    })
+    const page = await app.firstWindow()
+    await expect(page.getByRole('button', { name: 'Add workspace' })).toBeVisible()
+    await expect.poll(() => app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible())).toBe(true)
+    expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.getBackgroundThrottling())).toBe(false)
+    // A window manager on Linux or macOS may focus a newly mapped window; Windows' SW_SHOWNOACTIVATE doesn't.
+    if (process.platform === 'win32') {
+      expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFocused())).toBe(false)
+    }
   } finally {
     await app?.close().catch(() => {})
     try {
