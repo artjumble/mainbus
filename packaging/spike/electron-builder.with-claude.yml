@@ -1,0 +1,22 @@
+# Spike only: the Windows parts of electron-builder.yml WITHOUT the exclusion of the Agent SDK's bundled claude
+# (about 288 MB), to measure what #143's exclusion saves. Not `extends`: electron-builder concatenates `files` lists,
+# so the exclusion would survive.
+appId: app.mainbus
+productName: Mainbus
+directories:
+  buildResources: build
+  output: dist/spike-with-claude
+files:
+  - out/**
+  - "!out/cli/**"
+  - package.json
+win:
+  target: dir
+  icon: build/icon.ico
+extraResources:
+  - from: src/engine/db/migrations
+    to: migrations
+  - from: out/cli
+    to: cli
+  - from: resources/icons
+    to: icons
