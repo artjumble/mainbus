@@ -302,10 +302,11 @@ function EmptyInbox(): ReactElement {
       px="sm"
       wrap="nowrap"
       data-needs-you-empty
-      style={{ border: '1px solid var(--mantine-color-default-border)', borderRadius: 'var(--mantine-radius-md)', background: 'var(--mainbus-surface)' }}
+      style={{ border: '1px solid var(--mainbus-success-border)', borderRadius: 'var(--mantine-radius-md)', background: 'var(--mainbus-success-subtle)' }}
     >
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--mainbus-success)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <path d="M3 8.5l3.2 3L13 4.5" />
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden style={{ flexShrink: 0 }}>
+        <circle cx="9" cy="9" r="9" fill="var(--mainbus-success)" />
+        <path d="M5 9.3l2.7 2.5L13 6.3" stroke="var(--mainbus-surface)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
       <Text size="sm" fw={700}>
         Nothing needs you

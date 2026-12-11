@@ -3,6 +3,8 @@
 exports[`dark looks exactly as it did before the theme registry 1`] = `
 {
   "--mainbus-color-strong-border": "#ABABA4",
+  "--mainbus-success-border": "color-mix(in srgb, #8CE99A 40%, #2B2B28)",
+  "--mainbus-success-subtle": "color-mix(in srgb, #8CE99A 10%, #2B2B28)",
   "--mantine-breakpoint-lg": "75em",
   "--mantine-breakpoint-md": "62em",
   "--mantine-breakpoint-sm": "48em",
@@ -797,6 +799,8 @@ exports[`light looks exactly as it did before the dark scheme 1`] = `
 exports[`light looks exactly as it did before the theme registry 1`] = `
 {
   "--mainbus-color-strong-border": "#2e2e2e",
+  "--mainbus-success-border": "color-mix(in srgb, #276E33 40%, #fff)",
+  "--mainbus-success-subtle": "color-mix(in srgb, #276E33 10%, #fff)",
   "--mantine-breakpoint-lg": "75em",
   "--mantine-breakpoint-md": "62em",
   "--mantine-breakpoint-sm": "48em",

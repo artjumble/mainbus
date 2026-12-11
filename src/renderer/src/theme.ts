@@ -616,6 +616,8 @@ function cssVariablesResolverOf(def: ThemeDef, scheme: ThemeScheme): CSSVariable
       '--mainbus-attention-border': t.attention.border,
       '--mainbus-attention-fill': t.attention.fill,
       '--mainbus-success': t.success,
+      '--mainbus-success-subtle': `color-mix(in srgb, ${t.success} 10%, ${t.surface})`,
+      '--mainbus-success-border': `color-mix(in srgb, ${t.success} 40%, ${t.surface})`,
       '--mainbus-human': t.human,
       '--mainbus-danger': t.danger,
       ...Object.fromEntries(Object.entries(def.code).map(([token, color]) => [`--mainbus-code-${token}`, color])),
