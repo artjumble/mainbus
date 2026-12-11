@@ -1,10 +1,24 @@
-/* A 44px gutter between the two columns: a real flex child, so it covers neither the column's scrollbar nor any control. */
+/*
+ * An 8px gutter between the two columns: a real flex child, so the layout gives it only 8px. Its pointer hit area is 44px
+ * wide (the ::after): it starts at the gutter's left edge, so it never covers the left column's scrollbar, and reaches
+ * 36px into the right column's padding.
+ */
 .handle {
   position: relative;
+  z-index: 1; /* above the column after it, so the hit area wins within its strip */
   flex-shrink: 0;
-  width: 44px;
+  width: 8px;
   cursor: col-resize;
   touch-action: none;
+}
+
+.handle::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 44px;
 }
 
 .handle::before {
@@ -12,7 +26,7 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 21px;
+  left: 3px;
   width: 1px;
   background: transparent;
 }
@@ -20,7 +34,7 @@
 .handle:hover::before,
 .handle:focus-visible::before,
 .handle[data-dragging]::before {
-  left: 20px;
+  left: 2px;
   width: 3px;
   background: var(--mantine-primary-color-filled);
 }

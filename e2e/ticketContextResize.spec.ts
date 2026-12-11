@@ -62,7 +62,9 @@ test('dragging the ticket view handle widens the summary column; the width survi
     expect(gutter.x + gutter.width).toBeLessThanOrEqual(column.x + 1)
 
     const box = (await separator.boundingBox())!
-    expect(box.width).toBeGreaterThanOrEqual(44)
+    expect(box.width).toBeCloseTo(8, 0)
+    // Its 44 px hit area starts at the gutter's left edge and reaches into the summary column.
+    expect(await page.evaluate(([px, py]) => document.elementFromPoint(px, py)?.getAttribute('role'), [box.x + 40, box.y + 40])).toBe('separator')
     const x = box.x + box.width / 2
     const y = box.y + box.height / 2
     await page.mouse.move(x, y)

@@ -158,7 +158,7 @@ export function App(): ReactElement {
       </AppShell.Main>
       {withPanel && (
         <AppShell.Aside aria-label="Orchestrator" style={{ display: 'flex', flexDirection: 'row' }}>
-          {/* A 44px gutter inside the aside, like the ticket view's: it covers neither the board's scrollbar nor the panel's controls. */}
+          {/* An 8px gutter inside the aside, like the ticket view's, with a 44px hit area that reaches only rightward, so it never covers the board's scrollbar. */}
           {panelOpen && (
             <PanelResizeHandle
               width={shownWidth}
