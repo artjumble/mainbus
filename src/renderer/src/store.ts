@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { BoardTicket, OpenWorkspaceOptions, PrepareOptions, WorkspaceSummary } from '../../shared/api'
-import type { ArchiveBatch, ClaudeSetup, Ticket, UnattendedState, UsageState, Workspace } from '../../shared/domain'
+import type { ArchiveBatch, ClaudeSetup, LoginState, Ticket, UnattendedState, UsageState, Workspace } from '../../shared/domain'
 import { modelOptions, setModelOptions, type ModelOption } from '../../shared/models'
 import { invoke, onEngineEvent } from './api'
 import type { NeedsYouItem } from '../../shared/needsYou'
@@ -73,6 +73,8 @@ interface MainbusState {
   unattended: UnattendedState
   /** Where the app stands on the usage limit, as the engine last reported it. */
   usage: UsageState
+  /** Whether the Claude login works, as the engine last reported it. */
+  login: LoginState
   /**
    * Moves the person asked for that the engine has not finished, by ticket id. The board shows these cards in
    * their target column at once; `tickets` keeps the engine's view, so refreshes meanwhile don't undo the move.
@@ -297,6 +299,7 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
   announcement: null,
   unattended: UNATTENDED_OFF,
   usage: { kind: 'ok' },
+  login: { kind: 'ok' },
   pendingMoves: {},
   pendingRanks: {},
   revealedProposal: null,
@@ -359,7 +362,7 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
     // The rail's counts come from stored state, so they show at once.
     await get().refreshWorkspaces()
     if (workspace) await get().refreshBoard()
-    set({ unattended: await invoke('unattended.get'), usage: await invoke('usage.get') })
+    set({ unattended: await invoke('unattended.get'), usage: await invoke('usage.get'), login: await invoke('login.get') })
     // Only the wording of links depends on it: a failed read must not stop the board from loading.
     const deleted = (await invoke('ticket.deletedIds').catch(() => [])) ?? []
     set({ deletedTickets: Object.fromEntries(deleted.map((d) => [d.id, d.number])) })
@@ -544,6 +547,10 @@ export function startSync(onError: (err: unknown) => void): () => void {
     }
     if (e.type === 'workspaces.changed') {
       void useMainbus.getState().reloadFocused().catch(onError)
+      return
+    }
+    if (e.type === 'login.changed') {
+      useMainbus.setState({ login: e.state })
       return
     }
     if (e.type === 'usage.changed') {

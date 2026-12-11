@@ -32,6 +32,7 @@ test('checkSetup loads the workspace and its board once Claude is ready', async 
     if (command === 'board.get') return { tickets: [ticket] }
     if (command === 'unattended.get') return { on: true, status: { kind: 'working', ticketNumbers: [3] } }
     if (command === 'usage.get') return { kind: 'ok' }
+    if (command === 'login.get') return { kind: 'ok' }
     throw new Error(`unexpected ${command}`)
   })
   await useMainbus.getState().checkSetup()
@@ -370,6 +371,7 @@ test('the rail counts load at launch, and follow board.changed and decision.chan
     if (command === 'board.get') return { tickets: [] }
     if (command === 'unattended.get') return { on: false, status: { kind: 'off' } }
     if (command === 'usage.get') return { kind: 'ok' }
+    if (command === 'login.get') return { kind: 'ok' }
     throw new Error(`unexpected ${command}`)
   })
   const stop = startSync(vi.fn())
@@ -398,6 +400,7 @@ test('a redirect proposal (a stuck suggestion in Needs you) refreshes the rail c
     if (command === 'board.get') return { tickets: [], needsYou: [] }
     if (command === 'unattended.get') return { on: false, status: { kind: 'off' } }
     if (command === 'usage.get') return { kind: 'ok' }
+    if (command === 'login.get') return { kind: 'ok' }
     throw new Error(`unexpected ${command}`)
   })
   const stop = startSync(vi.fn())

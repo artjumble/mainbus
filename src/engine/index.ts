@@ -102,6 +102,7 @@ import { ticketFields } from './tickets/validate'
 import { UnattendedMode, type KeepAwake } from './runner/unattended'
 import { orchestratorUsage } from '../shared/usageTotals'
 import { UsageGate, usageHooks } from './runner/usageGate'
+import { LoginGate } from './runner/loginGate'
 import { resolveClaude, type ExecFn } from './runtime/resolveClaude'
 import type { AgentRuntime } from './runtime/types'
 import { createRepos } from './store'
@@ -159,6 +160,8 @@ export interface EngineConfig {
   baseTests?: Partial<Pick<BaseTestMonitorDeps, 'commands' | 'timer' | 'intervalMs' | 'retryMs'>>
   /** How long to wait before trying again when a usage limit has no known reset; 15 minutes by default (tests shorten it). */
   usageRetryMs?: number
+  /** How long to wait between checks of the Claude login while it is expired; 5 minutes by default (tests shorten it). */
+  loginCheckMs?: number
   /** How long drafting a promoted ticket's spec may take before the report stands in; as long as a skip's summary by default (tests shorten it). */
   promoteSummaryTimeoutMs?: number
   /** Downloads the voice models; tests pass a fake. Defaults to the global fetch. */
@@ -230,6 +233,7 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
     // before the listeners do.
     const modes = new Map<string, UnattendedMode>()
     let usageGate: UsageGate | null = null
+    let loginGateRef: LoginGate | null = null
     let wakeSchedulerRef: WakeScheduler | null = null
     let proposalService: ProposalService | null = null
     // The runner's, once it exists: a decision put off frees its agent's slot for the queue.
@@ -259,7 +263,7 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       clock,
       wake: (rows) => orchestratorSession?.wake(rows) ?? Promise.resolve(),
       busy: () => orchestratorSession?.busy ?? true,
-      usageLimitedUntil: () => usageGate?.limitedUntil() ?? null,
+      usageLimitedUntil: () => loginGateRef?.nextCheckAt() ?? usageGate?.limitedUntil() ?? null,
       canWake: async () => cfg.runtime !== null && (await repos.workspaces.list()).length > 0,
       doneReviewWaitMs: async () => Math.round((await repos.settings.get()).reviewDoneWaitMinutes * 60_000)
     })
@@ -363,6 +367,23 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
         kickQueue: () => runner.kickQueue()
       }
     }))
+    // The Claude login: checked with `claude auth status` while it is expired (the way setup checks it).
+    const loginGate: LoginGate = (loginGateRef = new LoginGate({
+      settings: repos.settings,
+      clock,
+      emit,
+      check: async () => (await resolveClaude(cfg.exec)).ok,
+      ...(cfg.loginCheckMs !== undefined ? { checkMs: cfg.loginCheckMs } : {}),
+      runner: {
+        pauseForUsageLimit: (runId) => runner.pauseForUsageLimit(runId),
+        releaseLimitPaused: (text) => runner.releaseLimitPaused(text),
+        limitPausedCount: () => runner.limitPausedCount()
+      },
+      restored: async () => {
+        await wakeSchedulerRef?.loginRestored()
+        await orchestratorSession?.loginRestored()
+      }
+    }))
     const sweeper = cfg.processes ?? new ProcessSweeper()
     const runner: TicketRunner = new TicketRunner({
       repos,
@@ -372,7 +393,7 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       emit,
       unattended: (workspaceId) => modes.get(workspaceId)?.isOn() ?? false,
       baseRef: (ws) => freshnessChecker.newestBase(ws, { fetch: false }).then((b) => b.ref),
-      usage: usageHooks(gate),
+      usage: usageHooks(gate, loginGate),
       pullRequests,
       reportFiles: new ReportFileSaver(cfg.commands ?? runCommand),
       processes: sweeper,
@@ -436,6 +457,7 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
     await finishDeletions(repos.ticketDeletions, cfg.removeDir ?? ((dir) => fs.rm(dir, { recursive: true, force: true, maxRetries: 3 })), (m) => console.warn(m)).catch(() => {})
     // Before recovery kicks the queue: a limit stored at the last quit must hold the agents back from the start.
     await gate.load()
+    await loginGate.load()
     await runner.markAllNotAlive()
     kickQueue = () => runner.kickQueue()
     // Holds that came due while Mainbus was closed are released before anything can start a ticket.
@@ -489,6 +511,7 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
           },
           emit,
           limitedUntil: () => gate.limitedUntil(),
+          loginExpired: () => loginGate.isExpired(),
           held: () => holds.heldIds(),
           blocked: () => repos.dependencies.blockedIds(ws.id),
           atOnce: async () => Math.min((await repos.workspaces.get(ws.id))?.unattendedAtOnce ?? 1, (await repos.settings.get()).maxAgents),
@@ -1650,6 +1673,7 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       },
       wakes: repos.wakes,
       usage: { rateLimit: (event, runId) => gate.rateLimit(event, runId), hit: (limit, runId) => gate.hit(limit, runId) },
+      login: { failed: () => loginGate.failed(null), expired: () => loginGate.isExpired() },
       wakeItems: async (rows) => {
         const presented: { row: Wake; item: WakeItem }[] = []
         const gone: Wake[] = []
@@ -1704,6 +1728,7 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       .recover({ resume: cfg.runtime !== null })
       // Timers and the reset that passed while closed: after recovery (which skips the paused agents), before the mode.
       .then(() => (cfg.runtime !== null ? gate.start() : undefined))
+      .then(() => (cfg.runtime !== null ? loginGate.start() : undefined))
       // Messages queued before the restart are sent now, in order (drain handles its own errors).
       .then(() => (cfg.runtime !== null ? orchestrator.drain() : undefined))
       .then(() => Promise.all([...modes.values()].map((m) => m.restore())))
@@ -2263,6 +2288,8 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       // Reached only through `invoke` (the renderer's IPC), like unattended.set.
       'usage.get': () => gate.state(),
       'usage.resumeNow': () => gate.resumeNow(),
+      'login.get': () => loginGate.state(),
+      'login.recheck': () => loginGate.recheck(),
 
       // Reached only through `invoke` (the renderer's IPC). Like Stop, stopping and reading need no runtime.
       'orchestrator.get': () => orchestrator.get(),
@@ -2351,6 +2378,7 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
             // First, so the queue starts nothing while the agents are stopped.
             for (const m of modes.values()) m.dispose()
             gate.dispose()
+            loginGate.dispose()
             holds.dispose()
             stuckDetector.dispose()
             archiveSweeper.dispose()

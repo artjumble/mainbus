@@ -1,5 +1,6 @@
 import type { AppNavigation, BoardTicket, CommandArgs, CommandName, CommandResult, EngineEvent } from '../../shared/api'
 import type { Workspace } from '../../shared/domain'
+import { LOGIN_EXPIRED_NOTIFICATION } from '../../shared/login'
 import { arrivals, countActivity, snapshotOf, type Activity, type Arrival, type ColumnSnapshot } from './activity'
 import { closeAction } from './closePolicy'
 import { badgeDescription, badgeText, needsYouLabel, stillRunningText, toastText, tooltipText, type ToastText } from './text'
@@ -80,6 +81,8 @@ export class TrayController {
   private scheduled = false
   private off: (() => void) | null = null
   private disposed = false
+  /** The expired-login episode already announced (its `since`): one notification per episode. */
+  private loginAnnounced: string | null = null
   private readonly batcher: ToastBatcher
 
   constructor(private readonly d: TrayDeps) {
@@ -95,6 +98,15 @@ export class TrayController {
   async start(): Promise<void> {
     this.d.view.onClick(() => this.d.window.show())
     this.off = this.d.source.on((e) => {
+      if (e.type === 'login.changed') {
+        if (e.state.kind !== 'expired') this.loginAnnounced = null
+        else if (this.loginAnnounced !== e.state.since) {
+          this.loginAnnounced = e.state.since
+          // Whether or not the window is focused: nothing runs until the user signs in.
+          this.d.notifier.show({ ...LOGIN_EXPIRED_NOTIFICATION, onClick: () => this.d.window.show() })
+        }
+        return
+      }
       if (
         e.type === 'board.changed' || e.type === 'decision.changed' || e.type === 'workspaces.changed' ||
         (e.type === 'proposal.changed' && e.proposal.kind === 'redirect')

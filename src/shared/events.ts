@@ -60,7 +60,7 @@ export type AgentEvent =
     }
   | UsageEvent // stored, never shown on cards
   | { kind: 'error'; message: string }
-  | { kind: 'turn_end'; ok: boolean; interrupted?: boolean; error?: string }
+  | { kind: 'turn_end'; ok: boolean; interrupted?: boolean; error?: string; /** The SDK said the Claude login failed (expired or invalid). */ loginFailed?: true }
   | { kind: 'session'; sessionId: string }
   | {
       kind: 'rate_limit'

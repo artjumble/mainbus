@@ -52,6 +52,7 @@ import type {
   TicketState,
   UnattendedState,
   UsageState,
+  LoginState,
   WhenClosed,
   Workspace
 } from './domain'
@@ -229,6 +230,7 @@ export type EngineEvent =
   /** A workspace was opened, focused or removed; `focusedId` is the one the board shows now. */
   | { type: 'workspaces.changed'; focusedId: string | null }
   | { type: 'usage.changed'; state: UsageState }
+  | { type: 'login.changed'; state: LoginState }
   /** An event of the orchestrator's thread; partial ones carry seq 0, as in a ticket's thread. */
   | { type: 'orchestrator.appended'; event: StoredEvent }
   | { type: 'orchestrator.status'; status: OrchestratorStatus }
@@ -639,6 +641,10 @@ export interface EngineCommands {
   'usage.get'(): UsageState
   /** Resume now: ends the usage-limited state early and resumes the paused agents in the order they were paused. */
   'usage.resumeNow'(): void
+  /** Whether the Claude login works. Only the renderer can reach these. */
+  'login.get'(): LoginState
+  /** "I've signed in": checks the login now; when it works the paused agents resume. Gives the state afterwards. */
+  'login.recheck'(): LoginState
   /**
    * The orchestrator: one conversation for the whole app, which only reads. Like unattended mode, only the
    * renderer can reach it. `get` gives every run's events and its status.

@@ -24,3 +24,17 @@ const LIMIT_TEXT = /usage limit|hit your (?:\S+ )?limit|limit reached|rate.?limi
 export function isUsageLimitText(text: string | undefined): boolean {
   return text !== undefined && LIMIT_TEXT.test(text)
 }
+
+// What the CLI and the API say when the Claude login has expired or is invalid. Checked before the usage limit.
+const LOGIN_TEXT =
+  /failed to authenticate|authentication_error|authentication[_ ]failed|oauth token (?:has )?expired|invalid api key|please run \/login|not logged in|login (?:has )?expired|reached its time limit/i
+
+/** True when an error text says the Claude login failed. */
+export function isLoginFailureText(text: string | undefined): boolean {
+  return text !== undefined && LOGIN_TEXT.test(text)
+}
+
+/** True when a failed turn ended because the Claude login failed. */
+export function isLoginFailure(e: Extract<AgentEvent, { kind: 'turn_end' }>): boolean {
+  return !e.ok && (e.loginFailed === true || isLoginFailureText(e.error))
+}
