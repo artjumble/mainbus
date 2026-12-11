@@ -1,8 +1,19 @@
 // The intake protocol between the running app and the `mainbus` CLI / MCP server: newline-delimited JSON
-// over a named pipe (a unix socket off Windows). Types and constants only, so the CLI bundle can share it.
+// over a named pipe (a unix socket off Windows). Types, constants and pure helpers only, so the CLI bundle can share it.
 import type { AgentStatus, Column, IntentSource, Phase, TicketOwner } from '../../shared/domain'
 
+/**
+ * The protocol version, carried as `v` in every request. Bumped only for a change an older peer can't handle;
+ * new optional fields don't bump it.
+ */
 export const INTAKE_VERSION = 1
+
+/** Says which side to update when the CLI and the app speak different protocol versions. */
+export function versionMismatchMessage(cli: number, app: number): string {
+  return cli < app
+    ? `This mainbus CLI is older than the running Mainbus app (intake protocol v${cli}; the app needs v${app}). Update the mainbus CLI to match the app.`
+    : `The running Mainbus app is older than this mainbus CLI (intake protocol v${app}; the CLI needs v${cli}). Update Mainbus and restart it.`
+}
 
 /**
  * A request line longer than this (in bytes, without its newline) gets a too_large error and the connection closes.
@@ -23,7 +34,7 @@ export interface IntakeRequest {
   params?: unknown
 }
 
-/** parse_error, bad_request, unknown_method and too_large also end the connection after the reply. */
+/** parse_error, bad_request, version_mismatch, unknown_method and too_large also end the connection after the reply. */
 export type IntakeErrorCode =
   | 'invalid'
   | 'workspace_mismatch'
@@ -31,6 +42,7 @@ export type IntakeErrorCode =
   | 'not_found'
   | 'parse_error'
   | 'bad_request'
+  | 'version_mismatch'
   | 'unknown_method'
   | 'too_large'
   | 'internal'
@@ -40,6 +52,8 @@ export interface IntakeError {
   message: string
   /** The offending field, dotted for nested ones (`source.agent`, `criteria.2`). */
   field?: string
+  /** On version_mismatch: the app's INTAKE_VERSION. */
+  protocol?: number
 }
 
 /** id is null when the request could not be read far enough to find one. */

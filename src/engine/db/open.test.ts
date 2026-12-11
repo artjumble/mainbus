@@ -1,10 +1,11 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { count, eq, inArray, sql, type SQL } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { resolveHome, type HomePaths } from '../home'
-import { openDb } from './open'
+import { NewerDatabaseError, openDb, UPGRADED_BY_KEY } from './open'
 import { createDecisionRepo } from '../store/decisions'
 import { createLineupRepo, defaultInvestigateLineup, defaultLineup, insertDefaultLineup } from '../store/lineups'
 import { createPresetRepo, defaultPresets } from '../store/presets'
@@ -29,10 +30,16 @@ afterEach(() => {
   fs.rmSync(tmp, { recursive: true, force: true })
 })
 
-async function open(migrationsDir = realMigrations, now?: () => Date) {
-  const handle = await openDb(paths, migrationsDir, now)
+async function open(migrationsDir = realMigrations, now?: () => Date, appVersion: string | null = null) {
+  const handle = await openDb(paths, migrationsDir, now, undefined, appVersion)
   closers.push(handle.close)
   return handle
+}
+
+async function openAndClose(...args: Parameters<typeof open>): Promise<void> {
+  const handle = await open(...args)
+  handle.close()
+  closers.pop()
 }
 
 function backupFiles(): string[] {
@@ -70,6 +77,58 @@ function withExtraMigration(migrationSql = 'SELECT 1;'): string {
   fs.writeFileSync(path.join(dir, '9999_noop.sql'), migrationSql)
   return dir
 }
+
+function upgradedBy(): unknown {
+  const raw = new DatabaseSync(paths.db)
+  try {
+    return (raw.prepare('SELECT value FROM app_settings WHERE key = ?').get(UPGRADED_BY_KEY) as { value: string } | undefined)?.value
+  } finally {
+    raw.close()
+  }
+}
+
+describe('a database migrated by a newer Mainbus', () => {
+  it('is refused, naming the version needed, without a backup or any change', async () => {
+    const extra = withExtraMigration()
+    ;await openAndClose(extra, undefined, '9.9.9')
+    await expect(open(realMigrations, undefined, '0.1.0')).rejects.toSatisfy((e) => {
+      return e instanceof NewerDatabaseError && e.message.includes('9.9.9') && e.upgradedBy === '9.9.9'
+    })
+    expect(backupFiles()).toEqual([])
+    expect(upgradedBy()).toBe('9.9.9')
+    await open(extra, undefined, '9.9.9')
+  })
+
+  it('is refused without "null" in the message when no version was recorded', async () => {
+    const extra = withExtraMigration()
+    ;await openAndClose(extra)
+    const err = await open(realMigrations, undefined, '0.1.0').catch((e) => e)
+    expect(err).toBeInstanceOf(NewerDatabaseError)
+    expect(err.message).not.toMatch(/null|undefined/)
+  })
+
+  it('records the migrating version only when migrations run', async () => {
+    ;await openAndClose(realMigrations, undefined, '1.0.0')
+    expect(upgradedBy()).toBe('1.0.0')
+    ;await openAndClose(realMigrations, undefined, '2.0.0')
+    expect(upgradedBy()).toBe('1.0.0')
+    const extra = withExtraMigration()
+    ;await openAndClose(extra, undefined, '3.0.0')
+    expect(upgradedBy()).toBe('3.0.0')
+  })
+
+  it('keeps the earlier version when a migration fails', async () => {
+    ;await openAndClose(realMigrations, undefined, '1.0.0')
+    await expect(open(withExtraMigration('THIS IS NOT SQL;'), undefined, '4.0.0')).rejects.toThrow()
+    expect(upgradedBy()).toBe('1.0.0')
+  })
+
+  it('lets the same build reopen its own database', async () => {
+    ;await openAndClose(realMigrations, undefined, '1.0.0')
+    await open(realMigrations, undefined, '1.0.0')
+    expect(backupFiles()).toEqual([])
+  })
+})
 
 describe('openDb', () => {
   it('creates the database and applies all migrations', async () => {

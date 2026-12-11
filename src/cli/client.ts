@@ -5,7 +5,8 @@ import {
   type IntakeErrorCode,
   type IntakeMethod,
   type IntakeReply,
-  type IntakeResults
+  type IntakeResults,
+  versionMismatchMessage
 } from '../engine/intake/protocol'
 
 /** Nothing is listening on the endpoint: the app for this data home isn't running. */
@@ -26,6 +27,32 @@ export class IntakeRequestError extends Error {
     this.code = error.code
     this.field = error.field
   }
+}
+
+/** The CLI and the app speak different intake protocol versions; `update` says which side is behind. */
+export class VersionMismatchError extends IntakeRequestError {
+  readonly cliProtocol = INTAKE_VERSION
+  readonly update: 'cli' | 'app'
+  constructor(
+    readonly appProtocol: number,
+    error: IntakeError
+  ) {
+    super({ ...error, message: versionMismatchMessage(INTAKE_VERSION, appProtocol) })
+    this.name = 'VersionMismatchError'
+    this.update = INTAKE_VERSION < appProtocol ? 'cli' : 'app'
+  }
+}
+
+const LEGACY_MISMATCH = /^Unsupported protocol version: expected v (\d+)$/
+
+function toRequestError(error: IntakeError): IntakeRequestError {
+  if (error.code === 'version_mismatch' && typeof error.protocol === 'number' && error.protocol !== INTAKE_VERSION) {
+    return new VersionMismatchError(error.protocol, error)
+  }
+  // Apps built before the version_mismatch code answered with a plain bad_request.
+  const legacy = error.code === 'bad_request' ? LEGACY_MISMATCH.exec(error.message) : null
+  if (legacy && Number(legacy[1]) !== INTAKE_VERSION) return new VersionMismatchError(Number(legacy[1]), error)
+  return new IntakeRequestError(error)
 }
 
 const NOT_LISTENING = new Set(['ENOENT', 'ECONNREFUSED'])
@@ -72,7 +99,7 @@ export function request<M extends IntakeMethod>(
       settle(() => {
         try {
           const reply = JSON.parse(buffer.slice(0, end)) as IntakeReply
-          if ('error' in reply) reject(new IntakeRequestError(reply.error))
+          if ('error' in reply) reject(toRequestError(reply.error))
           else resolve(reply.result as IntakeResults[M])
         } catch {
           reject(new Error('Mainbus sent a reply that could not be read'))

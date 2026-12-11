@@ -103,7 +103,8 @@ describe('intake server', () => {
     ['malformed JSON', '{"v":1,"id":1,"method":\n', null, 'parse_error'],
     ['an unknown method', line({ v: 1, id: 7, method: 'delete', params: { number: 1 } }), 7, 'unknown_method'],
     ['a missing method', line({ v: 1, id: 8 }), 8, 'bad_request'],
-    ['a wrong version', line({ v: 2, id: 9, method: 'list' }), 9, 'bad_request'],
+    ['a missing version', line({ id: 9, method: 'list' }), 9, 'bad_request'],
+    ['a text version', line({ v: 'x', id: 9, method: 'list' }), 9, 'bad_request'],
     ['a JSON array', line([1, 2]), null, 'bad_request']
   ])('replies to %s with an error, closes, and keeps working', async (_, payload, id, code) => {
     const { target, engine } = await board()
@@ -112,6 +113,19 @@ describe('intake server', () => {
     expect(replies).toEqual([{ id, error: { code, message: expect.any(String) } }])
     // Nothing after the bad line ran; a new connection is served normally.
     expect((await engine.invoke('board.get')).tickets).toEqual([])
+    expect(await request(target, 'create', create)).toMatchObject({ number: 1 })
+  })
+
+  it.each([
+    [2, 'Update Mainbus'],
+    [0, 'Update the mainbus CLI']
+  ])('replies version_mismatch to v %s, closes, and keeps working', async (v, hint) => {
+    const { target } = await board()
+    const { replies, closed } = await exchange(target.endpoint, line({ v, id: 9, method: 'list' }))
+    expect(closed).toBe(true)
+    expect(replies).toEqual([
+      { id: 9, error: { code: 'version_mismatch', protocol: 1, message: expect.stringContaining(hint) } }
+    ])
     expect(await request(target, 'create', create)).toMatchObject({ number: 1 })
   })
 
