@@ -146,6 +146,8 @@ export interface EngineConfig {
   intakeError?: () => string | null
   /** Whether the system is in its dark scheme at launch, read before nativeTheme.themeSource is set; only used to move a stored Match Windows choice to a theme. */
   systemDark?: boolean
+  /** True when MAINBUS_DEVELOPER=1 turns Developer features on; read by the main process, not here. */
+  developerFromEnv?: boolean
   /** Held while unattended mode is on and a ticket is working or a usage limit is waited out; the app passes Electron's powerSaveBlocker. */
   keepAwake?: KeepAwake
   /** Opens a file with its default app and shows it in its folder, for the orchestrator's file chips; the app passes Electron's shell. Without it, they do nothing. */
@@ -221,7 +223,7 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
   const now = () => clock.now()
   const handle = await openDb(cfg.paths, cfg.migrationsDir, undefined, undefined, cfg.appVersion ?? null)
   try {
-    const repos = createRepos(handle.db, now)
+    const repos = createRepos(handle.db, now, { developerFromEnv: cfg.developerFromEnv ?? false })
     // Someone who had Match Windows keeps the theme they were seeing: the stored 'system' becomes their light or dark theme, once.
     await repos.settings.migrateSystemTheme(cfg.systemDark ?? false)
     const voiceModels = createVoiceModels({
@@ -452,7 +454,8 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       emit,
       timer: cfg.baseTests?.timer ?? realTimer,
       ...(cfg.baseTests?.intervalMs !== undefined ? { intervalMs: cfg.baseTests.intervalMs } : {}),
-      ...(cfg.baseTests?.retryMs !== undefined ? { retryMs: cfg.baseTests.retryMs } : {})
+      ...(cfg.baseTests?.retryMs !== undefined ? { retryMs: cfg.baseTests.retryMs } : {}),
+      enabled: async () => (await repos.settings.get()).developerFeatures
     })
     await worktrees.recoverPendingCleanups()
     // Files of tickets deleted for good that an earlier launch didn't finish removing.
@@ -1868,6 +1871,7 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       'ticket.time': (ticketId) => ticketTimeFor(repos, ticketId),
       'workspace.baseTests': async (workspaceId) => baseTests.viewOf((await requireWorkspace(workspaceId)).id),
       'workspace.runBaseTests': async (workspaceId) => {
+        if (!(await repos.settings.get()).developerFeatures) throw new Error('Turn on Developer features in Settings › Developer to run base branch tests')
         const ws = await requireWorkspace(workspaceId)
         if (ws.testCommands.length === 0) throw new Error('Add a test command first')
         void baseTests.runNow(ws.id).catch(() => {})
@@ -2248,6 +2252,13 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       'settings.setOrchestratorEffort': async (effort) => {
         const settings = await repos.settings.setOrchestratorEffort(effort)
         await emitOrchestratorModel()
+        return settings
+      },
+      'settings.setDeveloperFeatures': async (on) => {
+        const settings = await repos.settings.setDeveloperFeatures(on)
+        emit({ type: 'developer.changed', on: settings.developerFeatures })
+        if (settings.developerFeatures) baseTests.poke()
+        else baseTests.pause()
         return settings
       },
       'settings.setTheme': async (v) => {

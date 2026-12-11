@@ -7,7 +7,7 @@ import { addWorkspace } from './addWorkspace'
 import { replyBox, sendFirstMessage } from './ticketPage'
 import { expectNoAxeViolations } from './axe'
 import { useTheme } from './artboardHelpers'
-import { openSettings, type SettingsSection } from './settings'
+import { openSettings, showSettingsPage, type SettingsSection } from './settings'
 import { animationsSettled } from './waits'
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -16,7 +16,7 @@ function git(cwd: string, ...args: string[]): void {
   execFileSync('git', ['-c', 'user.name=Mainbus E2E', '-c', 'user.email=e2e@mainbus.test', ...args], { cwd, windowsHide: true, stdio: 'pipe' })
 }
 
-async function launch(home: string, repo: string): Promise<{ app: ElectronApplication; page: Page }> {
+async function launch(home: string, repo: string, developer = true): Promise<{ app: ElectronApplication; page: Page }> {
   const env: Record<string, string> = {}
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v
   delete env['ELECTRON_RUN_AS_NODE']
@@ -26,6 +26,8 @@ async function launch(home: string, repo: string): Promise<{ app: ElectronApplic
     env: {
       ...env,
       MAINBUS_HOME: home,
+      // Base branch tests are a Developer feature; a default launch (developer false) hides them.
+      MAINBUS_DEVELOPER: developer ? '1' : '',
       // The Implementer asks for a permission; answering "Always allow" adds a rule to the workspace.
       MAINBUS_RUNTIME: 'fake:e2e/fixtures/ask-then-handoff-by-role.json',
       MAINBUS_TEST_REPO: repo
@@ -60,6 +62,7 @@ const PAGES: SettingsSection[] = [
   'Voice input',
   'Ticket folders',
   'Window and tray',
+  'Developer',
   'General',
   'Lineup',
   'Setup and tests',
@@ -193,3 +196,34 @@ for (const [width, height] of [
     })
   }
 }
+
+test('Settings: a default launch hides base branch tests, and the Developer switch shows them at once', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mainbus-e2e-'))
+  let app: ElectronApplication | undefined
+  try {
+    const repo = makeRepo(tmp)
+    let page: Page
+    ;({ app, page } = await launch(path.join(tmp, 'home'), repo, false))
+    await addWorkspace(page)
+
+    const dialog = await openSettings(page, 'Setup')
+    await expect(dialog.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Setup and tests' })).toHaveCount(0)
+    await expect(dialog.getByRole('region', { name: 'Base branch tests' })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await page.getByRole('navigation', { name: 'Workspaces' }).getByRole('button', { name: 'Insights' }).click()
+    await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Base branch test health' })).toHaveCount(0)
+
+    await openSettings(page, 'Developer')
+    const developer = dialog.getByRole('switch', { name: /^Developer features/ })
+    await expect(developer).toBeEnabled()
+    await developer.check({ force: true })
+    await expect(dialog.getByRole('status')).toHaveText('Saved')
+    await showSettingsPage(page, 'Setup and tests')
+    await expect(dialog.getByRole('region', { name: 'Base branch tests' })).toBeVisible()
+  } finally {
+    await app?.close().catch(() => {})
+    cleanUp(tmp)
+  }
+})

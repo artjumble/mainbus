@@ -47,21 +47,26 @@ async function fakeCommand(req: SetupCommandRequest): Promise<SetupCommandResult
   return { exitCode: 1, timedOut: false, aborted: false, tail: [] }
 }
 
-async function makeEngine(script: FakeStep[]): Promise<{ engine: Engine; runtime: FakeRuntime; events: EngineEvent[] }> {
+async function makeEngine(
+  script: FakeStep[],
+  opts: { developer?: boolean; commands?: (req: SetupCommandRequest) => Promise<SetupCommandResult> } = {}
+): Promise<{ engine: Engine; runtime: FakeRuntime; events: EngineEvent[]; clock: FakeClock }> {
   const runtime = new FakeRuntime(script)
+  const clock = new FakeClock(new Date())
   const engine = await createEngine({
     paths,
     migrationsDir,
     runtime,
     git: runGit,
     exec,
-    baseTests: { commands: fakeCommand, timer: new FakeClock(new Date()) }
+    developerFromEnv: opts.developer ?? true,
+    baseTests: { commands: opts.commands ?? fakeCommand, timer: clock }
   })
   engines.push(engine)
   const events: EngineEvent[] = []
   engine.on((e) => events.push(e))
   await engine.invoke('workspace.open', repoPath)
-  return { engine, runtime, events }
+  return { engine, runtime, events, clock }
 }
 
 const newTicket = (engine: Engine, title: string): Promise<Ticket> =>
@@ -121,5 +126,36 @@ describe('base branch tests', () => {
     await expect(fs.access(folder)).rejects.toThrow()
     const list = await runGit(['worktree', 'list', '--porcelain'], repoPath)
     expect(list.stdout.match(/^worktree /gm)).toHaveLength(1)
+  })
+
+  test('with Developer features off no scheduled run starts and the saved commands are kept; turning them on runs', async () => {
+    let calls = 0
+    const { engine, clock } = await makeEngine([{ waitForSend: true }], {
+      developer: false,
+      commands: async (req) => {
+        calls++
+        return fakeCommand(req)
+      }
+    })
+    expect((await engine.invoke('settings.get')).developerFeatures).toBe(false)
+    await engine.invoke('workspace.setTestCommands', [{ name: 'Unit', command: 'run --out <results>', format: 'junit-xml' }])
+    await clock.advance(10 * 60 * 1000)
+    await clock.advance(10 * 60 * 1000)
+    expect(calls).toBe(0)
+    expect((await engine.invoke('workspace.baseTests')).runs).toBe(0)
+    await expect(engine.invoke('workspace.runBaseTests')).rejects.toThrow('Developer features')
+
+    await engine.invoke('settings.setDeveloperFeatures', true)
+    await clock.advance(1)
+    await eventually(async () => expect((await engine.invoke('workspace.baseTests')).runs).toBe(1), { timeout: 15_000 })
+    expect(calls).toBeGreaterThan(0)
+    expect((await engine.invoke('workspace.get'))!.testCommands).toHaveLength(1)
+  })
+
+  test('MAINBUS_DEVELOPER (developerFromEnv) turns the setting on and says so', async () => {
+    const { engine } = await makeEngine([{ waitForSend: true }])
+    expect(await engine.invoke('settings.get')).toMatchObject({ developerFeatures: true, developerFeaturesFromEnv: true })
+    const off = await engine.invoke('settings.setDeveloperFeatures', false)
+    expect(off).toMatchObject({ developerFeatures: true, developerFeaturesFromEnv: true })
   })
 })

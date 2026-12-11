@@ -108,6 +108,7 @@ const COMMANDS: Record<CommandName, Effect> = {
   'settings.setOrchestratorModel': 'none',
   'settings.setOrchestratorEffort': 'none',
   'settings.setTheme': 'none',
+  'settings.setDeveloperFeatures': 'none',
   'settings.setVoice': 'none',
   'voice.models': 'none',
   'voice.downloadModel': 'none',

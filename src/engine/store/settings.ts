@@ -22,6 +22,7 @@ import {
   type ThemeScheme,
   type WhenClosed
 } from '../../shared/domain'
+import { DEVELOPER_FEATURES_DEFAULT } from '../../shared/developer'
 import { isVoiceLanguage, isVoiceModelId, VOICE_DEFAULTS, VOICE_MICROPHONE_MAX, VOICE_MODELS, type VoiceSettings } from '../../shared/voice'
 import { EFFORTS } from '../../shared/models'
 import {
@@ -46,6 +47,7 @@ const REVIEW_DONE = 'review_done'
 const REVIEW_DONE_WAIT = 'review_done_wait'
 const TICKET_FOLDERS_LOCATION = 'ticket_folders_location'
 // A theme id. Before Match Windows was removed it could also be 'system': see migrateSystemTheme.
+const DEVELOPER_FEATURES = 'developer_features'
 const THEME = 'theme'
 const VOICE_ENABLED = 'voice_enabled'
 const VOICE_MODEL = 'voice_model'
@@ -99,6 +101,8 @@ export interface SettingsRepo {
   setOrchestratorEffort(effort: Effort): Promise<AppSettings>
   /** Stores whether finished tickets are reviewed and the wait in minutes (multiples of 0.5, 1 to 30); rejects anything else. */
   setReviewDone(v: { on?: boolean; waitMinutes?: number }): Promise<AppSettings>
+  /** Stores whether Developer features are on; rejects anything but a boolean. The environment variable can still turn them on. */
+  setDeveloperFeatures(on: boolean): Promise<AppSettings>
   /** Stores the theme; rejects anything but a theme id. */
   setTheme(v: ThemeId): Promise<AppSettings>
   /**
@@ -121,13 +125,14 @@ export interface SettingsRepo {
   setLoginExpired(state: StoredLoginExpired | null): Promise<void>
 }
 
-export function createSettingsRepo(db: Db): SettingsRepo {
+export function createSettingsRepo(db: Db, opts: { developerFromEnv?: boolean } = {}): SettingsRepo {
+  const fromEnv = opts.developerFromEnv === true
   async function get(): Promise<AppSettings> {
     // One read: the runner asks for the agent cap on every start.
     const rows = await db
       .select()
       .from(appSettings)
-      .where(inArray(appSettings.key, [MAX_AGENTS, WHEN_CLOSED, ORCHESTRATOR_WEB, ORCHESTRATOR_MODEL, ORCHESTRATOR_EFFORT, REVIEW_DONE, REVIEW_DONE_WAIT, TICKET_FOLDERS_LOCATION, THEME, VOICE_ENABLED, VOICE_MODEL, VOICE_LANGUAGE, VOICE_MICROPHONE]))
+      .where(inArray(appSettings.key, [MAX_AGENTS, WHEN_CLOSED, ORCHESTRATOR_WEB, ORCHESTRATOR_MODEL, ORCHESTRATOR_EFFORT, REVIEW_DONE, REVIEW_DONE_WAIT, TICKET_FOLDERS_LOCATION, THEME, VOICE_ENABLED, VOICE_MODEL, VOICE_LANGUAGE, VOICE_MICROPHONE, DEVELOPER_FEATURES]))
     const value = (key: string): string | undefined => rows.find((r) => r.key === key)?.value
     const stored = Number(value(MAX_AGENTS) ?? NaN)
     const theme = value(THEME)
@@ -137,6 +142,7 @@ export function createSettingsRepo(db: Db): SettingsRepo {
     const voiceLanguage = value(VOICE_LANGUAGE)
     const voiceMicrophone = value(VOICE_MICROPHONE)
     const wait = Number(value(REVIEW_DONE_WAIT) ?? NaN)
+    const developerStored = value(DEVELOPER_FEATURES) === 'on' ? true : value(DEVELOPER_FEATURES) === 'off' ? false : DEVELOPER_FEATURES_DEFAULT
     return {
       maxAgents: validAgentCap(stored) ? stored : AGENT_CAP_DEFAULT,
       whenClosed: value(WHEN_CLOSED) === 'quit' ? 'quit' : WHEN_CLOSED_DEFAULT,
@@ -147,6 +153,8 @@ export function createSettingsRepo(db: Db): SettingsRepo {
       reviewDoneWaitMinutes: validReviewWait(wait) ? wait : REVIEW_DONE_WAIT_DEFAULT,
       ticketFoldersLocation: ((v) => (v !== undefined && validLocation(v) ? v : null))(value(TICKET_FOLDERS_LOCATION)),
       theme: isThemeId(theme) ? theme : THEME_DEFAULT,
+      developerFeatures: developerStored || fromEnv,
+      developerFeaturesFromEnv: fromEnv,
       voice: {
         enabled: value(VOICE_ENABLED) === 'off' ? false : VOICE_DEFAULTS.enabled,
         model: isVoiceModelId(voiceModel) ? voiceModel : VOICE_DEFAULTS.model,
@@ -238,6 +246,11 @@ export function createSettingsRepo(db: Db): SettingsRepo {
       }
       if (on !== undefined) await put(REVIEW_DONE, on ? 'on' : 'off')
       if (waitMinutes !== undefined) await put(REVIEW_DONE_WAIT, String(waitMinutes))
+      return get()
+    },
+    async setDeveloperFeatures(on) {
+      if (typeof on !== 'boolean') throw new Error('Developer features must be on or off')
+      await put(DEVELOPER_FEATURES, on ? 'on' : 'off')
       return get()
     },
     async setTheme(v) {

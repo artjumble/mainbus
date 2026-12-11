@@ -21,6 +21,7 @@ import type { AgentRuntime } from '../engine/runtime/types'
 import { iconDir, windowIconFile } from './appIcon'
 import { appMenuTemplate } from './appMenu'
 import { NAVIGATE_CHANNEL, type AppNavigation } from '../shared/api'
+import { developerFromEnv } from '../shared/developer'
 import { isAppUrl, isExternalWebUrl } from './appUrl'
 import { attachContextMenu, ensureSpellCheckLanguages } from './contextMenu'
 import { fakeClaudeExec } from './fakeExec'
@@ -316,6 +317,7 @@ if (!app.requestSingleInstanceLock()) {
           ? path.join(process.resourcesPath, 'migrations')
           : path.join(app.getAppPath(), 'src/engine/db/migrations'),
         runtime,
+        developerFromEnv: developerFromEnv(process.env),
         git: runGit,
         exec,
         commands,

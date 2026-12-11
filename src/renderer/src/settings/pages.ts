@@ -5,7 +5,8 @@ export const MAINBUS_PAGES = [
   { id: 'agents', label: 'Agents' },
   { id: 'voice', label: 'Voice input' },
   { id: 'ticketFolders', label: 'Ticket folders' },
-  { id: 'windowTray', label: 'Window and tray' }
+  { id: 'windowTray', label: 'Window and tray' },
+  { id: 'developer', label: 'Developer' }
 ] as const
 
 export const WORKSPACE_PAGES = [
@@ -14,6 +15,11 @@ export const WORKSPACE_PAGES = [
   { id: 'setup', label: 'Setup and tests' },
   { id: 'permissions', label: 'Permissions' }
 ] as const
+
+/** The nav and page title: the Setup page holds the base branch tests only while Developer features are on. */
+export function pageLabel(p: { id: SettingsPage; label: string }, developer: boolean): string {
+  return p.id === 'setup' && !developer ? 'Setup' : p.label
+}
 
 export type SettingsPage = (typeof MAINBUS_PAGES)[number]['id'] | (typeof WORKSPACE_PAGES)[number]['id']
 

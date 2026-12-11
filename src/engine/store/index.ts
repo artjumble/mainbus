@@ -51,7 +51,7 @@ export interface Repos {
   baseTests: BaseTestRepo
 }
 
-export function createRepos(db: Db, now: () => Date): Repos {
+export function createRepos(db: Db, now: () => Date, opts: { developerFromEnv?: boolean } = {}): Repos {
   const tickets = createTicketRepo(db, now)
   return {
     workspaces: createWorkspaceRepo(db, now),
@@ -76,7 +76,7 @@ export function createRepos(db: Db, now: () => Date): Repos {
     dependencies: createDependencyRepo(db, now),
     stuck: createStuckRepo(db, now),
     wakes: createWakeRepo(db, now),
-    settings: createSettingsRepo(db),
+    settings: createSettingsRepo(db, opts),
     baseTests: createBaseTestRepo(db)
   }
 }

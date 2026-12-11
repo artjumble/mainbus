@@ -224,6 +224,8 @@ export type EngineEvent =
   | { type: 'ticket.deleted'; workspaceId: string; ticketId: string; number: number }
   /** The workspace's base-branch test run started, progressed, finished, or is waiting for agents to finish. */
   | { type: 'baseTests.changed'; workspaceId: string }
+  /** Developer features were turned on or off (the effective value). */
+  | { type: 'developer.changed'; on: boolean }
   | { type: 'thread.appended'; workspaceId: string; ticketId: string; event: StoredEvent; run: ThreadRun }
   | { type: 'decision.changed'; workspaceId: string; decision: Decision }
   | { type: 'unattended.changed'; workspaceId: string; state: UnattendedState }
@@ -614,6 +616,8 @@ export interface EngineCommands {
   'settings.setOrchestratorModel'(family: OrchestratorFamily): AppSettings
   /** The orchestrator's effort, low to max. Applies from its next turn, in the same conversation. Only the renderer can reach it. */
   'settings.setOrchestratorEffort'(effort: Effort): AppSettings
+  /** "Developer features": on or off. Applied live, through a developer.changed event. Only the renderer can reach it. */
+  'settings.setDeveloperFeatures'(on: boolean): AppSettings
   /** "Theme": a theme id. Applied live, through a theme.changed event. Only the renderer can reach it. */
   'settings.setTheme'(v: ThemeId): AppSettings
   /** "Voice input": changes the given settings; rejects an unknown model or language. Applied live, through a voice.changed event. Only the renderer can reach it. */

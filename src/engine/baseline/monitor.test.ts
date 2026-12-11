@@ -22,7 +22,7 @@ const junit = (failing: string[]): string =>
 
 type Behaviour = (req: SetupCommandRequest, n: number) => Promise<Partial<SetupCommandResult> & { writes?: string }>
 
-function setup(opts: { commands?: TestCommand[]; workspaces?: Partial<Workspace>[]; behaviour?: Behaviour } = {}) {
+function setup(opts: { commands?: TestCommand[]; workspaces?: Partial<Workspace>[]; behaviour?: Behaviour; enabled?: { on: boolean } } = {}) {
   const clock = new FakeClock(new Date('2026-11-07T10:00:00Z'))
   const emitted: EngineEvent[] = []
   const stored: BaseTestRun[] = []
@@ -77,7 +77,8 @@ function setup(opts: { commands?: TestCommand[]; workspaces?: Partial<Workspace>
     emit: (e) => emitted.push(e),
     timer: clock,
     intervalMs: 5000,
-    retryMs: 1000
+    retryMs: 1000,
+    ...(opts.enabled ? { enabled: () => opts.enabled!.on } : {})
   })
   return {
     monitor,
@@ -290,6 +291,41 @@ describe('BaseTestMonitor', () => {
     expect(signal!.aborted).toBe(true)
     expect(t.stored).toEqual([])
     expect((await t.monitor.viewOf('w1')).running).toBeNull()
+  })
+
+  it('starts nothing and fetches nothing while it is disabled, and runs once it is enabled again', async () => {
+    const enabled = { on: false }
+    const t = setup({ enabled })
+    t.monitor.start()
+    await t.clock.advance(1000)
+    await t.clock.advance(5000)
+    await t.monitor.idle()
+    expect(t.run).not.toHaveBeenCalled()
+    expect(t.stored).toHaveLength(0)
+
+    enabled.on = true
+    t.monitor.poke()
+    await t.clock.advance(1)
+    await t.monitor.idle()
+    expect(t.stored).toHaveLength(1)
+    t.monitor.dispose()
+  })
+
+  it('pause ends the run under way without recording it, and stops waiting for agents', async () => {
+    let signal: AbortSignal | undefined
+    const t = setup({
+      behaviour: async (req) => {
+        signal = req.signal
+        await new Promise<void>((resolve) => req.signal.addEventListener('abort', () => resolve()))
+        return {}
+      }
+    })
+    const done = t.monitor.runNow('w1')
+    await eventually(() => expect(signal).toBeDefined())
+    t.monitor.pause()
+    await done
+    expect(signal!.aborted).toBe(true)
+    expect(t.stored).toEqual([])
   })
 
   it('forgets a workspace: ends its run and removes its folder', async () => {

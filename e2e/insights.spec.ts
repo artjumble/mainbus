@@ -39,7 +39,7 @@ test('Insights shows usage, cost, where time goes and the longest commands, per 
     app = await electron.launch({
       args: ['.'],
       cwd: root,
-      env: { ...env, MAINBUS_HOME: path.join(tmp, 'home'), MAINBUS_RUNTIME: 'fake:e2e/fixtures/usage-by-role.json', MAINBUS_TEST_REPO: repo }
+      env: { ...env, MAINBUS_HOME: path.join(tmp, 'home'), MAINBUS_DEVELOPER: '1', MAINBUS_RUNTIME: 'fake:e2e/fixtures/usage-by-role.json', MAINBUS_TEST_REPO: repo }
     })
     const page = await app.firstWindow()
     await addWorkspace(page)
