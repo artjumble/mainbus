@@ -369,3 +369,15 @@ describe('compaction', () => {
     expect(new Normalizer().push({ type: 'system', subtype: 'compact_boundary' })).toEqual([{ kind: 'compacted' }])
   })
 })
+
+describe('Normalizer, an expired login', () => {
+  const failedResult = { type: 'result', subtype: 'success', is_error: true, result: 'Failed to authenticate', duration_ms: 1 }
+
+  test('an assistant message with authentication_failed marks the failed turn_end, once', () => {
+    const n = new Normalizer()
+    n.push({ type: 'assistant', error: 'authentication_failed', message: { id: 'm1', content: [{ type: 'text', text: 'Failed to authenticate' }] } })
+    expect(ofKind(n.push(failedResult), 'turn_end')).toEqual([{ kind: 'turn_end', ok: false, error: 'Failed to authenticate', loginFailed: true }])
+    expect(ofKind(n.push(failedResult), 'turn_end')).toEqual([{ kind: 'turn_end', ok: false, error: 'Failed to authenticate' }])
+  })
+})
+

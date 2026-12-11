@@ -71,7 +71,8 @@ import { previousAttempt, replaceSummaryPrompt, skippedDigest, skipSummaryPrompt
 import { STUCK, STUCK_RULE_TEXT } from '../stuck/config'
 import type { StuckNote } from '../stuck/detector'
 import type { RunObservation } from '../stuck/observation'
-import { isUsageLimitText, limitFromEvent, type UsageLimit } from './usageLimit'
+import { isLoginFailure, isLoginFailureText, isUsageLimitText, limitFromEvent, type UsageLimit } from './usageLimit'
+import { LOGIN_RESUME_TEXT } from '../../shared/login'
 import { APPROVAL_INPUT_MAX } from '../../shared/autoApprovals'
 import { AUTO_ALLOWED } from '../../shared/autoAllowed'
 
@@ -91,6 +92,12 @@ export interface UsageHooks {
   gotThrough(): void
   /** The number of paused agents changed. */
   changed(): void
+  /** An agent's turn failed because the Claude login expired: every agent is paused, as for a usage limit. */
+  loginFailed(runId: string): void
+  /** True while the expired login holds every agent. */
+  loginExpired(): boolean
+  /** An agent's turn succeeded: the login works. */
+  loginWorked(): void
 }
 
 /** How long a role's start waits for the list of changed files; never fetches, and a failure or slow git is no reason not to start. */
@@ -330,6 +337,8 @@ interface LiveRun extends ThreadTarget {
   stopping: Promise<void> | null
   /** The usage limit the agent last ran into, until a request is allowed again or a turn succeeds. */
   limit: UsageLimit | null
+  /** The agent's turn failed on the Claude login, until a turn succeeds. */
+  loginFailed: boolean
   /** When the process was launched, and when it last did or was given anything (ms since the epoch): for the stuck detector. */
   startedAt: number
   lastActivityAt: number
@@ -2090,7 +2099,7 @@ export class TicketRunner {
     if (!current || current.id !== run.id || current.endReason !== null || this.live.has(run.id)) return
     if (current.queuedSeq !== null && !queued) {
       // Already waiting for a slot: it keeps its place, and starts with whatever was said meanwhile too.
-      if (prompt !== CONTINUE_TEXT && prompt !== RESUME_TEXT && prompt !== RESTART_TEXT && prompt !== USAGE_RESUME_TEXT) await this.repos.runs.enqueue(run.id, prompt)
+      if (prompt !== CONTINUE_TEXT && prompt !== RESUME_TEXT && prompt !== RESTART_TEXT && prompt !== USAGE_RESUME_TEXT && prompt !== LOGIN_RESUME_TEXT) await this.repos.runs.enqueue(run.id, prompt)
       return
     }
     // Nothing recreates a missing folder behind the user's back while they are deciding what to do about it.
@@ -2130,7 +2139,7 @@ export class TicketRunner {
       if (current.sessionId === null && neverLaunched) {
         const handedBy = events.find((e) => e.event.kind === 'role_handoff')?.event
         const first = firstMessage(launch.ticket, handedBy?.kind === 'role_handoff' ? handedBy.from : undefined)
-        const bare = prompt === CONTINUE_TEXT || prompt === RESUME_TEXT || prompt === RESTART_TEXT || prompt === USAGE_RESUME_TEXT
+        const bare = prompt === CONTINUE_TEXT || prompt === RESUME_TEXT || prompt === RESTART_TEXT || prompt === USAGE_RESUME_TEXT || prompt === LOGIN_RESUME_TEXT
         // A queued run's message is the whole of what it starts with.
         const message = bare ? first : queued ? prompt : `${first}\n\n${prompt}`
         await this.launch(launch, run.id, message, decisions, undefined, queued)
@@ -2295,6 +2304,7 @@ export class TicketRunner {
         nudge: nudgeText(ticket.kind, endsWithReport),
         silentTurns: 0,
         errorTurns: 0,
+        loginFailed: false,
         askedThisTurn: false,
         ended: false,
         stopping: null,
@@ -2329,7 +2339,8 @@ export class TicketRunner {
         }
       }
     } catch (err) {
-      if (isUsageLimitText(errorText(err))) this.limitHit(live, { resetsAt: null })
+      if (isLoginFailureText(errorText(err))) this.loginHit(live)
+      else if (isUsageLimitText(errorText(err))) this.limitHit(live, { resetsAt: null })
       await this.record(live, { kind: 'error', message: errorText(err) }).catch(() => {})
     }
     // The agents the usage limit paused are marked before they leave `live`, so they never show as merely paused.
@@ -2365,7 +2376,8 @@ export class TicketRunner {
       if (limit === null || was === null) this.deps.usage?.rateLimit(event, live.runId)
       if (limit === null && this.limitBypass.has(live.runId)) this.deps.usage?.gotThrough()
     }
-    if (event.kind === 'error' && isUsageLimitText(event.message)) this.limitHit(live, { resetsAt: null })
+    if (event.kind === 'error' && isLoginFailureText(event.message)) this.loginHit(live)
+    else if (event.kind === 'error' && isUsageLimitText(event.message)) this.limitHit(live, { resetsAt: null })
     await this.record(live, event)
     if (event.kind === 'turn_end') await this.onTurnEnd(live, event)
   }
@@ -2384,10 +2396,16 @@ export class TicketRunner {
     live.askedThisTurn = false
     // Mainbus's own interrupt is not the agent going quiet.
     if (event.interrupted) return
-    if (!event.ok && isUsageLimitText(event.error)) this.limitHit(live, { resetsAt: null })
-    // A usage limit is not a failure, a silent turn or a reason to nudge: the pause (already under way) deals with it.
-    if (this.deps.usage && !event.ok && live.limit !== null) return
-    if (event.ok) live.limit = null
+    if (isLoginFailure(event)) this.loginHit(live)
+    else if (!event.ok && isUsageLimitText(event.error)) this.limitHit(live, { resetsAt: null })
+    // A usage limit or an expired login is not a failure, a silent turn or a reason to nudge: the pause (already under way) deals with it.
+    if (this.deps.usage && !event.ok && (live.limit !== null || live.loginFailed)) return
+    if (event.ok) {
+      live.limit = null
+      live.loginFailed = false
+      // A turn got through, so the login works (this covers a card the user resumed early).
+      this.deps.usage?.loginWorked()
+    }
     if (!event.ok) {
       // An error (the API failing, say) is not the agent going quiet either; twice in a row fails the run.
       live.errorTurns++
@@ -2407,6 +2425,13 @@ export class TicketRunner {
     await this.record(live, { kind: 'nudge', text: live.nudge })
     const failure = await this.deliver(live, live.nudge)
     if (failure !== null) await this.record(live, { kind: 'error', message: `Mainbus could not send the nudge: ${failure}` })
+  }
+
+  /** The run's turn failed on the Claude login (once per run until a turn succeeds): the app waits for the user to sign in. */
+  private loginHit(live: LiveRun): void {
+    if (!this.deps.usage || live.loginFailed) return
+    live.loginFailed = true
+    this.deps.usage.loginFailed(live.runId)
   }
 
   /** The run ran into the usage limit (once per run until a turn succeeds): the app enters the limited state. */
@@ -2455,13 +2480,15 @@ export class TicketRunner {
    * The limit is over: the agents it paused go to the front of the queue in the order they were paused, and start
    * as the concurrency cap allows. Agents already alive only lose their mark.
    */
-  async releaseLimitPaused(): Promise<void> {
+  async releaseLimitPaused(text: string = USAGE_RESUME_TEXT): Promise<void> {
+    // The other cause (a usage limit, or an expired login) still holds the agents.
+    if (this.deps.usage?.limited()) return
     const paused = await this.repos.runs.limitPaused()
     for (const run of paused) if (this.live.has(run.id)) await this.repos.runs.clearLimitPaused(run.id)
     const released = paused.filter((r) => !this.live.has(r.id))
     await this.repos.runs.releaseLimitPaused(
       released.map((r) => r.id),
-      USAGE_RESUME_TEXT
+      text
     )
     for (const r of released) {
       const run = await this.repos.runs.get(r.id)
@@ -2482,6 +2509,7 @@ export class TicketRunner {
    * earlier try is still running and has not got through yet.
    */
   async probe(): Promise<boolean> {
+    if (this.deps.usage?.loginExpired()) return false
     if ([...this.limitBypass].some((id) => this.live.get(id)?.ended === false)) return false
     const first = (await this.repos.runs.limitPaused()).find((r) => !this.live.has(r.id))
     if (!first || this.shuttingDown) return false
@@ -3246,8 +3274,8 @@ function endedOnUsageLimit(events: StoredEvent[]): boolean {
     const e = events[i]!.event
     if (e.kind === 'turn_end' && e.ok) return false
     if (e.kind === 'rate_limit') return limitFromEvent(e) !== null
-    if (e.kind === 'turn_end' && isUsageLimitText(e.error)) return true
-    if (e.kind === 'error' && isUsageLimitText(e.message)) return true
+    if (e.kind === 'turn_end' && (isUsageLimitText(e.error) || isLoginFailure(e))) return true
+    if (e.kind === 'error' && (isUsageLimitText(e.message) || isLoginFailureText(e.message))) return true
   }
   return false
 }

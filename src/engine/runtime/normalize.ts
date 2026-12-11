@@ -81,6 +81,8 @@ export class Normalizer {
   private readonly thinking = new Map<string, { startedAt: number; text: string }>()
   private messageId = ''
   private interruptExpected = false
+  /** An assistant message said the login failed; the turn's end carries it. */
+  private loginFailed = false
 
   /** The session's running total per model so far. */
   private readonly usageSoFar: Record<string, ModelUsage>
@@ -146,6 +148,7 @@ export class Normalizer {
 
   private assistant(msg: Json): AgentEvent[] {
     const out: AgentEvent[] = []
+    if (msg.error === 'authentication_failed') this.loginFailed = true
     for (const block of this.blocks(msg)) {
       if (block.type === 'text' && typeof block.text === 'string') {
         if (block.text !== '') out.push({ kind: 'message', text: block.text })
@@ -288,6 +291,8 @@ export class Normalizer {
   private turnEnd(msg: Json): AgentEvent[] {
     const interruptExpected = this.interruptExpected
     this.interruptExpected = false
+    const loginFailed = this.loginFailed
+    this.loginFailed = false
     const subtype = typeof msg.subtype === 'string' ? msg.subtype : 'unknown'
     // A `success` can still carry an API error (usage limit, overload after retries, expired login).
     if (subtype === 'success' && msg.is_error !== true) return [{ kind: 'turn_end', ok: true }]
@@ -298,6 +303,6 @@ export class Normalizer {
       ? msg.errors.filter((e): e is string => typeof e === 'string').join('\n')
       : ''
     const error = typeof msg.result === 'string' && msg.result !== '' ? msg.result : errors || subtype
-    return [{ kind: 'turn_end', ok: false, error }]
+    return [{ kind: 'turn_end', ok: false, error, ...(loginFailed ? { loginFailed: true as const } : {}) }]
   }
 }

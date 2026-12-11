@@ -27,7 +27,7 @@ import {
   type PromptImage,
   type RunHandle
 } from '../runtime/types'
-import { isUsageLimitText, type UsageLimit } from '../runner/usageLimit'
+import { isLoginFailure, isLoginFailureText, isUsageLimitText, type UsageLimit } from '../runner/usageLimit'
 import type { OrchestratorRepo } from '../store/orchestrator'
 import type { OrchestratorQueueRepo, QueueRow } from '../store/orchestratorQueue'
 import type { Wake, WakeRepo } from '../store/wakes'
@@ -47,6 +47,8 @@ export const BUSY_MESSAGE = 'The orchestrator is still working: wait for it, or 
 export const ALREADY_SENT_MESSAGE = 'That message was already sent'
 /** Why the queue waits for the user after a turn failed. */
 export const QUEUE_HELD_TURN_FAILED = "Not sent: the orchestrator's turn failed. Send one now to send them, or remove them."
+/** Why the queue waits after the Claude login expired. */
+export const QUEUE_HELD_LOGIN = 'Your Claude login expired. These are sent once you sign in again.'
 export const RESUME_FAILED_NOTICE =
   "Couldn't resume the earlier conversation; started a new one from a digest of its last messages."
 
@@ -160,6 +162,11 @@ export interface OrchestratorDeps {
   usage?: {
     rateLimit(event: Extract<AgentEvent, { kind: 'rate_limit' }>, runId: string | null): void
     hit(limit: UsageLimit, runId: string | null): void
+  }
+  /** The app-wide Claude login: told when the orchestrator's own turn fails on it; while it is expired nothing is sent. */
+  login?: {
+    failed(): void
+    expired(): boolean
   }
   /**
    * What the pending wake rows are about now: the item for each row that still has something to say, the rows
@@ -290,6 +297,30 @@ export class OrchestratorSession {
     return this.queued[0]?.heldReason ?? null
   }
 
+  private get loginExpired(): boolean {
+    return this.deps.login?.expired() ?? false
+  }
+
+  /**
+   * A turn failed (or could not start): the queue waits for the user. When the cause was the Claude login the whole
+   * app is told, and the queue waits for the sign-in instead.
+   */
+  private async holdAfterFailure(why: unknown): Promise<void> {
+    const text = typeof why === 'string' ? why : why === undefined ? undefined : errorText(why)
+    if (isLoginFailureText(text)) this.deps.login?.failed()
+    await this.holdQueue(this.loginExpired ? QUEUE_HELD_LOGIN : QUEUE_HELD_TURN_FAILED).catch(() => {})
+  }
+
+  /** The Claude login works again: the held messages are sent, in order. */
+  async loginRestored(): Promise<void> {
+    await this.serial(async () => {
+      if (this.queued[0]?.heldReason === QUEUE_HELD_LOGIN) await this.deps.queue.releaseAll()
+      await this.queueChanged()
+      if (this.status === 'failed') this.setStatus('idle')
+    }).catch(() => {})
+    await this.drain()
+  }
+
   private queueView(): OrchestratorQueue {
     return {
       items: this.queued.map(({ id, text, images, mentions, queuedAt }) => ({ id, text, images, mentions, queuedAt })),
@@ -329,7 +360,7 @@ export class OrchestratorSession {
       if (this.shuttingDown) throw new Error('Mainbus is shutting down')
       // Decided here, in the chain: a turn under way (or messages ahead of this one) means it waits its turn, and is
       // never fed into the turn under way.
-      if (this.status === 'working' || this.queued.length > 0) return this.enqueue(text, checked.files, picked)
+      if (this.status === 'working' || this.queued.length > 0 || this.loginExpired) return this.enqueue(text, checked.files, picked)
       return this.sendNow(text, checked.files, picked)
     })
   }
@@ -337,7 +368,7 @@ export class OrchestratorSession {
   private async enqueue(text: string, files: { name: string; bytes: Uint8Array }[], picked: string[]): Promise<void> {
     if (!(await this.deps.focused())) throw new Error(this.deps.workspaceRequired)
     const stored = await this.deps.images.store(files)
-    await this.deps.queue.add({ text, images: stored.map((i) => ({ id: i.id, filename: i.filename })), mentions: picked, heldReason: this.held })
+    await this.deps.queue.add({ text, images: stored.map((i) => ({ id: i.id, filename: i.filename })), mentions: picked, heldReason: this.held ?? (this.loginExpired ? QUEUE_HELD_LOGIN : null) })
     await this.queueChanged()
     void this.drain()
   }
@@ -381,7 +412,7 @@ export class OrchestratorSession {
    */
   async drain(): Promise<void> {
     await this.serial(async () => {
-      if (this.shuttingDown || this.status === 'working' || this.queued.length === 0 || this.held !== null) return
+      if (this.shuttingDown || this.status === 'working' || this.queued.length === 0 || this.held !== null || this.loginExpired) return
       const row = this.queued[0]!
       try {
         await this.deliver(row.text, () => this.queuedImages(row), row.mentions, () => this.dequeue(row.id))
@@ -565,7 +596,7 @@ export class OrchestratorSession {
         this.turn = null
         this.setStatus('idle')
         if (turn.kind === 'wake') this.deps.onTurnEnded?.(false)
-        await this.holdQueue(QUEUE_HELD_TURN_FAILED).catch(() => {})
+        await this.holdAfterFailure(err)
         throw err
       }
       return
@@ -600,7 +631,7 @@ export class OrchestratorSession {
       await this.record(runId, { kind: 'error', message: errorText(err) }).catch(() => {})
       this.setStatus('failed')
       if (turn.kind === 'wake') this.deps.onTurnEnded?.(false)
-      await this.holdQueue(QUEUE_HELD_TURN_FAILED).catch(() => {})
+      await this.holdAfterFailure(err)
       throw err
     }
   }
@@ -1015,7 +1046,7 @@ export class OrchestratorSession {
     await this.record(live.runId, { kind: 'process_exit', code: null }).catch(() => {})
     if (this.status === 'working') {
       this.setStatus('failed')
-      await this.holdQueue(QUEUE_HELD_TURN_FAILED).catch(() => {})
+      await this.holdAfterFailure(undefined)
     }
   }
 
@@ -1035,7 +1066,8 @@ export class OrchestratorSession {
       const turn = this.turn
       this.turn = null
       this.setStatus(event.ok || event.interrupted ? 'idle' : 'failed')
-      if (!event.ok && isUsageLimitText(event.error)) this.deps.usage?.hit({ resetsAt: null }, null)
+      if (isLoginFailure(event)) this.deps.login?.failed()
+      else if (!event.ok && isUsageLimitText(event.error)) this.deps.usage?.hit({ resetsAt: null }, null)
       const finished = event.ok && !event.interrupted
       // Acknowledged only now that the turn finished: a failed or interrupted one leaves its rows to be presented again.
       if (turn?.kind === 'wake' && finished) {
@@ -1052,7 +1084,7 @@ export class OrchestratorSession {
       if (turn?.kind === 'wake' || finished) this.deps.onTurnEnded?.(finished)
       // A turn that ended well, or that the user stopped, sends the next queued message; a failed one holds them for the user.
       if (event.ok || event.interrupted) void this.drain()
-      else await this.holdQueue(QUEUE_HELD_TURN_FAILED).catch(() => {})
+      else await this.holdAfterFailure(isLoginFailure(event) ? (event.error ?? 'Failed to authenticate') : event.error)
     }
   }
 
