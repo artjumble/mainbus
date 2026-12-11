@@ -104,13 +104,17 @@ export class LoginGate {
    */
   failed(runId: string | null): void {
     if (this.disposed) return
+    const first = this.expired === null
+    // Set before the agents are paused: their notice reads the reason from the gate.
+    if (first) {
+      this.expired = { since: new Date(this.now()).toISOString(), statusSaw: false }
+      this.arm()
+    }
     this.deps.runner.pauseForUsageLimit(runId)
-    if (this.expired) {
+    if (!first) {
       void this.publish()
       return
     }
-    this.expired = { since: new Date(this.now()).toISOString(), statusSaw: false }
-    this.arm()
     void this.persist().then(() => this.publish())
     void this.periodic()
   }

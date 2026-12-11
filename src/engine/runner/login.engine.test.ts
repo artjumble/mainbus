@@ -4,6 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { EngineEvent } from '../../shared/api'
 import { LOGIN_PAUSE_REASON, LOGIN_RESUME_TEXT } from '../../shared/login'
+import { USAGE_PAUSED_PREFIX } from '../../shared/usage'
 import { runGit } from '../git/git'
 import { FakeClock } from '../holds/clock'
 import { type HomePaths } from '../home'
@@ -69,7 +70,7 @@ function script(spec: RunSpec): FakeStep[] {
 }
 
 async function makeEngine(runtime: FakeRuntime): Promise<{ engine: Engine; events: EngineEvent[] }> {
-  const engine = await createEngine({ paths, migrationsDir, runtime, git: runGit, exec, clock, loginCheckMs: CHECK_MS })
+  const engine = await createEngine({ paths, migrationsDir, runtime, git: runGit, exec, clock, loginCheckMs: CHECK_MS, stuck: { timer: clock, newestChange: async () => null } })
   engines.push(engine)
   if (!(await engine.invoke('workspace.get'))) await engine.invoke('workspace.open', repoPath)
   const events: EngineEvent[] = []
@@ -103,7 +104,7 @@ const expiredEvents = (events: EngineEvent[]) => events.filter((e) => e.type ===
 describe('an expired Claude login in the engine', () => {
   test('one failed turn pauses every agent without failing them, with one announced state, and nothing new starts', async () => {
     const runtime = new FakeRuntime(script)
-    const { engine, events } = await expired(runtime)
+    const { engine, events, a, b } = await expired(runtime)
 
     expect(await engine.invoke('login.get')).toMatchObject({ kind: 'expired', paused: 2 })
     // The usage limit is a different condition.
@@ -119,7 +120,21 @@ describe('an expired Claude login in the engine', () => {
     await engine.settled()
     expect(runtime.specs).toHaveLength(2)
     expect(await stateOf(engine, 'C')).toMatchObject({ agentStatus: 'queued' })
-    expect(LOGIN_PAUSE_REASON).toMatch(/login/)
+    // Every paused agent's thread says why, in the login's words and never as a usage limit.
+    for (const t of [a, b]) {
+      const notices = (await engine.invoke('thread.get', t.id)).events.flatMap((e) => (e.event.kind === 'notice' ? [e.event.text] : []))
+      expect(notices).toContain(LOGIN_PAUSE_REASON)
+      expect(notices.some((n) => n.startsWith(USAGE_PAUSED_PREFIX))).toBe(false)
+    }
+  })
+
+  test('paused agents are never flagged as stuck while the login is expired, A whose turn failed included', async () => {
+    const runtime = new FakeRuntime(script)
+    const { engine, a, b } = await expired(runtime)
+    // Well past the silence limit, with the login still signed out.
+    for (let i = 0; i < 30; i++) await clock.advance(CHECK_MS)
+    expect(await engine.invoke('login.get')).toMatchObject({ kind: 'expired' })
+    for (const t of [a, b]) expect((await board(engine)).find((x) => x.id === t.id)!.stuck).toBeNull()
   })
 
   test('the login is checked now and then; once it works the agents resume in order with a note, the failed turn too, and C starts after', async () => {

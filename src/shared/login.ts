@@ -14,7 +14,7 @@ export function loginBannerText(state: LoginState): string {
 /** The notification's title and body, sent once when the login expires. */
 export const LOGIN_EXPIRED_NOTIFICATION = {
   title: 'Claude login expired',
-  body: 'Agents are paused. Run `claude auth login` (or `claude setup-token` for long unattended runs), then press "I\'ve signed in" in Mainbus.'
+  body: 'Agents are paused. Run "claude auth login" (or "claude setup-token" for long unattended runs), then press "I\'ve signed in" in Mainbus.'
 }
 
 /** What a run the expired login paused starts with when it resumes. */
