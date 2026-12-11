@@ -80,7 +80,7 @@ test('Finished tickets: tabs, filters, the note, month groups, Restore on hover 
         const row = page.getByTestId('finished-filter-row')
         for (const name of ['Search finished tickets']) await expect(page.getByRole('textbox', { name })).toBeVisible()
         for (const name of ['Outcome: any', 'Kind: any', 'Label: any', 'Finished: any time']) await expect(row.getByRole('button', { name })).toBeVisible()
-        const tops = await row.evaluate((el) => Array.from(el.children).map((c) => Math.round(c.getBoundingClientRect().top)))
+        const tops = await row.evaluate((el) => Array.from(el.children).map((c) => Math.round(c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2)))
         // At 1280 the main area is too narrow for six controls: the row wraps there, but never scrolls sideways.
         if (size.name === 'large') expect(new Set(tops).size, `the filter row is one row, ${where}`).toBe(1)
         const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)

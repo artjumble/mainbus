@@ -636,6 +636,8 @@ export function Board(): ReactElement {
               placeholder={`Search tickets (${shortcut('K')})`}
               value={search}
               w={280}
+              // Drawn 32 px tall inside its 44 px pointer target (see targets.module.css).
+              classNames={{ wrapper: targets.compactFieldWrapper, input: targets.compactField }}
               onChange={(e) => setSearch(e.currentTarget.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Escape') setSearch('')
@@ -668,8 +670,8 @@ export function Board(): ReactElement {
             <SegmentedControl
               aria-label="Show tickets"
               size="md"
-              // Each option is a 44 px target, so the control is as tall as the search box beside it.
-              classNames={{ label: targets.option }}
+              // 32 px tall like the search box beside it; each option keeps a 44 px target through a transparent ::after.
+              classNames={{ root: targets.compactSegmentedRoot, label: targets.compactSegmentedLabel }}
               styles={{ root: { padding: 0 } }}
               value={ownerFilter}
               onChange={(v) => setOwnerFilter(v as OwnerFilter)}

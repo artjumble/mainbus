@@ -314,7 +314,7 @@ export function FinishedView(): ReactElement {
           placeholder="Search finished tickets"
           value={query}
           w={280}
-          classNames={{ input: targets.field }}
+          classNames={{ wrapper: targets.compactFieldWrapper, input: targets.compactField }}
           onChange={(e) => setFinished({ query: e.currentTarget.value })}
           onKeyDown={(e) => {
             if (e.key === 'Escape') setFinished({ query: '' })
@@ -323,7 +323,7 @@ export function FinishedView(): ReactElement {
         <SegmentedControl
           aria-label="Show tickets"
           size="md"
-          classNames={{ label: targets.option }}
+          classNames={{ root: targets.compactSegmentedRoot, label: targets.compactSegmentedLabel }}
           styles={{ root: { padding: 0 } }}
           value={filters.owner}
           onChange={(v) => setFilters({ ...filters, owner: v as FinishedFilters['owner'] })}
