@@ -60,7 +60,16 @@ beforeEach(() => {
     if (command === 'orchestrator.usage') return null
     return undefined
   })
-  useMainbus.setState({ workspace: w1, workspaces: [w1, w2] as never, insightsOpen: true })
+  useMainbus.setState({ workspace: w1, workspaces: [w1, w2] as never, insightsOpen: true, developerFeatures: true })
+})
+
+test('Developer features off: Base branch test health is not shown', async () => {
+  useMainbus.setState({ developerFeatures: false })
+  renderWithMantine(<InsightsView />)
+  expect(await screen.findByText(/1 ticket · 40 min in total/)).toBeVisible()
+  expect(screen.getByRole('region', { name: 'Summary' })).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Base branch test health' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Run base tests now' })).not.toBeInTheDocument()
 })
 
 test('opens on the focused workspace with its sections, and asks for the last 10 first', async () => {

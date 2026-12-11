@@ -3,12 +3,14 @@ import { useEffect, useState, type ReactElement } from 'react'
 import type { AgentLauncher } from '../../../shared/domain'
 import { invoke } from '../api'
 import { showError } from '../notify'
+import { useMainbus } from '../store'
 import { platform } from '../platform'
 import { setupLines } from './connectLines'
 
 /** Settings section: the lines to copy so Claude Code, Codex and Copilot can file tickets on this board. */
 export function ConnectAgents({ opened }: { opened: boolean }): ReactElement {
   const [launcher, setLauncher] = useState<AgentLauncher | null>(null)
+  const developer = useMainbus((s) => s.developerFeatures)
 
   useEffect(() => {
     if (!opened) return
@@ -50,7 +52,12 @@ export function ConnectAgents({ opened }: { opened: boolean }): ReactElement {
               {launcher.intakeError}. Agents get "Mainbus isn't running" until it can. Restart Mainbus to try again.
             </Alert>
           )}
-          {!launcher.exists && (
+          {!launcher.exists && !developer && (
+            <Text size="sm" c="dimmed">
+              Not available.
+            </Text>
+          )}
+          {!launcher.exists && developer && (
             <Alert color="yellow" variant="light" title="The launcher isn't there yet">
               {launcher.kind === 'stable'
                 ? platform() === 'win32'
@@ -60,7 +67,7 @@ export function ConnectAgents({ opened }: { opened: boolean }): ReactElement {
               <Code>{launcher.program[launcher.program.length - 1]}</Code>.
             </Alert>
           )}
-          {setupLines(launcher).map((line) => (
+          {(launcher.exists || developer) && setupLines(launcher).map((line) => (
             <Stack key={line.id} gap={4}>
               <Group justify="space-between" wrap="nowrap">
                 <div>

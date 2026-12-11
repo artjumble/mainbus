@@ -13,6 +13,7 @@ import { useWorkspaceBranches } from './useWorkspaceBranches'
 export function BaseBranchSettings({ opened }: { opened: boolean }): ReactElement | null {
   const workspace = useMainbus((s) => s.workspace)
   const markSaved = useMarkSaved()
+  const developer = useMainbus((s) => s.developerFeatures)
   const [saving, setSaving] = useState(false)
   const [reload, setReload] = useState(0)
   const info = useWorkspaceBranches(opened ? workspace?.id : undefined, workspace?.baseBranch, reload)
@@ -47,7 +48,7 @@ export function BaseBranchSettings({ opened }: { opened: boolean }): ReactElemen
   return (
     <Stack gap="xs" aria-label="Base branch">
       <Select
-          {...fieldInfo("Base branch", "New tickets branch from it, and freshness checks, base-branch tests, merges and new pull requests use it. Existing tickets keep their branches, and their open pull requests aren't retargeted.")}
+          {...fieldInfo("Base branch", `New tickets branch from it, and freshness checks, ${developer ? 'base-branch tests, ' : ''}merges and new pull requests use it. Existing tickets keep their branches, and their open pull requests aren't retargeted.`)}
           data={info ? branchSelectData(info, missing ? (base ?? undefined) : undefined) : base ? [{ value: base, label: base }] : []}
           value={value}
           onChange={(v) => void save(v)}

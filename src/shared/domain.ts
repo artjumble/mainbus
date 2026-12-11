@@ -80,6 +80,10 @@ export interface AppSettings {
    * base-test folders (`base`) are made, such as a Dev Drive. Null means the data home. Tickets that already have a folder keep it.
    */
   ticketFoldersLocation: string | null
+  /** "Developer features": base branch tests and build instructions, for working on Mainbus itself. The stored switch or MAINBUS_DEVELOPER=1. Off by default. */
+  developerFeatures: boolean
+  /** True when MAINBUS_DEVELOPER=1 is what turns Developer features on, so the switch can't turn them off. */
+  developerFeaturesFromEnv: boolean
 }
 
 export const TICKET_FOLDERS_LOCATION_MAX = 1000

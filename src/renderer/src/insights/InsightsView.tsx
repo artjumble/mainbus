@@ -28,6 +28,7 @@ function download(filename: string, text: string): void {
 /** Usage, cost, where time goes, the longest commands and the base branch's test health, for one workspace or all. */
 export function InsightsView(): ReactElement {
   const workspaces = useMainbus((s) => s.workspaces)
+  const developer = useMainbus((s) => s.developerFeatures)
   const focusedId = useMainbus((s) => s.workspace?.id ?? null)
   const focusedCommands = useMainbus((s) => s.workspace?.testCommands)
   const closeInsights = useMainbus((s) => s.closeInsights)
@@ -172,7 +173,7 @@ export function InsightsView(): ReactElement {
           <LongestCommandsSection report={report} />
         </Stack>
       )}
-      <BaseTestHealthSection workspaces={testWorkspaces} all={isAll} onEdit={(id) => void editTests(id)} />
+      {developer && <BaseTestHealthSection workspaces={testWorkspaces} all={isAll} onEdit={(id) => void editTests(id)} />}
       <Box h="md" />
     </Stack>
   )

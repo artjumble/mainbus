@@ -37,6 +37,8 @@ export interface BaseTestMonitorDeps {
   timer: Pick<Clock, 'setTimeout' | 'clearTimeout'>
   intervalMs?: number
   retryMs?: number
+  /** Whether base branch tests may run at all (the Developer features setting). Defaults to on. */
+  enabled?: () => boolean | Promise<boolean>
 }
 
 interface Running {
@@ -104,6 +106,19 @@ export class BaseTestMonitor {
     this.schedule(0, false)
   }
 
+  /** Developer features went off: ends the run under way (not recorded) and stops waiting for agents. Nothing is deleted. */
+  pause(): void {
+    this.running?.controller.abort()
+    for (const id of [...this.waiting]) {
+      this.waiting.delete(id)
+      this.deps.emit({ type: 'baseTests.changed', workspaceId: id })
+    }
+  }
+
+  private async isEnabled(): Promise<boolean> {
+    return this.deps.enabled ? await this.deps.enabled() : true
+  }
+
   /** Aborts the workspace's run and removes its baseline folder; for a removed workspace. */
   async forget(ws: Workspace): Promise<void> {
     if (this.running?.workspaceId === ws.id) this.running.controller.abort()
@@ -154,6 +169,10 @@ export class BaseTestMonitor {
 
   /** Queues a run for each workspace whose newest base has not been tested. */
   async check(fetch: boolean): Promise<void> {
+    if (!(await this.isEnabled())) {
+      this.pause()
+      return
+    }
     for (const ws of await this.deps.repos.workspaces.list()) {
       if (this.stopped) return
       if (ws.testCommands.length === 0 || this.pending.has(ws.id)) continue
@@ -190,7 +209,7 @@ export class BaseTestMonitor {
   }
 
   private async runOne(workspaceId: string, trigger: BaseTestRun['trigger']): Promise<void> {
-    if (this.stopped) return
+    if (this.stopped || !(await this.isEnabled())) return
     const ws = await this.deps.repos.workspaces.get(workspaceId)
     if (!ws || ws.testCommands.length === 0) return
     const controller = new AbortController()

@@ -63,9 +63,10 @@ test('the menu has the Mainbus pages, then the workspace pages, with Agents afte
     'Voice input',
     'Ticket folders',
     'Window and tray',
+    'Developer',
     'General',
     'Lineup',
-    'Setup and tests',
+    'Setup',
     'Permissions'
   ])
   expect(within(menu()).getByText('Mainbus')).toBeInTheDocument()
@@ -78,7 +79,7 @@ test('with no workspace open the This workspace pages are not offered', async ()
   useMainbus.getState().openSettings('general')
   renderWithMantine(<SettingsWindow />)
   await screen.findByRole('dialog', { name: 'Settings' })
-  expect(pageLinks()).toEqual(['Appearance', 'Orchestrator', 'Agents', 'Voice input', 'Ticket folders', 'Window and tray'])
+  expect(pageLinks()).toEqual(['Appearance', 'Orchestrator', 'Agents', 'Voice input', 'Ticket folders', 'Window and tray', 'Developer'])
   expect(screen.getByRole('heading', { level: 2, name: 'Appearance' })).toBeInTheDocument()
 })
 
@@ -156,4 +157,43 @@ test('has no axe violations', async () => {
   renderWithMantine(<SettingsWindow />)
   await screen.findByRole('textbox', { name: 'Unattended: tickets at once' })
   await expectNoAxeViolations(document.body)
+})
+
+test('Developer features off: Setup has no Base branch tests; on: the page is Setup and tests and has them', async () => {
+  useMainbus.getState().openSettings('setup')
+  renderWithMantine(<SettingsWindow />)
+  expect(await screen.findByRole('heading', { level: 2, name: 'Setup' })).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Base branch tests' })).not.toBeInTheDocument()
+
+  useMainbus.setState({ developerFeatures: true })
+  expect(await screen.findByRole('heading', { level: 2, name: 'Setup and tests' })).toBeInTheDocument()
+  expect(within(menu()).getByRole('button', { name: 'Setup and tests' })).toBeInTheDocument()
+  expect(await screen.findByRole('region', { name: 'Base branch tests' })).toBeInTheDocument()
+})
+
+test('the Developer switch is off by default and saves through settings.setDeveloperFeatures', async () => {
+  mockInvoke.mockImplementation(async (command: string, ...args: unknown[]) => {
+    if (command === 'settings.get') return { developerFeatures: false, developerFeaturesFromEnv: false }
+    if (command === 'settings.setDeveloperFeatures') return { developerFeatures: args[0], developerFeaturesFromEnv: false }
+    return undefined
+  })
+  useMainbus.getState().openSettings('developer')
+  renderWithMantine(<SettingsWindow />)
+  const sw = await screen.findByRole('switch', { name: /^Developer features/ })
+  await vi.waitFor(() => expect(sw).toBeEnabled())
+  expect(sw).not.toBeChecked()
+  expect(screen.getByText('For working on Mainbus itself: base branch tests and build instructions.')).toBeInTheDocument()
+  await userEvent.click(sw)
+  expect(mockInvoke).toHaveBeenCalledWith('settings.setDeveloperFeatures', true)
+  await vi.waitFor(() => expect(sw).toBeChecked())
+})
+
+test('the Developer switch is on and disabled, with a note, when MAINBUS_DEVELOPER sets it', async () => {
+  mockInvoke.mockImplementation(async (command: string) => (command === 'settings.get' ? { developerFeatures: true, developerFeaturesFromEnv: true } : undefined))
+  useMainbus.getState().openSettings('developer')
+  renderWithMantine(<SettingsWindow />)
+  const sw = await screen.findByRole('switch', { name: /^Developer features/ })
+  await vi.waitFor(() => expect(sw).toBeChecked())
+  expect(sw).toBeDisabled()
+  expect(screen.getByText('On because MAINBUS_DEVELOPER=1 is set.')).toBeInTheDocument()
 })

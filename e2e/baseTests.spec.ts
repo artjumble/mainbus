@@ -65,6 +65,7 @@ test('the base branch tests record a failing test, and a started role is told it
       env: {
         ...env,
         MAINBUS_HOME: path.join(tmp, 'home'),
+        MAINBUS_DEVELOPER: '1',
         MAINBUS_RUNTIME: 'fake:e2e/fixtures/base-tests-known-failure.json',
         MAINBUS_TEST_REPO: repo
       }

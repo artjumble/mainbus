@@ -66,7 +66,7 @@ test('the setup command runs in a new ticket folder before the first role starts
     await addWorkspace(page)
 
     // Empty by default; set the command in the workspace settings.
-    const dialog = await openSettings(page, 'Setup and tests')
+    const dialog = await openSettings(page, 'Setup')
     const command = page.getByRole('textbox', { name: 'Setup command for new ticket folders' })
     await expect(command).toHaveValue('')
     await command.fill(`node "${script.replaceAll(path.sep, '/')}"`)

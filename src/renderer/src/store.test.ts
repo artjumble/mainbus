@@ -557,3 +557,18 @@ test('opening Insights leaves an open ticket', () => {
   expect(useMainbus.getState().currentTicketId).toBeNull()
   expect(useMainbus.getState().insightsOpen).toBe(true)
 })
+
+test('startSync keeps Developer features from developer.changed', () => {
+  let listener: (e: EngineEvent) => void = () => {}
+  vi.mocked(onEngineEvent).mockImplementation((l) => {
+    listener = l
+    return () => {}
+  })
+  const stop = startSync(vi.fn())
+  expect(useMainbus.getState().developerFeatures).toBe(false)
+  listener({ type: 'developer.changed', on: true })
+  expect(useMainbus.getState().developerFeatures).toBe(true)
+  listener({ type: 'developer.changed', on: false })
+  expect(useMainbus.getState().developerFeatures).toBe(false)
+  stop()
+})

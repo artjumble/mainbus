@@ -9,15 +9,16 @@ import { ReportSettings } from '../workspace/ReportSettings'
 import { SetupSettings } from '../workspace/SetupSettings'
 import { AgentsSettings } from './AgentsSettings'
 import { OrchestratorSettings } from './OrchestratorSettings'
-import { MAINBUS_PAGES, WORKSPACE_PAGES, isWorkspacePage, type SettingsPage } from './pages'
+import { MAINBUS_PAGES, WORKSPACE_PAGES, isWorkspacePage, pageLabel, type SettingsPage } from './pages'
 import { PermissionsSettings } from './PermissionsSettings'
 import { SettingsSavedContext } from './SettingsSaved'
 import { ThemeSettings } from './ThemeSettings'
 import { TicketFoldersSettings } from './TicketFoldersSettings'
+import { DeveloperSettings } from './DeveloperSettings'
 import { VoiceSettings } from './VoiceSettings'
 import { WindowSettings } from './WindowSettings'
 
-function PageBody({ page }: { page: SettingsPage }): ReactElement | null {
+function PageBody({ page, developer }: { page: SettingsPage; developer: boolean }): ReactElement | null {
   switch (page) {
     case 'appearance':
       return (
@@ -51,6 +52,12 @@ function PageBody({ page }: { page: SettingsPage }): ReactElement | null {
           <WindowSettings opened />
         </Stack>
       )
+    case 'developer':
+      return (
+        <Stack component="section" aria-label="Developer">
+          <DeveloperSettings opened />
+        </Stack>
+      )
     case 'general':
       return (
         <Stack gap="xl">
@@ -65,7 +72,7 @@ function PageBody({ page }: { page: SettingsPage }): ReactElement | null {
       return (
         <Stack gap="xl">
           <SetupSettings opened />
-          <BaseTestsSettings opened />
+          {developer && <BaseTestsSettings opened />}
         </Stack>
       )
     case 'permissions':
@@ -82,6 +89,7 @@ export function SettingsWindow(): ReactElement {
   const openSettings = useMainbus((s) => s.openSettings)
   const closeSettings = useMainbus((s) => s.closeSettings)
   const openInsights = useMainbus((s) => s.openInsights)
+  const developer = useMainbus((s) => s.developerFeatures)
   const [saved, setSaved] = useState(false)
   const markSaved = useCallback(() => setSaved(true), [])
 
@@ -99,7 +107,7 @@ export function SettingsWindow(): ReactElement {
         key={p.id}
         component="button"
         type="button"
-        label={p.label}
+        label={pageLabel(p, developer)}
         active={p.id === shown}
         aria-current={p.id === shown ? 'page' : undefined}
         onClick={() => openSettings(p.id)}
@@ -154,7 +162,7 @@ export function SettingsWindow(): ReactElement {
                 <Stack gap={4}>
                   <Box style={{ display: 'flex', alignItems: 'baseline', gap: 12 }}>
                     <Title order={2} size={22}>
-                      {current.label}
+                      {pageLabel(current, developer)}
                     </Title>
                     {saved && (
                       <Text size="xs" c="var(--mainbus-success)" role="status">
@@ -168,7 +176,7 @@ export function SettingsWindow(): ReactElement {
                       : 'Applies to every workspace. Changes save as you make them.'}
                   </Text>
                 </Stack>
-                <PageBody page={shown} />
+                <PageBody page={shown} developer={developer} />
               </Stack>
             </SettingsSavedContext.Provider>
           )}

@@ -15,7 +15,7 @@ afterEach(() => cleanup())
 /** The Theme setting of a new user: Light. */
 const LIGHT = 'light'
 /** The orchestrator of a new user: Opus at medium effort, as before there was a setting. */
-const ORCHESTRATOR = { orchestratorModel: 'opus', orchestratorEffort: 'medium', reviewDoneTickets: true, reviewDoneWaitMinutes: 2, ticketFoldersLocation: null } as const
+const ORCHESTRATOR = { orchestratorModel: 'opus', orchestratorEffort: 'medium', reviewDoneTickets: true, reviewDoneWaitMinutes: 2, ticketFoldersLocation: null, developerFeatures: false, developerFeaturesFromEnv: false } as const
 
 describe('settings repo', () => {
   it('allows three agents at once until the user says otherwise', async () => {
@@ -236,5 +236,17 @@ describe('the review of finished tickets', () => {
     }
     expect((await repo.get()).ticketFoldersLocation).toBe(root)
     expect((await repo.setTicketFoldersLocation(null)).ticketFoldersLocation).toBeNull()
+  })
+
+  it('keeps Developer features off until they are turned on, and the environment turns them on', async () => {
+    const repo = createSettingsRepo(db)
+    expect(await repo.get()).toMatchObject({ developerFeatures: false, developerFeaturesFromEnv: false })
+    expect(await repo.setDeveloperFeatures(true)).toMatchObject({ developerFeatures: true, developerFeaturesFromEnv: false })
+    expect((await createSettingsRepo(db).get()).developerFeatures).toBe(true)
+    expect((await repo.setDeveloperFeatures(false)).developerFeatures).toBe(false)
+    // @ts-expect-error: not a boolean
+    await expect(repo.setDeveloperFeatures('on')).rejects.toThrow('Developer features')
+    const env = createSettingsRepo(db, { developerFromEnv: true })
+    expect(await env.get()).toMatchObject({ developerFeatures: true, developerFeaturesFromEnv: true })
   })
 })

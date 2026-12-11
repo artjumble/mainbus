@@ -2,13 +2,14 @@ import { Button, Group, Stack, Text, TextInput } from '@mantine/core'
 import { useEffect, useState, type ReactElement } from 'react'
 import { fieldInfo } from '../FieldLabel'
 import { invoke, openFolder } from '../api'
+import { useMainbus } from '../store'
 import { errorMessage } from '../notify'
 import { useMarkSaved } from './SettingsSaved'
 
-const HELP =
-  'Where new tickets get their folders: the worktree, the scratch (TEMP) folder and the base-branch test folder. Empty means the Mainbus data home. ' +
+const help = (developer: boolean): string =>
+  `Where new tickets get their folders: the worktree, the scratch (TEMP) folder${developer ? ' and the base-branch test folder' : ''}. Empty means the Mainbus data home. ` +
   'A fast drive such as a Windows Dev Drive suits it, since agents install, build and test here. Keep the path short, such as D:\\mb: Windows limits a path to 260 characters. ' +
-  'It applies to new tickets only. A ticket that already has a folder keeps it until it finishes, and the base-test folder moves on its next run. ' +
+  'It applies to new tickets only. A ticket that already has a folder keeps it until it finishes, ' + (developer ? 'and the base-test folder moves on its next run. ' : '') +
   'You can change it while tickets run. The database, attachments and settings stay in the data home. ' +
   'pnpm links packages from its store only when the store is on the same drive: run `pnpm store path` from a folder there, and set `store-dir` if it is on another drive.'
 
@@ -21,6 +22,7 @@ export function TicketFoldersSettings({ opened }: { opened: boolean }): ReactEle
   const [warning, setWarning] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const markSaved = useMarkSaved()
+  const developer = useMainbus((s) => s.developerFeatures)
 
   useEffect(() => {
     if (!opened) return
@@ -71,7 +73,7 @@ export function TicketFoldersSettings({ opened }: { opened: boolean }): ReactEle
   return (
     <Stack gap="xs">
       <TextInput
-        {...fieldInfo('Ticket folders location', HELP)}
+        {...fieldInfo('Ticket folders location', help(developer))}
         placeholder="The data home (default)"
         value={text}
         disabled={!loaded}

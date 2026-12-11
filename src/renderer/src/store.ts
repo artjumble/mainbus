@@ -34,6 +34,8 @@ interface MainbusState {
   needsYou: NeedsYouItem[]
   /** Tickets deleted for good, by id, with their numbers: "#N (deleted)" links read it. */
   deletedTickets: Record<string, number>
+  /** Developer features (base branch tests and build instructions) are on. Off until the settings are read. */
+  developerFeatures: boolean
   /** False until the focused workspace's board has been read, so an empty board isn't shown as "No tickets yet" meanwhile. */
   boardLoaded: boolean
   /** Why the first load failed, shown with a Try again button; null otherwise. */
@@ -281,6 +283,7 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
   tickets: [],
   needsYou: [],
   deletedTickets: {},
+  developerFeatures: false,
   boardLoaded: false,
   loadError: null,
   currentTicketId: null,
@@ -366,6 +369,9 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
     // Only the wording of links depends on it: a failed read must not stop the board from loading.
     const deleted = (await invoke('ticket.deletedIds').catch(() => [])) ?? []
     set({ deletedTickets: Object.fromEntries(deleted.map((d) => [d.id, d.number])) })
+    // Only decides what is shown: a failed read leaves the developer features hidden.
+    const settings = await invoke('settings.get').catch(() => null)
+    set({ developerFeatures: settings?.developerFeatures === true })
   },
 
   async openWorkspace(repoPath, options) {
@@ -547,6 +553,10 @@ export function startSync(onError: (err: unknown) => void): () => void {
     }
     if (e.type === 'workspaces.changed') {
       void useMainbus.getState().reloadFocused().catch(onError)
+      return
+    }
+    if (e.type === 'developer.changed') {
+      useMainbus.setState({ developerFeatures: e.on })
       return
     }
     if (e.type === 'login.changed') {
