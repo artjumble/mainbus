@@ -57,6 +57,7 @@ export default defineConfig({
   // work. At Playwright's default 5 s, whichever spec hit a busy moment failed, a different one each run (merge.spec
   // failed 4 of 6 copies at 6 workers; with 15 s all passed). Nothing is stuck: the scripted lineup is still advancing.
   expect: { timeout: 15_000 },
+  globalSetup: './e2e/globalSetup.ts',
   workers: workerCount(),
   reporter: 'list',
   projects: [
