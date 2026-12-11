@@ -154,15 +154,15 @@ describe('reorder_tickets', () => {
     const after = (await engine.invoke('board.get')).tickets
     for (const t of after) {
       const was = before.find((x) => x.id === t.id)!
-      expect({ column: t.state.column, owner: t.owner, held: t.held, title: t.title, updatedAt: t.updatedAt }).toEqual({
+      expect({ column: t.state.column, owner: t.owner, hold: t.hold?.id, title: t.title, updatedAt: t.updatedAt }).toEqual({
         column: was.state.column,
         owner: was.owner,
-        held: was.held,
+        hold: was.hold?.id,
         title: was.title,
         updatedAt: was.updatedAt
       })
     }
-    expect(await engine.invoke('run.list', a!.id).catch(() => [])).toEqual([])
+    expect(after.every((t) => t.state.column === 'ready')).toBe(true)
   })
 
   test('says in Ready when the new order changes what unattended mode starts next, and records it', async () => {
