@@ -130,7 +130,14 @@ export class WorktreeManager {
     if (added.code !== 0) {
       // A stale registration for this path makes add fail; prune and try once more.
       await this.git(worktreeArgs('prune'), ws.repoPath)
-      added = await this.git(addArgs, ws.repoPath)
+      let retryArgs = addArgs
+      // `add -b` creates the branch before it checks the path, so a stale registration leaves the new branch behind;
+      // the retry then attaches that branch (it is at the base it was made from).
+      if (base !== null && (await this.git(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], ws.repoPath)).code === 0) {
+        retryArgs = worktreeArgs('add', wtPath, branch)
+      }
+      added = await this.git(retryArgs, ws.repoPath)
+      if (added.code !== 0) throw new Error(`git ${retryArgs.join(' ')} failed: ${added.stderr.trim()}`)
     }
     if (added.code !== 0) throw new Error(`git ${addArgs.join(' ')} failed: ${added.stderr.trim()}`)
     this.known.add(await canonical(wtPath))

@@ -125,6 +125,16 @@ describe('WorktreeManager', () => {
     expect(await exists(path.join(third.path, '.git'))).toBe(true)
   })
 
+  it('starts a new branch at a path where git still has a stale worktree registered', async () => {
+    const stale = await manager.ensure(ws, ticket)
+    await fs.rm(stale.path, { recursive: true, force: true })
+    const m = new WorktreeManager(runGit, paths, cleanups)
+    const got = await m.ensure(ws, { ...ticket, title: 'Rate-limit login', branch: 'mainbus/14-brand-new', worktreePath: stale.path })
+    expect(got.created).toBe(true)
+    expect(got.branch).toBe('mainbus/14-brand-new')
+    expect((await git(['branch', '--show-current'], got.path)).trim()).toBe('mainbus/14-brand-new')
+  })
+
   it('re-attaches the existing branch when the worktree folder is gone', async () => {
     const first = await manager.ensure(ws, ticket)
     await git(['-C', first.path, '-c', 'user.name=T', '-c', 'user.email=t@e.com', 'commit', '--allow-empty', '-m', 'work'])
