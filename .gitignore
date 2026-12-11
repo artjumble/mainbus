@@ -5,3 +5,4 @@ dist-stable/
 *.db
 .superpowers/
 test-results/
+.ssl/
