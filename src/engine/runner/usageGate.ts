@@ -4,6 +4,7 @@ import type { AgentEvent } from '../../shared/events'
 import { usagePauseReason } from '../../shared/usage'
 import { MAX_TIMER_MS, type Clock } from '../holds/clock'
 import type { SettingsRepo } from '../store/settings'
+import type { LoginGate } from './loginGate'
 import type { UsageHooks } from './ticketRunner'
 import { limitFromEvent, type UsageLimit } from './usageLimit'
 
@@ -32,16 +33,25 @@ export interface UsageGateDeps {
   }
 }
 
-/** The gate as the runner sees it. */
-export function usageHooks(gate: UsageGate): UsageHooks {
+/** The gates as the runner sees them: the usage limit and (when given) the Claude login hold the agents the same way. */
+export function usageHooks(gate: UsageGate, login?: LoginGate): UsageHooks {
   return {
-    limited: () => gate.isLimited(),
-    blocksStarts: () => gate.blocksStarts(),
-    pauseReason: () => gate.pauseReason(),
+    limited: () => gate.isLimited() || (login?.isExpired() ?? false),
+    blocksStarts: () => gate.blocksStarts() || (login?.isExpired() ?? false),
+    pauseReason: () => (login?.isExpired() ? login.pauseReason() : gate.pauseReason()),
     rateLimit: (event, runId) => gate.rateLimit(event, runId),
     hit: (limit, runId) => gate.hit(limit, runId),
-    gotThrough: () => gate.gotThrough(),
-    changed: () => void gate.publish()
+    gotThrough: () => {
+      gate.gotThrough()
+      login?.gotThrough()
+    },
+    changed: () => {
+      void gate.publish()
+      void login?.publish()
+    },
+    loginFailed: (runId) => login?.failed(runId),
+    loginExpired: () => login?.isExpired() ?? false,
+    loginWorked: () => login?.gotThrough()
   }
 }
 

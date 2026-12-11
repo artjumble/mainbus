@@ -36,6 +36,8 @@ export function unattendedText(status: UnattendedStatus): string {
       return `Waiting for ${ticketList(status.ticketNumbers)} to finish`
     case 'waiting':
       return `Waiting for the usage limit to reset at ${hhmm(status.until)}`
+    case 'waiting_login':
+      return 'Waiting for you to sign in to Claude again'
     case 'stopped':
       return `Stopped: ${status.reason}`
   }

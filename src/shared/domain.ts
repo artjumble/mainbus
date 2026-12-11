@@ -714,6 +714,8 @@ export type UnattendedStatus =
   | { kind: 'other_working'; ticketNumbers: number[] }
   /** `until` is an ISO time. */
   | { kind: 'waiting'; until: string }
+  /** On, and holding every start until the user signs in to Claude again. */
+  | { kind: 'waiting_login' }
   /** Turned itself off; `reason` says why. */
   | { kind: 'stopped'; reason: string }
 
@@ -725,6 +727,12 @@ export type UsageState =
   | { kind: 'ok' }
   | { kind: 'warning'; resetsAt: string | null }
   | { kind: 'limited'; resetsAt: string | null; retryAt: string | null; paused: number }
+
+/**
+ * Whether the Claude login works. `expired`: every agent is paused until the user signs in again; `nextCheckAt` is when
+ * Mainbus checks the login next.
+ */
+export type LoginState = { kind: 'ok' } | { kind: 'expired'; since: string; paused: number; nextCheckAt: string | null }
 
 export interface UnattendedState {
   on: boolean

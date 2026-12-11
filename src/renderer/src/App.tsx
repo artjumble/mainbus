@@ -25,6 +25,7 @@ import { TicketView } from './ticket/TicketView'
 import { OpenWorkspace } from './workspace/OpenWorkspace'
 import { RAIL_WIDTH, WorkspaceRail } from './workspace/WorkspaceRail'
 import { UsageBanner } from './UsageBanner'
+import { LoginBanner } from './LoginBanner'
 
 function subscribeToResize(notify: () => void): () => void {
   window.addEventListener('resize', notify)
@@ -149,6 +150,7 @@ export function App(): ReactElement {
         <VisuallyHidden>
           <Title order={1}>Mainbus</Title>
         </VisuallyHidden>
+        {withPanel && <LoginBanner />}
         {withPanel && <UsageBanner />}
         {screen()}
         {/* Outside screen() and always there, so the rail's Settings and Ctrl+, (⌘+, on macOS) work on every screen. */}

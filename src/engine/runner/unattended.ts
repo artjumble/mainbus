@@ -35,6 +35,8 @@ export interface UnattendedDeps {
   remembered?: () => Promise<boolean>
   /** While the app-wide usage limit holds: when it resets or is tried again (ms since the epoch); otherwise null. */
   limitedUntil: () => number | null
+  /** True while the Claude login has expired: nothing starts until the user signs in again. */
+  loginExpired?: () => boolean
   /** How many of the workspace's tickets the mode keeps working at once ("Unattended: tickets at once"); 1 when absent. */
   atOnce?: () => Promise<number>
 }
@@ -307,7 +309,8 @@ export class UnattendedMode {
       else candidates.push(ticket)
     }
     const limitUntil = this.deps.limitedUntil()
-    const holding = mineLimited || othersLimited || limitUntil !== null
+    const loginOut = this.deps.loginExpired?.() ?? false
+    const holding = mineLimited || othersLimited || limitUntil !== null || loginOut
     if (!holding) {
       const free = atOnce - this.mine.size - others.length
       for (const ticket of candidates.slice(0, Math.max(0, free))) {
@@ -317,7 +320,10 @@ export class UnattendedMode {
       }
     }
     const mine = [...this.mine.values()].map((t) => t.number).sort((a, b) => a - b)
-    if (mine.length > 0 && !mineLimited) {
+    if (loginOut) {
+      this.setStatus({ kind: 'waiting_login' })
+      this.keepAwake(true)
+    } else if (mine.length > 0 && !mineLimited) {
       this.setStatus({ kind: 'working', ticketNumbers: mine })
       this.keepAwake(true)
     } else if (mineLimited || (limitUntil !== null && !othersLimited)) {

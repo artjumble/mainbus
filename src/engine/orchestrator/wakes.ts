@@ -61,6 +61,12 @@ export class WakeScheduler {
     return ok ? this.armIfPending() : Promise.resolve()
   }
 
+  /** The Claude login works again: a failed wake turn no longer blocks, and rows that waited get their turn now. */
+  loginRestored(): Promise<void> {
+    this.blocked = false
+    return this.limitLifted()
+  }
+
   /** The usage limit lifted: rows that waited for the reset get their turn now. */
   limitLifted(): Promise<void> {
     if (this.timer !== null) this.deps.clock.clearTimeout(this.timer)

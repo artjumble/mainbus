@@ -117,6 +117,8 @@ const COMMANDS: Record<CommandName, Effect> = {
   'unattended.approvals': 'none',
   'usage.get': 'none',
   'usage.resumeNow': 'needs_open_run',
+  'login.get': 'none',
+  'login.recheck': 'needs_open_run',
   'orchestrator.get': 'none',
   'orchestrator.usage': 'none',
   'ticket.lookup': 'none',

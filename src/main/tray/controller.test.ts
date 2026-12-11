@@ -279,6 +279,22 @@ describe('a ticket of the user in Needs you', () => {
 })
 
 describe('toasts', () => {
+  test('an expired Claude login is announced once per episode, even with the window focused, and clicking shows the window', async () => {
+    await started([])
+    const expired = (since: string) => ({ type: 'login.changed' as const, state: { kind: 'expired' as const, since, paused: 1, nextCheckAt: null } })
+    f.listener?.(expired('2026-11-02T09:00:00.000Z'))
+    f.listener?.(expired('2026-11-02T09:00:00.000Z'))
+    expect(f.toasts.hook.notifications()).toHaveLength(1)
+    expect(f.toasts.hook.notifications()[0]!.title).toBe('Claude login expired')
+    expect(f.toasts.hook.notifications()[0]!.body).toContain('claude auth login')
+    f.toasts.hook.clickNotification(0)
+    expect(f.calls).toEqual(['show'])
+
+    f.listener?.({ type: 'login.changed', state: { kind: 'ok' } })
+    f.listener?.(expired('2026-11-02T12:00:00.000Z'))
+    expect(f.toasts.hook.notifications()).toHaveLength(2)
+  })
+
   async function fire(): Promise<void> {
     await f.tick()
   }

@@ -37,6 +37,7 @@ import { appSettings } from '../db/schema'
 
 const MAX_AGENTS = 'max_agents'
 const USAGE_LIMIT = 'usage_limit'
+const LOGIN_EXPIRED = 'login_expired'
 const WHEN_CLOSED = 'when_closed'
 const ORCHESTRATOR_WEB = 'orchestrator_web'
 const ORCHESTRATOR_MODEL = 'orchestrator_model'
@@ -61,6 +62,12 @@ function isThemeOf(scheme: ThemeScheme, v: unknown): v is ThemeId {
 export interface StoredUsageLimit {
   since: string
   resetsAt: string | null
+}
+
+/** The expired-login state that is kept across a restart: when it began, and whether a check ever saw the login fail. */
+export interface StoredLoginExpired {
+  since: string
+  statusSaw: boolean
 }
 
 /** True for a non-empty absolute path of a sane length (the shape; the folder itself is checked when saving through the engine). */
@@ -108,6 +115,10 @@ export interface SettingsRepo {
   usageLimit(): Promise<StoredUsageLimit | null>
   /** Stores the usage limit; null clears it. */
   setUsageLimit(limit: StoredUsageLimit | null): Promise<void>
+  /** The expired Claude login Mainbus is waiting out, or null when the login works. */
+  loginExpired(): Promise<StoredLoginExpired | null>
+  /** Stores the expired login; null clears it. */
+  setLoginExpired(state: StoredLoginExpired | null): Promise<void>
 }
 
 export function createSettingsRepo(db: Db): SettingsRepo {
@@ -169,6 +180,25 @@ export function createSettingsRepo(db: Db): SettingsRepo {
       }
       const value = JSON.stringify(limit)
       await db.insert(appSettings).values({ key: USAGE_LIMIT, value }).onConflictDoUpdate({ target: appSettings.key, set: { value } })
+    },
+    async loginExpired() {
+      const [row] = await db.select().from(appSettings).where(eq(appSettings.key, LOGIN_EXPIRED))
+      if (!row) return null
+      try {
+        const v = JSON.parse(row.value) as Partial<StoredLoginExpired>
+        if (typeof v.since !== 'string') return null
+        return { since: v.since, statusSaw: v.statusSaw === true }
+      } catch {
+        return null
+      }
+    },
+    async setLoginExpired(state) {
+      if (state === null) {
+        await db.delete(appSettings).where(eq(appSettings.key, LOGIN_EXPIRED))
+        return
+      }
+      const value = JSON.stringify(state)
+      await db.insert(appSettings).values({ key: LOGIN_EXPIRED, value }).onConflictDoUpdate({ target: appSettings.key, set: { value } })
     },
     async setMaxAgents(n) {
       if (!validAgentCap(n)) throw new Error(`Agents running at once must be a whole number from ${AGENT_CAP_MIN} to ${AGENT_CAP_MAX}`)
