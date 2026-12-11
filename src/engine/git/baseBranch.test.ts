@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { branchExists, currentBranch, defaultBranch, hasOrigin, listBranches } from './baseBranch'
+import { branchExists, currentBranch, defaultBranch, hasOrigin, listBranches, workspaceBranches } from './baseBranch'
 import { runGit } from './git'
 
 let tmp: string
@@ -77,5 +77,45 @@ describe('listBranches and hasOrigin', () => {
     expect(await branchExists(runGit, repo, 'main')).toBe(true)
     expect(await branchExists(runGit, repo, 'nope')).toBe(false)
     expect(await branchExists(runGit, repo, '--all')).toBe(false)
+  })
+})
+
+describe('workspaceBranches', () => {
+  it('answers the branch list, default, remote and base-on-remote from the refs', async () => {
+    await makeRepo('main')
+    await git(['branch', 'topic'])
+    await addOrigin()
+    await git(['push', 'origin', 'main'])
+    await git(['fetch', 'origin'])
+    expect(await workspaceBranches(runGit, { repoPath: repo, baseBranch: 'main' })).toEqual({
+      baseBranch: 'main',
+      branches: [
+        { name: 'main', onRemote: true },
+        { name: 'topic', onRemote: false }
+      ],
+      defaultBranch: 'main',
+      hasRemote: true,
+      baseOnRemote: true
+    })
+  })
+
+  it('still picks the local branch a dangling origin/HEAD names', async () => {
+    await makeRepo('main')
+    await git(['branch', 'foo'])
+    await addOrigin()
+    await git(['update-ref', 'refs/remotes/origin/main', 'HEAD'])
+    await git(['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/foo'])
+    const got = await workspaceBranches(runGit, { repoPath: repo, baseBranch: 'main' })
+    expect(got.defaultBranch).toBe('foo')
+    expect(got.defaultBranch).toBe(await defaultBranch(runGit, repo))
+  })
+
+  it('has no remote and no default in a repo without main or master', async () => {
+    await makeRepo('trunk')
+    expect(await workspaceBranches(runGit, { repoPath: repo, baseBranch: 'trunk' })).toMatchObject({
+      defaultBranch: null,
+      hasRemote: false,
+      baseOnRemote: false
+    })
   })
 })

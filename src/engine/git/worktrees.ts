@@ -65,6 +65,9 @@ function isLockError(err: unknown): boolean {
 }
 
 export class WorktreeManager {
+  /** Canonical paths of worktrees this manager created or saw registered; with the folder still there, git needn't be asked again. */
+  private readonly known = new Set<string>()
+
   constructor(
     private readonly git: GitRunner,
     /** Where new ticket folders go: fixed, or looked up each time (the "Ticket folders location" setting can change). */
@@ -82,7 +85,10 @@ export class WorktreeManager {
    * `created` is true only when this call made the folder, which is when the workspace's setup command is due.
    * The ticket's scratch folder is created too, every time, so one deleted since the last run comes back.
    */
-  async ensure(ws: Workspace, t: Ticket): Promise<{ branch: string; path: string; scratch: string; created: boolean; baseNotice: string | null }> {
+  async ensure(
+    ws: Workspace,
+    t: Ticket
+  ): Promise<{ branch: string; path: string; scratch: string; created: boolean; baseNotice: string | null; baseRef: string | null }> {
     const branch = t.branch ?? branchName(t.number, t.title)
     // Only a ticket with no folder yet takes the current location; one that has a folder keeps it.
     const paths = await this.paths()
@@ -98,11 +104,21 @@ export class WorktreeManager {
       )
     }
 
-    if (await this.isRegistered(ws.repoPath, wtPath)) {
-      if (await exists(wtPath)) return { branch, path: wtPath, scratch, created: false, baseNotice: null }
-      // Registered but the folder was deleted behind git's back.
-      await this.run(worktreeArgs('prune'), ws.repoPath)
+    const folderThere = await exists(wtPath)
+    const key = await canonical(wtPath)
+    if (folderThere) {
+      // A worktree this manager already made or confirmed, whose folder is still a checkout: no need to ask git again.
+      if (this.known.has(key) && (await exists(path.join(wtPath, '.git')))) {
+        return { branch, path: wtPath, scratch, created: false, baseNotice: null, baseRef: null }
+      }
+      if (await this.isRegistered(ws.repoPath, wtPath)) {
+        this.known.add(key)
+        return { branch, path: wtPath, scratch, created: false, baseNotice: null, baseRef: null }
+      }
     }
+    // With no folder there is nothing to reuse. A registration left behind makes the add below fail, and the prune and
+    // retry there clear it.
+    this.known.delete(key)
 
     const branchExists = (await this.git(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], ws.repoPath)).code === 0
     // Only a branch made now needs a base; an existing one keeps the commits it has.
@@ -117,7 +133,8 @@ export class WorktreeManager {
       added = await this.git(addArgs, ws.repoPath)
     }
     if (added.code !== 0) throw new Error(`git ${addArgs.join(' ')} failed: ${added.stderr.trim()}`)
-    return { branch, path: wtPath, scratch, created: true, baseNotice: base?.notice ?? null }
+    this.known.add(await canonical(wtPath))
+    return { branch, path: wtPath, scratch, created: true, baseNotice: base?.notice ?? null, baseRef: base?.ref ?? null }
   }
 
   /**
@@ -128,8 +145,10 @@ export class WorktreeManager {
     if (t.branch === null || t.worktreePath === null) throw new Error('The ticket has no folder to recreate')
     const found = await this.git(['rev-parse', '--verify', '--quiet', `refs/heads/${t.branch}`], ws.repoPath)
     if (found.code !== 0) throw new Error(`The branch ${t.branch} no longer exists, so the folder can't be recreated`)
+    this.known.delete(await canonical(t.worktreePath))
     await this.run(worktreeArgs('prune'), ws.repoPath)
     await this.run(worktreeArgs('add', t.worktreePath, t.branch), ws.repoPath)
+    this.known.add(await canonical(t.worktreePath))
     await fs.mkdir(scratchPathFor(await this.paths(), t.worktreePath), { recursive: true })
   }
 
@@ -169,6 +188,7 @@ export class WorktreeManager {
     branch: string,
     opts: { discard: boolean; leftover?: { workspaceSlug: string; delete: boolean } }
   ): Promise<'removed' | 'dirty' | 'leftover'> {
+    this.known.delete(await canonical(wtPath))
     const present = await exists(wtPath)
     // A folder git no longer lists is what a half-done removal leaves behind. Don't ask git about it:
     // `git status` there would answer for whatever repository contains the folder.
@@ -265,6 +285,7 @@ export class WorktreeManager {
     const completed: string[] = []
     for (const row of await this.cleanups.list()) {
       try {
+        this.known.delete(await canonical(row.path))
         // The row means removal was already decided, so force.
         if (await exists(row.path)) {
           if (await this.isRegistered(row.repoPath, row.path)) {
