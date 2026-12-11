@@ -29,9 +29,16 @@ until [ -S "$home/intake.sock" ]; do
   sleep 1
 done
 
+# A fresh data home has no workspace, so the running app refuses with its own message. That message only comes
+# from the app's intake, so it proves the whole chain: launcher, installed Electron in Node mode, CLI bundle,
+# socket, running app. (Exit 2 alone also covers local CLI errors; 3 means Mainbus isn't running.) The full
+# round trip with a workspace runs in the Packaged app test (MAINBUS_E2E_CLI points at this launcher).
 status=0
-MAINBUS_HOME="$home" "$home/bin/mainbus" ticket list --json || status=$?
-if [ "$status" -ne 0 ]; then echo "mainbus ticket list exited $status (3 means Mainbus isn't running)" >&2; exit 1; fi
+err=$(MAINBUS_HOME="$home" "$home/bin/mainbus" ticket list --json 2>&1 >/dev/null) || status=$?
+if [ "$status" -ne 2 ] || ! printf '%s' "$err" | grep -q 'No workspace is open in Mainbus'; then
+  echo "mainbus ticket list: expected exit 2 with the app's no-workspace refusal, got exit $status: $err" >&2
+  exit 1
+fi
 
 # stdin stays open briefly so the server can answer before it sees the end of input.
 out=$({ printf '%s\n' \
