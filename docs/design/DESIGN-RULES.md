@@ -36,7 +36,7 @@ These owner decisions amend the rules below:
 12. **Frame:** workspace rail (64 px), main area, orchestrator panel. New screens use this frame. The rail keeps expanding on hover to show full names (decision, 2026-12-09).
 13. **Filter row:** every list or board has a filter row directly under the page title, in this order: search, All / Mine / Agents', then other filters as dropdown chips, then the date filter last. A label that describes a range (dates, counts) must have a matching filter.
 14. **Views are tabs, filters are chips.** Switching between different sets of things (On the board / Archived / All; Outcome / Conversation) uses tabs under the title. Narrowing a set uses the filter row.
-15. **Space follows content.** Empty lanes and empty sections shrink to a one-line state with a hint; they do not keep full size.
+15. **Space follows content.** Empty sections shrink to a one-line state with a hint; they do not keep full size. Board lanes are the exception for height: all lanes are the same height and scroll on their own (2026-12-11), so an empty lane stays a narrow 120 px track with its hint at the top but runs the board's full height as a drop target.
 16. **Works at 1280 x 800** (the app's minimum window, or the screen's usable area if smaller) with the panel open: no clipped text, no overlapping controls, no horizontal page scroll (board lanes excepted). Check at that size and at a large size.
 
 ## D. Information

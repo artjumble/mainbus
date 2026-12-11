@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
-import { laneLayout, makeRepo, useTheme } from './artboardHelpers'
+import { expectFullHeightLanes, makeRepo, useTheme } from './artboardHelpers'
 import { expectNoAxeViolations } from './axe'
 import { doneLink } from './doneHelpers'
 
@@ -43,7 +43,7 @@ const rectOf = async (loc: ReturnType<Page['locator']>): Promise<{ x: number; y:
 
 for (const size of SIZES) {
   for (const theme of THEMES) {
-    test(`the board layout: header rows, content-sized lanes, the Done link and the rail tiles (${size.name}, ${theme})`, async () => {
+    test(`the board layout: header rows, equal-height lanes, the Done link and the rail tiles (${size.name}, ${theme})`, async () => {
       const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mainbus-e2e-'))
       let app: ElectronApplication | undefined
       try {
@@ -113,7 +113,7 @@ for (const size of SIZES) {
         await expectNoSideScroll(page)
         expect((await rectOf(header)).width).toBeLessThanOrEqual(innerWidth)
 
-        // Lanes: an empty one is 120 px with its hint; each ends at its content, not at the window's bottom.
+        // Lanes: an empty one is 120 px with its hint; every lane is the same height, down to the board area's bottom.
         for (const [name, hint] of [
           ['In progress', 'Drop a ticket here to start it'],
           ['Review', 'Finished work waits here for you']
@@ -121,9 +121,8 @@ for (const size of SIZES) {
           await expect(column(name).getByText(hint)).toBeVisible()
           expect(Math.abs((await rectOf(column(name))).width - 120)).toBeLessThanOrEqual(1)
         }
-        const layout = await laneLayout(page)
-        expect(layout.lanes).toHaveLength(4)
-        expect(layout.lanes[2]!.bottom).toBeLessThan(layout.board.bottom - 100)
+        const layout = await expectFullHeightLanes(page)
+        expect(layout.lanes[2]!.bottom).toBeGreaterThan(layout.areaBottom - 2)
 
         // Backlog: five cards, then Show 2 more.
         await expect(column('Backlog').getByRole('button', { name: /^Backlog card/ })).toHaveCount(5)

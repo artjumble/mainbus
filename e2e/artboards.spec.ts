@@ -45,7 +45,7 @@ test('Board: workspaces with counts, a card in every lane, the fleet text, a sta
     const inbox = page.getByRole('region', { name: 'Needs you', exact: true })
     await expect(inbox.getByText('Nothing needs you')).toBeVisible()
     expect((await inbox.boundingBox())!.height).toBeLessThan(60)
-    // Every lane's cell is full height and the lane ends at its cards, a fill with no top or bottom border; the cards keep theirs.
+    // Every lane is the same height, a fill with no top or bottom border; the cards keep theirs.
     await expectFullHeightLanes(page)
     await shot(page, 'board-needs-you-empty')
 

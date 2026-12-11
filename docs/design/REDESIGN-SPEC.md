@@ -61,8 +61,8 @@ Minimum window is 1280 x 800, enforced by the app and limited to the screen's us
 
 **Lanes:** Backlog, Ready, In progress, Review. There is **no Needs you lane and no Done lane**.
 
-- Lanes size to content: an empty lane shrinks to about 120 px with a one-line hint ("Drop a ticket here to queue it").
-- Backlog is a single column of cards; show the first ~5 and "Show N more".
+- Lanes are equal height, filling the board below the header and filter rows down to the bottom of the window, and each lane's list scrolls on its own with the lane title fixed at the top (the user's decision of 2026-12-11, so a card can be dragged to any lane after scrolling a long one). The board itself doesn't scroll vertically. An empty lane is a narrow track of about 120 px with a one-line hint at the top ("Drop a ticket here to queue it"), still full height as a drop target.
+- Backlog is a single column of cards; show the first ~5 and "Show N more" (which scrolls inside the lane).
 - Review ends with a link `Done 14 · Archive 204` that opens Finished.
 
 **Ticket cards:** title first (14 px, up to 2 lines), then one meta line (12 px): `#id · Kind` plus at most one state phrase.
@@ -174,7 +174,7 @@ The tokens live in `src/renderer/src/theme.ts` as `tokens` for every theme (dark
 
 1. **Wording and quick wins:** renames from the glossary, remove Source: Local, remove "Not started" chips, card meta line, blocked-card style, More menu on the ticket page with one primary action. Acceptance: no screen shows Promote, Custom run, Source: Local or Run setup again.
 2. **Needs you inbox:** inbox band and empty state on the board; remove the Needs you lane; orchestrator panel shows the one-line pointer instead of full cards; Looks stuck card with Send it / Edit first / Ignore. Acceptance: a permission prompt can be answered from the board without opening the ticket or scrolling the panel, and appears in exactly two places (inbox, ticket conversation).
-3. **Board layout:** header rows and filter row, content-sized lanes, Done link, workspace rail tiles and badges, fleet text.
+3. **Board layout:** header rows and filter row, equal-height lanes, Done link, workspace rail tiles and badges, fleet text.
 4. **Ticket page tabs:** Outcome / Conversation / Brief / Usage and time, state-dependent default tab, grouped tool calls, criteria verdicts, named reply box.
 5. **Orchestrator chat:** folded work rows, single label per turn, summarized history, ticket cards and links, file chips, wide tables, quick prompts, Ctrl+J.
 6. **New ticket dialog.**
