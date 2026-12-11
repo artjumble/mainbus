@@ -50,13 +50,37 @@ export async function defaultBranch(git: GitRunner, root: string): Promise<strin
 
 /** The branches to choose from for a workspace, and whether its base is on the remote (read from the local remote-tracking refs: no network). */
 export async function workspaceBranches(git: GitRunner, ws: Pick<Workspace, 'repoPath' | 'baseBranch'>): Promise<WorkspaceBranches> {
-  const [branches, def, remote] = await Promise.all([
-    listBranches(git, ws.repoPath),
-    defaultBranch(git, ws.repoPath),
-    hasOrigin(git, ws.repoPath)
+  // One ref listing answers the branch list, whether the default branches exist and whether the base is on the remote.
+  // origin/HEAD is read separately: a listing skips it when its target is missing, which `symbolic-ref` still names.
+  const [refs, head, origin] = await Promise.all([
+    git(['for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes/origin'], ws.repoPath),
+    git(['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'], ws.repoPath),
+    git(['remote', 'get-url', 'origin'], ws.repoPath)
   ])
-  const onRemote = (
-    await git(['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${ws.baseBranch}`], ws.repoPath)
-  ).code === 0
-  return { baseBranch: ws.baseBranch, branches, defaultBranch: def, hasRemote: remote, baseOnRemote: onRemote }
+  const local = new Set<string>()
+  const remote = new Set<string>()
+  const remoteRefs = new Set<string>()
+  if (refs.code === 0) {
+    for (const line of refs.stdout.split(/\r?\n/)) {
+      const ref = line.trim()
+      if (ref.startsWith('refs/heads/')) local.add(ref.slice('refs/heads/'.length))
+      else if (ref.startsWith('refs/remotes/origin/')) {
+        const name = ref.slice('refs/remotes/origin/'.length)
+        remoteRefs.add(name)
+        if (name !== 'HEAD') remote.add(name)
+      }
+    }
+  }
+  const fromOrigin = head.code === 0 ? head.stdout.trim().replace(/^origin\//, '') : ''
+  const def =
+    fromOrigin !== '' && !fromOrigin.startsWith('-') && local.has(fromOrigin)
+      ? fromOrigin
+      : (['main', 'master'].find((name) => local.has(name)) ?? null)
+  return {
+    baseBranch: ws.baseBranch,
+    branches: [...local].sort().map((name) => ({ name, onRemote: remote.has(name) })),
+    defaultBranch: def,
+    hasRemote: origin.code === 0,
+    baseOnRemote: remoteRefs.has(ws.baseBranch)
+  }
 }

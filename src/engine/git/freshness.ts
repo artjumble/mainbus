@@ -2,6 +2,7 @@ import type { Workspace } from '../../shared/domain'
 import type { CommandRunner } from './command'
 import type { GitRunner } from './git'
 import { NO_PROMPTS, firstLines } from './pullRequests'
+import { resolveRefs } from './refs'
 
 /** How long a fetch may take before it is killed: a credential prompt must not hang it. */
 export const FETCH_TIMEOUT_MS = 60 * 1000
@@ -78,8 +79,9 @@ export class BranchFreshnessChecker {
     const fetchError = fetched !== null && !fetched.ok ? fetched.reason : null
     const local = `refs/heads/${ws.baseBranch}`
     const remote = `refs/remotes/origin/${ws.baseBranch}`
-    const localSha = await this.resolve(ws.repoPath, local)
-    const remoteSha = await this.resolve(ws.repoPath, remote)
+    const shas = await resolveRefs(this.git, ws.repoPath, [local, remote])
+    const localSha = shas.get(local) ?? null
+    const remoteSha = shas.get(remote) ?? null
     if (remoteSha !== null && localSha !== null && remoteSha !== localSha) {
       const ahead = await this.git(['merge-base', '--is-ancestor', local, remote], ws.repoPath)
       if (ahead.code === 0) return { ref: `origin/${ws.baseBranch}`, sha: remoteSha, notice: null, fetchError }
@@ -126,10 +128,6 @@ export class BranchFreshnessChecker {
     return diff.code === 1
   }
 
-  private async resolve(repoPath: string, ref: string): Promise<string | null> {
-    const out = await this.git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], repoPath)
-    return out.code === 0 ? out.stdout.trim() : null
-  }
 }
 
 function errorText(err: unknown): string {

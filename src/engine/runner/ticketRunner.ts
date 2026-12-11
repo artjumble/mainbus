@@ -359,7 +359,7 @@ interface Prepared {
   ticket: Ticket
   workspace: Workspace
   /** `scratch` is the ticket's scratch folder: its agents' temp folder, writable like the worktree. */
-  worktree: { branch: string; path: string; scratch: string; baseNotice: string | null }
+  worktree: { branch: string; path: string; scratch: string; baseNotice: string | null; baseRef?: string | null }
   /** The files the branch changes against its base, for the role's prompt; null when unknown or not looked up. */
   changes: BranchChanges | null
 }
@@ -2036,7 +2036,8 @@ export class TicketRunner {
     ticket = await this.repos.tickets.setWorktree(ticket.id, worktree.branch, worktree.path)
     // A folder made just now is due the setup command (or none, when the workspace has no command or this build runs none).
     if (worktree.created) ticket = await this.markSetupDue(ticket, workspace)
-    const changes = withChanges ? await this.changedFiles(workspace, worktree.path) : null
+    // A branch made just now started from `worktree.baseRef`, so there is no need to work the base out again.
+    const changes = withChanges ? await this.changedFiles(workspace, worktree.path, worktree.baseRef ?? null) : null
     return { ticket, workspace, worktree, changes }
   }
 
@@ -2183,9 +2184,11 @@ export class TicketRunner {
     }
   }
 
-  private changedFiles(workspace: Workspace, wtPath: string): Promise<BranchChanges | null> {
+  private changedFiles(workspace: Workspace, wtPath: string, knownBase: string | null = null): Promise<BranchChanges | null> {
     const lookup = Promise.resolve()
-      .then(async () => this.deps.worktrees.changedFiles(wtPath, await (this.deps.baseRef?.(workspace) ?? workspace.baseBranch)))
+      .then(async () =>
+        this.deps.worktrees.changedFiles(wtPath, knownBase ?? (await (this.deps.baseRef?.(workspace) ?? workspace.baseBranch)))
+      )
       .catch(() => null)
     const timeout = new Promise<null>((resolve) => setTimeout(resolve, CHANGED_FILES_TIMEOUT_MS, null).unref())
     return Promise.race([lookup, timeout])

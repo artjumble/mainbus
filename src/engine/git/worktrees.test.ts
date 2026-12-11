@@ -95,8 +95,44 @@ describe('WorktreeManager', () => {
     const second = await manager.ensure(ws, ticket)
 
     expect(first.created).toBe(true)
-    expect(second).toEqual({ ...first, created: false })
+    expect(second).toEqual({ ...first, created: false, baseRef: null })
     expect(await exists(path.join(first.path, 'work.txt'))).toBe(true)
+  })
+
+  it('does not ask git which worktrees exist when it reuses one it made, nor when the folder is missing', async () => {
+    const calls: string[][] = []
+    const spy: GitRunner = (args, cwd) => (calls.push(args), runGit(args, cwd))
+    const m = new WorktreeManager(spy, paths, cleanups)
+    const first = await m.ensure(ws, ticket)
+    await m.ensure(ws, ticket)
+    expect(calls.filter((c) => c.includes('list'))).toHaveLength(0)
+    expect(first.baseRef).toBe('main')
+  })
+
+  it('asks git again after the worktree was removed, and brings back a deleted folder', async () => {
+    const calls: string[][] = []
+    const spy: GitRunner = (args, cwd) => (calls.push(args), runGit(args, cwd))
+    const m = new WorktreeManager(spy, paths, cleanups)
+    const first = await m.ensure(ws, ticket)
+    await m.remove(ticket.id, repoPath, first.path, first.branch, { discard: true })
+    const again = await m.ensure(ws, { ...ticket, branch: first.branch, worktreePath: first.path })
+    expect(again.created).toBe(true)
+    expect(await exists(path.join(again.path, '.git'))).toBe(true)
+    // The folder is deleted behind git's back: the registration is stale, and add still works.
+    await fs.rm(again.path, { recursive: true, force: true })
+    const third = await m.ensure(ws, { ...ticket, branch: first.branch, worktreePath: first.path })
+    expect(third.created).toBe(true)
+    expect(await exists(path.join(third.path, '.git'))).toBe(true)
+  })
+
+  it('starts a new branch at a path where git still has a stale worktree registered', async () => {
+    const stale = await manager.ensure(ws, ticket)
+    await fs.rm(stale.path, { recursive: true, force: true })
+    const m = new WorktreeManager(runGit, paths, cleanups)
+    const got = await m.ensure(ws, { ...ticket, title: 'Rate-limit login', branch: 'mainbus/14-brand-new', worktreePath: stale.path })
+    expect(got.created).toBe(true)
+    expect(got.branch).toBe('mainbus/14-brand-new')
+    expect((await git(['branch', '--show-current'], got.path)).trim()).toBe('mainbus/14-brand-new')
   })
 
   it('re-attaches the existing branch when the worktree folder is gone', async () => {
@@ -106,7 +142,7 @@ describe('WorktreeManager', () => {
 
     const again = await manager.ensure(ws, ticket)
 
-    expect(again).toEqual({ ...first, created: true })
+    expect(again).toEqual({ ...first, created: true, baseRef: null })
     expect(await git(['log', '--format=%s', '-1'], again.path)).toContain('work')
   })
 
@@ -115,12 +151,12 @@ describe('WorktreeManager', () => {
     await fs.writeFile(path.join(first.path, 'work.txt'), 'in progress\n')
     const renamed = { ...ticket, title: 'Throttle sign-in', branch: first.branch, worktreePath: first.path }
 
-    expect(await manager.ensure(ws, renamed)).toEqual({ ...first, created: false })
+    expect(await manager.ensure(ws, renamed)).toEqual({ ...first, created: false, baseRef: null })
     expect(await exists(path.join(first.path, 'work.txt'))).toBe(true)
 
     // The folder went away: the stored branch is re-attached at the stored path, not a new one from the title.
     await fs.rm(first.path, { recursive: true, force: true, maxRetries: 5 })
-    expect(await manager.ensure(ws, renamed)).toEqual({ ...first, created: true })
+    expect(await manager.ensure(ws, renamed)).toEqual({ ...first, created: true, baseRef: null })
     expect(await git(['branch', '--list', 'mainbus/14-throttle-sign-in'])).toBe('')
   })
 
@@ -235,7 +271,7 @@ describe('WorktreeManager', () => {
       const first = await manager.ensure(ws, ticket)
       await fs.rm(first.scratch, { recursive: true, force: true })
 
-      expect(await manager.ensure(ws, { ...ticket, branch: first.branch, worktreePath: first.path })).toEqual({ ...first, created: false })
+      expect(await manager.ensure(ws, { ...ticket, branch: first.branch, worktreePath: first.path })).toEqual({ ...first, created: false, baseRef: null })
       expect(await exists(first.scratch)).toBe(true)
     })
 
@@ -603,7 +639,7 @@ describe('WorktreeManager with a ticket folders location', () => {
     const first = await manager.ensure(ws, ticket)
     const m = new WorktreeManager(runGit, async () => moved, cleanups)
     const again = await m.ensure(ws, { ...ticket, worktreePath: first.path, branch: first.branch })
-    expect(again).toEqual({ ...first, created: false })
+    expect(again).toEqual({ ...first, created: false, baseRef: null })
     expect(again.scratch.startsWith(paths.scratch)).toBe(true)
     expect(await m.remove(ticket.id, repoPath, first.path, first.branch, { discard: false })).toBe('removed')
     expect(await exists(first.scratch)).toBe(false)

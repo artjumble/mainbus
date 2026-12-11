@@ -28,6 +28,7 @@ const HEAVY_TESTS = [
   'src/engine/baseBranch.engine.test.ts',
   'src/engine/blockedBy.engine.test.ts',
   'src/engine/freshness/updateFromMain.engine.test.ts',
+  'src/engine/gitCalls.engine.test.ts',
   'src/engine/git/baseBranch.test.ts',
   'src/engine/git/changedFiles.test.ts',
   'src/engine/git/folderSetup.test.ts',

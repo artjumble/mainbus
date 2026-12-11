@@ -45,11 +45,16 @@ export function parseNameStatus(out: string): ChangedFile[] {
  * sorted by path. Null when there is no merge base. Never fetches.
  */
 export async function branchChanges(git: GitRunner, wtPath: string, baseRef: string): Promise<BranchChanges | null> {
-  const mb = await git(['merge-base', baseRef, 'HEAD'], wtPath)
-  const sha = mb.stdout.trim()
-  if (mb.code !== 0 || sha === '') return null
-  const diff = await git(['diff', '--name-status', '-z', '-M', '--no-ext-diff', sha, '--'], wtPath)
-  if (diff.code !== 0) return null
+  // One call when git can do it. It refuses when there is no merge base or several (criss-cross history, where plain
+  // `merge-base` picks one), so then fall back to the two calls.
+  let diff = await git(['diff', '--name-status', '-z', '-M', '--no-ext-diff', '--merge-base', baseRef, '--'], wtPath)
+  if (diff.code !== 0) {
+    const mb = await git(['merge-base', baseRef, 'HEAD'], wtPath)
+    const sha = mb.stdout.trim()
+    if (mb.code !== 0 || sha === '') return null
+    diff = await git(['diff', '--name-status', '-z', '-M', '--no-ext-diff', sha, '--'], wtPath)
+    if (diff.code !== 0) return null
+  }
   const untracked = await git(['ls-files', '--others', '--exclude-standard', '-z'], wtPath)
   const files = parseNameStatus(diff.stdout)
   const seen = new Set(files.map((f) => f.path))
