@@ -10,16 +10,15 @@ vi.mock('../api', () => ({ invoke: vi.fn(), onEngineEvent: vi.fn(), openFolder: 
 
 const initial = useMainbus.getState()
 
-/** Presses on the card, moves the pointer past the drag threshold, and reports the card wrapper's transform. */
-async function dragBy(title: RegExp): Promise<string> {
+/** Presses on the card, moves the pointer past the drag threshold, and reports whether the card is being dragged: its preview is in the drag overlay. */
+async function dragBy(title: RegExp): Promise<boolean> {
   const card = screen.getByRole('button', { name: title })
-  const wrapper = card.closest<HTMLElement>('[data-ticket-card]')!.parentElement!
   await userEvent.pointer([
     { keys: '[MouseLeft>]', target: card, coords: { clientX: 10, clientY: 10 } },
     { target: card, coords: { clientX: 60, clientY: 60 } },
     { target: card, coords: { clientX: 120, clientY: 120 } }
   ])
-  return wrapper.style.transform
+  return document.querySelector('[data-drag-preview]') !== null
 }
 
 test.each([
@@ -28,7 +27,7 @@ test.each([
 ] as const)('a card in %s can be picked up', async (column, phase) => {
   useMainbus.setState({ ...initial, workspace, workspaceLoaded: true, tickets: [makeTicket({ title: 'Drag me' }, { column, phase })] }, true)
   renderWithMantine(<Board />)
-  expect(await dragBy(/Drag me/)).toMatch(/translate3d\(/)
+  expect(await dragBy(/Drag me/)).toBe(true)
 })
 
 test.each([
@@ -38,7 +37,7 @@ test.each([
   const ticket = makeTicket({ title: 'Drag me' }, { column, phase })
   useMainbus.setState({ ...initial, workspace, workspaceLoaded: true, tickets: [ticket] }, true)
   renderWithMantine(<Board />)
-  expect(await dragBy(/Drag me/)).toBe('')
+  expect(await dragBy(/Drag me/)).toBe(false)
 })
 
 test.each([
@@ -48,7 +47,7 @@ test.each([
   const ticket = makeTicket({ title: 'Drag me', owner: 'human' }, { column, phase })
   useMainbus.setState({ ...initial, workspace, workspaceLoaded: true, tickets: [ticket] }, true)
   renderWithMantine(<Board />)
-  expect(await dragBy(/Drag me/)).toMatch(/translate3d\(/)
+  expect(await dragBy(/Drag me/)).toBe(true)
 })
 
 test('a card whose move the engine has not answered cannot be picked up', async () => {
@@ -58,7 +57,7 @@ test('a card whose move the engine has not answered cannot be picked up', async 
     true
   )
   renderWithMantine(<Board />)
-  expect(await dragBy(/Drag me/)).toBe('')
+  expect(await dragBy(/Drag me/)).toBe(false)
 })
 
 const COLUMN_IDS = ['backlog', 'ready', 'in_progress', 'review']
@@ -72,6 +71,11 @@ function layOutColumns(): void {
     const labelled = this.getAttribute('aria-labelledby') ?? this.querySelector(':scope > section[aria-labelledby]')?.getAttribute('aria-labelledby') ?? null
     const at = labelled ? COLUMN_IDS.indexOf(labelled.replace('column-', '')) : -1
     if (at >= 0) return new DOMRect(at * 240, 0, 220, 600)
+    // The drag overlay's box is the held card's own.
+    const held = this.hasAttribute('data-drag-preview') ? this : this.querySelector(':scope > [data-drag-preview]')
+    const heldId = held?.querySelector('[data-ticket-card]')?.getAttribute('data-ticket-card')
+    const original = heldId ? document.querySelector<HTMLElement>(`[data-ticket-id="${heldId}"]`) : null
+    if (original) return original.getBoundingClientRect()
     // A card sits in its column, 10 px from the left.
     const column = this.closest('section')?.getAttribute('aria-labelledby')
     const inColumn = column ? COLUMN_IDS.indexOf(column.replace('column-', '')) : -1
