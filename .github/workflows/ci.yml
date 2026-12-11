@@ -228,7 +228,10 @@ jobs:
         if: matrix.target == 'mac'
         run: sh scripts/ci/check-stable-mac.sh
       - name: Packaged app test
-        run: MAINBUS_E2E_PACKAGED="$PWD/${{ matrix.exe }}" pnpm exec playwright test e2e/packaged.spec.ts --retries=1
+        run: |
+          # On macOS the CLI test uses the launcher installed by scripts/ci/check-stable-mac.sh; the path must match its home=.
+          if [ "${{ matrix.target }}" = mac ]; then export MAINBUS_E2E_CLI="$RUNNER_TEMP/Stable home 'q'/bin/mainbus"; fi
+          MAINBUS_E2E_PACKAGED="$PWD/${{ matrix.exe }}" pnpm exec playwright test e2e/packaged.spec.ts --retries=1
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
