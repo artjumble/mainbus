@@ -656,7 +656,7 @@ test('Add images explains pasting and dropping in its tooltip, not in a line of 
   expect(screen.queryByText(/or paste or drop/)).toBeNull()
 })
 
-test('each turn has one label and one folded work row; a long answer folds with Show full answer', async () => {
+test('each turn has one label and one folded work row; a long answer shows in full', async () => {
   const long = Array.from({ length: 20 }, (_, i) => `Line ${i}`).join('\n\n')
   history([
     ev({ kind: 'user_message', text: 'Look around' }),
@@ -677,10 +677,11 @@ test('each turn has one label and one folded work row; a long answer folds with 
   await userEvent.click(screen.getAllByRole('button', { name: 'Details' })[0]!)
   expect(await screen.findByText(/file_path/)).toBeInTheDocument()
 
-  expect(document.querySelector('[data-clamped]')).not.toBeNull()
-  await userEvent.click(screen.getByRole('button', { name: 'Show full answer' }))
+  expect(screen.getByText('Line 0')).toBeVisible()
+  expect(screen.getByText('Line 19')).toBeVisible()
   expect(document.querySelector('[data-clamped]')).toBeNull()
-  expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.queryByRole('button', { name: 'Show full answer' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Show less' })).toBeNull()
 })
 
 describe('Earlier', () => {

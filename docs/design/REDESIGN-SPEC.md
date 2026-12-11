@@ -111,7 +111,7 @@ Menu items carry a one-line muted explanation where the label alone is unclear (
 - Chat:
     - Older history folds into "Earlier: N messages · summarized".
     - One ORCHESTRATOR label per turn, not per step. Tool steps fold into one row per reply: `▸ Worked 9s · read 2 files, searched code`. Expanded, steps read in words; raw tool input (JSON) sits behind a Details toggle.
-    - Long answers show their first lines and "Show full answer".
+    - Answers always show in full.
     - `#numbers` are links to tickets. Tickets the orchestrator creates render as clickable cards.
     - File paths render as chips (click to open/reveal); image files show a small preview.
     - Tables wider than the panel show their first columns and an "Open wide" button that opens them over the main area.

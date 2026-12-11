@@ -9,7 +9,6 @@ import { EventRow, RoleTag, eventKey, type ToolResult } from '../thread/Thread'
 import { ThinkingBlock } from '../thread/ThinkingBlock'
 import { summariseTools } from '../thread/toolSummary'
 import { OrchestratorText, TurnTextContext, type TurnContext } from './OrchestratorText'
-import { isLongAnswer } from './longAnswer'
 import { stepText } from './stepText'
 import { buildTurns, earlierFold, formatDuration, messageCount, proposalIds, type Turn } from './turns'
 
@@ -173,27 +172,11 @@ const TurnView = memo(function TurnView({ turn, proposals, edits, reorders }: { 
   )
 })
 
-/** An answer: its first lines when it is long, with Show full answer. */
+/** An answer: always shown in full. */
 function Answer({ text, partial }: { text: string; partial: boolean }): ReactElement {
-  const [full, setFull] = useState(false)
-  const long = isLongAnswer(text, partial)
   return (
     <Box data-event="message" data-partial={partial ? 'true' : undefined} style={{ minWidth: 0 }}>
-      <Box
-        data-clamped={long && !full ? 'true' : undefined}
-        style={
-          long && !full
-            ? { maxHeight: '12.5em', overflow: 'hidden', maskImage: 'linear-gradient(#000 70%, transparent)', WebkitMaskImage: 'linear-gradient(#000 70%, transparent)' }
-            : undefined
-        }
-      >
-        <OrchestratorText text={text} />
-      </Box>
-      {long && (
-        <Button variant="subtle" size="compact-sm" aria-expanded={full} onClick={() => setFull(!full)}>
-          {full ? 'Show less' : 'Show full answer'}
-        </Button>
-      )}
+      <OrchestratorText text={text} />
     </Box>
   )
 }
