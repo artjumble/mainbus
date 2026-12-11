@@ -75,6 +75,20 @@ test('dragging the panel edge resizes it within the limits; the width survives a
     expect(layout.mainRight).toBeLessThanOrEqual(layout.asideLeft + 1)
     expect(layout.asideRight).toBeCloseTo(layout.windowWidth, 0)
 
+    // The handle's hit area stays in the panel's padding: the left edge of every control in the panel hits that control.
+    const covered = await page.evaluate(() => {
+      const aside = document.querySelector('[aria-label="Orchestrator"]')!
+      const out: string[] = []
+      for (const el of Array.from(aside.querySelectorAll<HTMLElement>('button, textarea, input, a[href]'))) {
+        const r = el.getBoundingClientRect()
+        if (r.width === 0 || r.height === 0 || getComputedStyle(el).visibility === 'hidden') continue
+        const hit = document.elementFromPoint(r.left + 1, r.top + r.height / 2)
+        if (hit && hit.getAttribute('role') === 'separator') out.push(el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 30) ?? el.tagName)
+      }
+      return out
+    })
+    expect(covered).toEqual([])
+
     const drag = async (dx: number): Promise<void> => {
       const before = Number(await separator.getAttribute('aria-valuenow'))
       const min = Number(await separator.getAttribute('aria-valuemin'))

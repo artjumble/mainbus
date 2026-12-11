@@ -1,7 +1,7 @@
 /*
- * An 8px gutter between the two columns: a real flex child, so the layout gives it only 8px. Its pointer hit area is 44px
- * wide (the ::after): it starts at the gutter's left edge, so it never covers the left column's scrollbar, and reaches
- * 36px into the right column's padding.
+ * An 8px gutter between the two columns: a real flex child, so the layout gives it only 8px. Its pointer hit area (the ::after)
+ * is 16px wide: it starts at the gutter's left edge, so it never covers the left column's scrollbar, and reaches 8px into
+ * the right column's padding, which is at least 10px, so it covers none of that column's controls.
  */
 .handle {
   position: relative;
@@ -18,7 +18,7 @@
   top: 0;
   bottom: 0;
   left: 0;
-  width: 44px;
+  width: 16px;
 }
 
 .handle::before {

@@ -70,8 +70,8 @@ test('has no axe violations', async () => {
   await expectNoAxeViolations(handle.parentElement as HTMLElement)
 })
 
-test('takes 8px of layout but keeps a 44px hit area', () => {
+test('takes 8px of layout and a 16px hit area that stays in the free padding', () => {
   const css = readFileSync(resolve(__dirname, '../ResizeHandle.module.css'), 'utf8')
   expect(css).toMatch(/\.handle\s*\{[^}]*width:\s*8px/)
-  expect(css).toMatch(/\.handle::after\s*\{[^}]*width:\s*44px/)
+  expect(css).toMatch(/\.handle::after\s*\{[^}]*width:\s*16px/)
 })
