@@ -57,7 +57,7 @@ Minimum window is 1280 x 800, enforced by the app and limited to the screen's us
     - **Question:** the question text; one button per offered answer, then **Reply…**.
     - **Looks stuck:** what the agent is doing wrong, the orchestrator's suggested message in quotes, then **Send it** (primary), **Edit first**, **Ignore**. (Replaces Confirm / Override / Reject.)
 - Clicking a card's ticket number opens the ticket.
-- **Empty state:** the band shrinks to one 40 px line: check icon, "Nothing needs you", muted summary ("2 agents working · Unattended approved 3 low-risk prompts in the last hour"), and a **See what was approved** link on the right. When an item arrives the line expands to the card row.
+- **Empty state:** the band shrinks to one 40 px line with a soft success tint (`--mainbus-success-subtle` background, `--mainbus-success-border` border) so it reads as all clear without shouting: a check in a small filled success circle, "Nothing needs you", muted summary ("2 agents working · Unattended approved 3 low-risk prompts in the last hour"), and a **See what was approved** link on the right. When an item arrives the line expands to the card row.
 
 **Lanes:** Backlog, Ready, In progress, Review. There is **no Needs you lane and no Done lane**.
 
