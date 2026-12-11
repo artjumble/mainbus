@@ -118,6 +118,9 @@ test('the New ticket dialog: switches, required fields, More options and the two
     await dialog.getByRole('button', { name: 'Blocked by', exact: true }).click()
     await page.getByRole('option', { name: /Blocker/ }).click()
     await expect(dialog.getByText(/^#\d+ Blocker$/)).toBeVisible()
+    // The dialog keeps its draft after Close, so take the pick back for the steps below.
+    await page.getByRole('option', { name: /Blocker/ }).click()
+    await expect(dialog.getByText(/^#\d+ Blocker$/)).toHaveCount(0)
     await dialog.getByRole('button', { name: 'Close' }).click()
     await expect(dialog).toHaveCount(0)
 
