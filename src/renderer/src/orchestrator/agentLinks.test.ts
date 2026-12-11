@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest'
 import { fileHref, findRefs, looksLikePath, parseFileHref, parseTicketHref, remarkAgentRefs, ticketHref } from './agentLinks'
-import { isLongAnswer } from './longAnswer'
 import { quickPrompts } from './quickPrompts'
 import { stepText } from './stepText'
 
@@ -47,13 +46,6 @@ describe('remarkAgentRefs', () => {
     remarkAgentRefs()(t as never)
     expect(JSON.stringify(t)).toBe(before)
   })
-})
-
-test('isLongAnswer', () => {
-  expect(isLongAnswer('short')).toBe(false)
-  expect(isLongAnswer('x'.repeat(901))).toBe(true)
-  expect(isLongAnswer(Array(13).fill('a').join('\n'))).toBe(true)
-  expect(isLongAnswer(Array(13).fill('a').join('\n'), true)).toBe(false)
 })
 
 test('quickPrompts by screen', () => {

@@ -43,14 +43,14 @@ test('the orchestrator chat: folded work, summarized history, links, chips, wide
     await box.fill('Now look around')
     await box.press('Enter')
 
-    // The second turn: summarized history, one label and one work row, and a folded long answer.
+    // The second turn: summarized history, one label and one work row, and a long answer shown in full.
     await expect(panel.getByRole('button', { name: 'Earlier: 2 messages · summarized' })).toBeVisible()
     const work = panel.getByRole('button', { name: /Worked .* · read 2 files, searched the code/ })
     await expect(work).toBeVisible()
     await expect(panel.locator('[data-event="work_row"]')).toHaveCount(1)
     // Two turns are on screen (the first is in the fold): one label for the second.
     await expect(panel.locator('[data-role-tag]')).toHaveCount(1)
-    await expect(panel.getByRole('button', { name: 'Show full answer' })).toBeVisible()
+    await expect(panel.getByRole('button', { name: 'Show full answer' })).toHaveCount(0)
     await expect(panel.getByRole('button', { name: 'Open wide' })).toBeVisible()
     await expect(panel.getByRole('button', { name: /^Open .*notes\.md$/ })).toBeVisible()
     // PR #217 is not a ticket.
@@ -73,7 +73,6 @@ test('the orchestrator chat: folded work, summarized history, links, chips, wide
         const where = `${size.name} (${fit.width}x${fit.height}), ${theme}`
         const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
         expect(over, where).toBe(0)
-        await expect(panel.getByRole('button', { name: 'Show full answer' }), where).toBeVisible()
         await expectNoAxeViolations(page, where)
       }
     }
@@ -81,7 +80,7 @@ test('the orchestrator chat: folded work, summarized history, links, chips, wide
     // The ticket link opens the ticket; the panel stays.
     await panel.getByRole('button', { name: '#1', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Add hello file' })).toBeVisible()
-    await expect(panel.getByRole('button', { name: 'Show full answer' })).toBeVisible()
+    await expect(panel.getByRole('button', { name: 'Open wide' })).toBeVisible()
 
     // Opening the work row lists its steps in words; Details shows the raw input.
     await work.click()
@@ -89,9 +88,7 @@ test('the orchestrator chat: folded work, summarized history, links, chips, wide
     await panel.getByRole('button', { name: 'Details' }).first().click()
     await expect(panel.getByText(/"file_path"/).first()).toBeVisible()
 
-    // Show full answer unfolds it; Open wide shows the whole table.
-    await panel.getByRole('button', { name: 'Show full answer' }).click()
-    await expect(panel.getByRole('button', { name: 'Show less' })).toBeVisible()
+    // Open wide shows the whole table.
     await panel.getByRole('button', { name: 'Open wide' }).click()
     await expect(page.getByRole('dialog').getByRole('table')).toBeVisible()
     await page.keyboard.press('Escape')
