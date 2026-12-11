@@ -312,7 +312,19 @@ export function NewTicketModal({ opened, onClose }: Props): ReactElement {
                 ))}
               </Group>
             )}
-            <Collapse expanded={moreOpen} keepMounted id="new-ticket-more">
+            <Collapse
+              expanded={moreOpen}
+              keepMounted
+              id="new-ticket-more"
+              onTransitionEnd={() => {
+                // A field focused while this section was still opening (the "Blocked by" chip) can end up below the
+                // dialog's visible area, and nothing scrolls it back. Its list then stays hidden as detached.
+                const active = document.activeElement
+                if (moreOpen && active instanceof HTMLElement && document.getElementById('new-ticket-more')?.contains(active)) {
+                  active.scrollIntoView({ block: 'nearest' })
+                }
+              }}
+            >
               <Stack gap="sm">
                 {field(
                   'spec',

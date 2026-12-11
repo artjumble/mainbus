@@ -234,6 +234,34 @@ test('More options starts collapsed with chips; a chip opens it and focuses its 
   await vi.waitFor(() => expect(screen.getByLabelText('Labels')).toHaveFocus())
 })
 
+function endMoreTransition(): void {
+  const more = document.getElementById('new-ticket-more')!
+  const ev = new Event('transitionend', { bubbles: true })
+  Object.defineProperty(ev, 'propertyName', { value: 'height' })
+  fireEvent(more, ev)
+}
+
+test('when More options finishes opening, a focused field inside it is scrolled into view', async () => {
+  const scrollIntoView = vi.fn()
+  Element.prototype.scrollIntoView = scrollIntoView
+  renderWithMantine(<NewTicketModal opened onClose={() => {}} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Labels' }))
+  await vi.waitFor(() => expect(screen.getByLabelText('Labels')).toHaveFocus())
+  endMoreTransition()
+  expect(scrollIntoView).toHaveBeenCalledTimes(1)
+  expect(scrollIntoView.mock.contexts[0]).toBe(screen.getByLabelText('Labels'))
+})
+
+test('when More options finishes opening, a focused field outside it is left alone', async () => {
+  const scrollIntoView = vi.fn()
+  Element.prototype.scrollIntoView = scrollIntoView
+  renderWithMantine(<NewTicketModal opened onClose={() => {}} />)
+  await openMore()
+  screen.getByLabelText(/Title/).focus()
+  endMoreTransition()
+  expect(scrollIntoView).not.toHaveBeenCalled()
+})
+
 test('chips show the values set in More options', async () => {
   renderWithMantine(<NewTicketModal opened onClose={() => {}} />)
   await openMore()

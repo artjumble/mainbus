@@ -65,7 +65,10 @@ test('the Implementer set to Fable in Run settings runs on the latest Fable when
 
     // Started, the fake runtime receives Fable 5.2 for the Implementer; anything else ends its run with an error.
     await page.getByRole('button', { name: 'Start', exact: true }).click()
-    await expect(page.getByText('Implementer running on Fable.')).toBeVisible({ timeout: 30_000 })
+    // A handed-off ticket opens on Outcome, so wait for the handoff, then read the Conversation tab.
+    await expect(page.getByText('Ready for review', { exact: true })).toBeVisible({ timeout: 30_000 })
+    await page.getByRole('tab', { name: /^Conversation/ }).click()
+    await expect(page.getByText('Implementer running on Fable.')).toBeVisible()
     await expect(page.getByText(/The launch has model/)).toHaveCount(0)
     await expect(page.getByText('The Planner ran')).toHaveCount(0)
 

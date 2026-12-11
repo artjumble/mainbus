@@ -111,6 +111,16 @@ test('the New ticket dialog: switches, required fields, More options and the two
     // An open blocker asks first.
     const blocker = await invoke(page, 'ticket.create', { title: 'Blocker', intent: 'Blocker', spec: '', criteria: [], labels: [], column: 'backlog', kind: 'change' })
     expect(blocker.id).toBeTruthy()
+    // The Blocked by chip opens More options and focuses its picker while the section is still sliding open. At this size
+    // the picker lands below the visible part of the dialog; its list must still show, with no wait before the click.
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 960))
+    await page.getByRole('button', { name: 'New ticket' }).first().click()
+    await dialog.getByRole('button', { name: 'Blocked by', exact: true }).click()
+    await page.getByRole('option', { name: /Blocker/ }).click()
+    await expect(dialog.getByText(/^#\d+ Blocker$/)).toBeVisible()
+    await dialog.getByRole('button', { name: 'Close' }).click()
+    await expect(dialog).toHaveCount(0)
+
     await page.getByRole('button', { name: 'New ticket' }).first().click()
     await dialog.getByLabel('Title').fill('Waiting ticket')
     await dialog.getByLabel('In your words').fill('Wait for it')
