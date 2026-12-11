@@ -460,18 +460,20 @@ export function FinishedView(): ReactElement {
                   <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
                     {day(t.finishedAt)}
                   </Text>
-                  {t.archivedAt !== null && (
-                    <Button
-                      className={classes.restore}
-                      size="compact-md"
-                      variant="default"
-                      disabled={restoring}
-                      aria-label={`Restore #${t.number} ${t.title}`}
-                      onClick={() => void restore([t.id])}
-                    >
-                      Restore
-                    </Button>
-                  )}
+                  <div className={classes.slot} data-finished-action-slot>
+                    {t.archivedAt !== null && (
+                      <Button
+                        className={classes.restore}
+                        size="compact-md"
+                        variant="default"
+                        disabled={restoring}
+                        aria-label={`Restore #${t.number} ${t.title}`}
+                        onClick={() => void restore([t.id])}
+                      >
+                        Restore
+                      </Button>
+                    )}
+                  </div>
                 </Group>
               ))}
             </Stack>
