@@ -210,6 +210,7 @@ describe('FakeRuntime: the orchestrator', () => {
         getTimeReport: vi.fn(async () => 'time'),
         createTickets: vi.fn(async () => 'created'),
         updateTicket: vi.fn(async () => 'updated'),
+        reorderTickets: vi.fn(async () => 'reordered'),
         proposeCreateTickets: vi.fn(async () => 'proposed'),
         proposeStart: vi.fn(async () => 'proposed'),
         proposePause: vi.fn(async () => 'proposed'),

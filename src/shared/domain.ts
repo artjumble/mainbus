@@ -677,6 +677,29 @@ export interface TicketEdit {
   undoneAt: string | null
 }
 
+/** Where the orchestrator put a block of tickets in Backlog or Ready; before/after name a ticket by number. */
+export type ReorderPlacement = 'top' | 'bottom' | { before: number } | { after: number }
+
+/**
+ * One reorder the orchestrator made at the user's request, kept so the panel can show it and Undo it. `moved` are the
+ * tickets it moved, in their new order, with their 1-based positions in the column before and after. `before` is the
+ * whole column as it was, top first, with its ranks (what Undo writes back); `after` is the column's ids as it left them
+ * (Undo is refused once the column differs). `nextUp` is, for Ready, the ticket unattended mode would start next before
+ * and after (a ticket number or null for none), set only when they differ.
+ */
+export interface TicketReorder {
+  id: string
+  workspaceId: string
+  column: 'backlog' | 'ready'
+  at: string
+  placement: ReorderPlacement
+  moved: { id: string; number: number; title: string; from: number; to: number }[]
+  before: { id: string; number: number; rank: number }[]
+  after: string[]
+  nextUp: { before: number | null; after: number | null } | null
+  undoneAt: string | null
+}
+
 /** An edit as the board ticket carries it, for the ticket's Activity. */
 export interface TicketEditNote {
   id: string

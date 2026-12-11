@@ -46,7 +46,7 @@ function history(
         runs: [{ id: 'o1', startedAt: '', endedAt: null, endReason: null }],
         events,
         proposals,
-        edits: [],
+        edits: [], reorders: [],
         queue
       } satisfies OrchestratorThread
     }
@@ -218,7 +218,7 @@ test('a status that arrives while the history loads is applied after it', async 
   )
   renderWithMantine(<Panel />)
   act(() => emit({ type: 'orchestrator.status', status: 'working' }))
-  await act(async () => answer({ status: 'idle', runs: [], events: [], proposals: [], edits: [], queue: NO_QUEUE }))
+  await act(async () => answer({ status: 'idle', runs: [], events: [], proposals: [], edits: [], reorders: [], queue: NO_QUEUE }))
   expect(screen.getByText('Working…')).toBeInTheDocument()
 })
 
@@ -465,7 +465,7 @@ describe('images in a message', () => {
     ]
     mockInvoke.mockImplementation(async (command: string, id?: string) => {
       if (command === 'orchestrator.get') {
-        return { status: 'idle', runs: [{ id: 'o1', startedAt: '', endedAt: null, endReason: null }], events, proposals: [], edits: [], queue: NO_QUEUE } satisfies OrchestratorThread
+        return { status: 'idle', runs: [{ id: 'o1', startedAt: '', endedAt: null, endReason: null }], events, proposals: [], edits: [], reorders: [], queue: NO_QUEUE } satisfies OrchestratorThread
       }
       if (command === 'orchestrator.image') return `data:image/png;base64,${id}`
       return undefined
@@ -546,7 +546,7 @@ describe('queued messages', () => {
   test('follows the queue as it changes, and shows the images of a queued message', async () => {
     mockInvoke.mockImplementation(async (command: string, id?: string) => {
       if (command === 'orchestrator.get') {
-        return { status: 'working', runs: [], events: [], proposals: [], edits: [], queue: NO_QUEUE } satisfies OrchestratorThread
+        return { status: 'working', runs: [], events: [], proposals: [], edits: [], reorders: [], queue: NO_QUEUE } satisfies OrchestratorThread
       }
       if (command === 'orchestrator.image') return `data:image/png;base64,${id}`
       return undefined
@@ -599,7 +599,7 @@ describe('queued messages', () => {
   test('a refused edit is reported and the editor stays open', async () => {
     mockInvoke.mockImplementation(async (command: string) => {
       if (command === 'orchestrator.get') {
-        return { status: 'working', runs: [], events: [], proposals: [], edits: [], queue: TWO } satisfies OrchestratorThread
+        return { status: 'working', runs: [], events: [], proposals: [], edits: [], reorders: [], queue: TWO } satisfies OrchestratorThread
       }
       if (command === 'orchestrator.editQueued') throw new Error('That message was already sent')
       return undefined
@@ -726,7 +726,7 @@ test('a #number in an answer links to the ticket in its workspace, and a PR numb
   mockInvoke.mockImplementation(async (command: string, ...args: unknown[]) => {
     if (command === 'ticket.lookup') return (args[0] as { workspaceId: string; number: number }[]).map((r) => ({ ...r, id: `t${r.number}`, title: `Ticket ${r.number}` }))
     if (command === 'orchestrator.get') {
-      return { status: 'idle', runs: [], events: [ev({ kind: 'user_message', text: 'x' }), ev({ kind: 'message', text: 'See #12, and PR #217.' }), ev({ kind: 'turn_end', ok: true })], proposals: [], edits: [], queue: NO_QUEUE }
+      return { status: 'idle', runs: [], events: [ev({ kind: 'user_message', text: 'x' }), ev({ kind: 'message', text: 'See #12, and PR #217.' }), ev({ kind: 'turn_end', ok: true })], proposals: [], edits: [], reorders: [], queue: NO_QUEUE }
     }
     return undefined
   })
@@ -744,7 +744,7 @@ test('a file path in code becomes a chip that opens it, or shows it in its folde
   mockInvoke.mockImplementation(async (command: string, ...args: unknown[]) => {
     if (command === 'files.resolve') return [{ input: args[0], path: 'C:\\repo\\notes.md', isImage: false, canOpen: true }]
     if (command === 'orchestrator.get') {
-      return { status: 'idle', runs: [], events: [ev({ kind: 'user_message', text: 'x' }), ev({ kind: 'message', text: 'Wrote `docs/notes.md` and ran `pnpm test`.' }), ev({ kind: 'turn_end', ok: true })], proposals: [], edits: [], queue: NO_QUEUE }
+      return { status: 'idle', runs: [], events: [ev({ kind: 'user_message', text: 'x' }), ev({ kind: 'message', text: 'Wrote `docs/notes.md` and ran `pnpm test`.' }), ev({ kind: 'turn_end', ok: true })], proposals: [], edits: [], reorders: [], queue: NO_QUEUE }
     }
     return undefined
   })

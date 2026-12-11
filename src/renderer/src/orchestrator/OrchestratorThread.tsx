@@ -1,6 +1,6 @@
 import { Badge, Box, Button, Collapse, Group, Loader, Paper, Stack, Text, UnstyledButton } from '@mantine/core'
 import { memo, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
-import type { TicketEdit } from '../../../shared/domain'
+import type { TicketEdit, TicketReorder } from '../../../shared/domain'
 import type { StoredEvent } from '../../../shared/events'
 import type { Proposal } from '../../../shared/proposals'
 import { CodeBlock } from '../code/CodeBlock'
@@ -19,6 +19,7 @@ interface Props {
   events: StoredEvent[]
   proposals: Record<string, Proposal>
   edits: Record<string, TicketEdit>
+  reorders: Record<string, TicketReorder>
   reveal?: { id: string; n: number } | null
 }
 
@@ -27,7 +28,7 @@ interface Props {
  * Older turns fold into "Earlier": the session's own compaction summary when Mainbus saw one, otherwise just the
  * turns before the last eight.
  */
-export function OrchestratorThread({ events, proposals, edits, reveal = null }: Props): ReactElement {
+export function OrchestratorThread({ events, proposals, edits, reorders, reveal = null }: Props): ReactElement {
   const scroller = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
   const { turns, compactions } = useMemo(() => buildTurns(events), [events])
@@ -43,7 +44,7 @@ export function OrchestratorThread({ events, proposals, edits, reveal = null }: 
   useEffect(() => {
     const el = scroller.current
     if (el && atBottom.current) el.scrollTop = el.scrollHeight
-  }, [events, proposals, edits])
+  }, [events, proposals, edits, reorders])
 
   useEffect(() => {
     const content = scroller.current?.firstElementChild
@@ -73,9 +74,9 @@ export function OrchestratorThread({ events, proposals, edits, reveal = null }: 
   return (
     <Box ref={scroller} onScroll={onScroll} style={{ flex: 1, minHeight: 0, minWidth: 0, overflowY: 'auto', overflowX: 'hidden', position: 'relative' }}>
       <Stack gap="sm" p="md" style={{ minWidth: 0 }}>
-        {earlier.length > 0 && <Earlier turns={earlier} summary={fold.summary} forceOpen={needsSight} proposals={proposals} edits={edits} />}
+        {earlier.length > 0 && <Earlier turns={earlier} summary={fold.summary} forceOpen={needsSight} proposals={proposals} edits={edits} reorders={reorders} />}
         {recent.map((turn) => (
-          <TurnView key={turn.key} turn={turn} proposals={proposals} edits={edits} />
+          <TurnView key={turn.key} turn={turn} proposals={proposals} edits={edits} reorders={reorders} />
         ))}
       </Stack>
     </Box>
@@ -83,7 +84,7 @@ export function OrchestratorThread({ events, proposals, edits, reveal = null }: 
 }
 
 /** "Earlier: N messages · summarized": the session's summary of them, or the folded turns themselves. */
-function Earlier({ turns, summary, forceOpen, proposals, edits }: { turns: Turn[]; summary: string | undefined; forceOpen: boolean; proposals: Record<string, Proposal>; edits: Record<string, TicketEdit> }): ReactElement {
+function Earlier({ turns, summary, forceOpen, proposals, edits, reorders }: { turns: Turn[]; summary: string | undefined; forceOpen: boolean; proposals: Record<string, Proposal>; edits: Record<string, TicketEdit>; reorders: Record<string, TicketReorder> }): ReactElement {
   const [open, setOpen] = useState(false)
   const [all, setAll] = useState(false)
   const n = messageCount(turns)
@@ -112,12 +113,12 @@ function Earlier({ turns, summary, forceOpen, proposals, edits }: { turns: Turn[
           {`Show all ${n} messages`}
         </Button>
       )}
-      {shown && raw && turns.map((turn) => <TurnView key={turn.key} turn={turn} proposals={proposals} edits={edits} />)}
+      {shown && raw && turns.map((turn) => <TurnView key={turn.key} turn={turn} proposals={proposals} edits={edits} reorders={reorders} />)}
     </Stack>
   )
 }
 
-const rowProps = (stored: StoredEvent, proposals: Record<string, Proposal>, edits: Record<string, TicketEdit>): Parameters<typeof EventRow>[0] => {
+const rowProps = (stored: StoredEvent, proposals: Record<string, Proposal>, edits: Record<string, TicketEdit>, reorders: Record<string, TicketReorder>): Parameters<typeof EventRow>[0] => {
   const { event } = stored
   return {
     event,
@@ -131,11 +132,12 @@ const rowProps = (stored: StoredEvent, proposals: Record<string, Proposal>, edit
     joined: false,
     decision: undefined,
     proposal: event.kind === 'proposal' ? proposals[event.proposalId] : undefined,
-    edit: event.kind === 'ticket_edited' ? edits[event.editId] : undefined
+    edit: event.kind === 'ticket_edited' ? edits[event.editId] : undefined,
+    reorder: event.kind === 'tickets_reordered' ? reorders[event.reorderId] : undefined
   }
 }
 
-const TurnView = memo(function TurnView({ turn, proposals, edits }: { turn: Turn; proposals: Record<string, Proposal>; edits: Record<string, TicketEdit> }): ReactElement {
+const TurnView = memo(function TurnView({ turn, proposals, edits, reorders }: { turn: Turn; proposals: Record<string, Proposal>; edits: Record<string, TicketEdit>; reorders: Record<string, TicketReorder> }): ReactElement {
   const context = useMemo<TurnContext>(() => {
     const tickets: Record<number, string> = {}
     for (const { event } of [...turn.extras, ...turn.answer]) {
@@ -150,7 +152,7 @@ const TurnView = memo(function TurnView({ turn, proposals, edits }: { turn: Turn
   return (
     <Stack gap="sm" style={{ minWidth: 0 }} data-turn={turn.key}>
       {turn.opener.map((s) => (
-        <EventRow key={eventKey(s)} {...rowProps(s, proposals, edits)} />
+        <EventRow key={eventKey(s)} {...rowProps(s, proposals, edits, reorders)} />
       ))}
       {speaks && (
         <TurnTextContext.Provider value={context}>
@@ -161,7 +163,7 @@ const TurnView = memo(function TurnView({ turn, proposals, edits }: { turn: Turn
               s.event.kind === 'message' ? (
                 <Answer key={eventKey(s)} text={s.event.text} partial={s.event.partial === true} />
               ) : (
-                <EventRow key={eventKey(s)} {...rowProps(s, proposals, edits)} />
+                <EventRow key={eventKey(s)} {...rowProps(s, proposals, edits, reorders)} />
               )
             )}
           </Stack>

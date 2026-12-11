@@ -818,6 +818,7 @@ describe('SdkRuntime: the orchestrator spec', () => {
       getTimeReport: vi.fn(async () => 'time'),
       createTickets: vi.fn(async () => "Created #1 in app's Backlog."),
       updateTicket: vi.fn(async () => 'Updated #1.'),
+      reorderTickets: vi.fn(async () => 'Reordered Ready.'),
       proposeCreateTickets: vi.fn(async () => 'Proposed p1.'),
       proposeStart: vi.fn(async () => 'Proposed p2.'),
       proposePause: vi.fn(async () => 'Proposed p3.'),
@@ -894,6 +895,7 @@ describe('SdkRuntime: the orchestrator spec', () => {
       'mcp__mainbus__list_pending_decisions',
       'mcp__mainbus__create_tickets',
       'mcp__mainbus__update_ticket',
+      'mcp__mainbus__reorder_tickets',
       'mcp__mainbus__propose_create_tickets',
       'mcp__mainbus__propose_start',
       'mcp__mainbus__propose_pause',
@@ -938,6 +940,7 @@ describe('SdkRuntime: the orchestrator spec', () => {
       'list_pending_decisions',
       'create_tickets',
       'update_ticket',
+      'reorder_tickets',
       'propose_create_tickets',
       'propose_start',
       'propose_pause',
@@ -989,6 +992,17 @@ describe('SdkRuntime: the orchestrator spec', () => {
     expect(spec.tools.updateTicket).toHaveBeenCalledWith(updateArgs)
     expect(Object.keys(update.shape)).toEqual(['workspace', 'ticket', 'title', 'spec', 'criteria', 'labels', 'blocked_by', 'preset', 'add_user_words', 'request_messages_back'])
     expect((update.shape.add_user_words as z.ZodType).safeParse('The user said so').success).toBe(false)
+
+    // reorder_tickets: the column, the numbers in order and where they go; the engine validates it again.
+    const reorder = byName.get('reorder_tickets')!
+    const reorderArgs = { workspace: 'app', column: 'ready', order: [3, 1], placement: { before: 2 } }
+    expect(await reorder.handler(reorderArgs, {})).toEqual({ content: [{ type: 'text', text: 'Reordered Ready.' }] })
+    expect(spec.tools.reorderTickets).toHaveBeenCalledWith(reorderArgs)
+    expect(Object.keys(reorder.shape)).toEqual(['workspace', 'column', 'order', 'placement'])
+    expect((reorder.shape.column as z.ZodType).safeParse('done').success).toBe(false)
+    expect((reorder.shape.placement as z.ZodType).safeParse('bottom').success).toBe(true)
+    expect((reorder.shape.placement as z.ZodType).safeParse({ after: 4 }).success).toBe(true)
+    expect((reorder.shape.placement as z.ZodType).safeParse('middle').success).toBe(false)
 
     const start = byName.get('propose_start')!
     const startArgs = { ticket: 4, roles: [{ role: 'Implementer', model: 'opus', effort: 'high' }], reason: 'It is ready' }

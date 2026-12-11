@@ -167,7 +167,7 @@ export function OrchestratorPanel({ open, onOpenChange }: Props): ReactElement {
           </Text>
         </Center>
       ) : (
-        <OrchestratorThread events={thread.events} proposals={thread.proposals} edits={thread.edits} reveal={reveal} />
+        <OrchestratorThread events={thread.events} proposals={thread.proposals} edits={thread.edits} reorders={thread.reorders} reveal={reveal} />
       )}
       {/* Always mounted, so a screen reader announces the line when it appears, once, and politely. */}
       <div role="status">

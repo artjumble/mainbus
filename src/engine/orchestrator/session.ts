@@ -2,10 +2,11 @@ import fs from 'node:fs/promises'
 import type { EngineEvent } from '../../shared/api'
 import type { CreateTicketsPayload, Proposal } from '../../shared/proposals'
 import type { ImageRef } from '../../shared/attachments'
-import type { EditedField, Effort, IntentAddition, Ticket, TicketEdit, Workspace } from '../../shared/domain'
+import type { EditedField, Effort, IntentAddition, ReorderPlacement, Ticket, TicketEdit, TicketReorder, Workspace } from '../../shared/domain'
 import { describeEdit } from '../../shared/ticketEdit'
 import { sessionUsageSoFar } from '../../shared/usageTotals'
 import { parseEditInput, type EditInput } from '../tickets/edit'
+import { parseReorderInput, type ReorderInput } from '../tickets/reorder'
 import type { AgentEvent, OrchestratorQueue, OrchestratorStatus, OrchestratorThread, StoredEvent, ThreadEvent } from '../../shared/events'
 import type { ProposalKindName } from '../../shared/proposals'
 import { answeredBlock, type AnsweredDecision } from './answeredBlock'
@@ -74,6 +75,27 @@ export function editedText(workspace: string, number: number, title: string, fie
   return `Updated #${number} ${JSON.stringify(title)} in ${workspace}: ${describeEdit(fields, userWords, "the user's words")}. The user can Undo it. Tell the user what changed.`
 }
 
+export const WAKE_REORDER_MESSAGE = 'Tickets can only be reordered in answer to a message of the user. Nothing was changed.'
+
+const COLUMN_LABEL = { backlog: 'Backlog', ready: 'Ready' } as const
+
+function placementText(placement: ReorderPlacement): string {
+  if (placement === 'top') return 'to the top'
+  if (placement === 'bottom') return 'to the bottom'
+  return 'before' in placement ? `before #${placement.before}` : `after #${placement.after}`
+}
+
+/** What reorder_tickets answers once the column is reordered; says when Ready's order changes what unattended mode starts next. */
+export function reorderedText(workspace: string, reorder: TicketReorder): string {
+  const moved = reorder.moved.map((m) => `#${m.number}`).join(', ')
+  const next = reorder.nextUp
+  const unattended =
+    next === null
+      ? ''
+      : ` Unattended mode starts Ready from the top, so it would now start ${next.after === null ? 'nothing' : `#${next.after}`} next${next.before === null ? '' : ` instead of #${next.before}`}.`
+  return `Reordered ${COLUMN_LABEL[reorder.column]} in ${workspace}: moved ${moved} ${placementText(reorder.placement)}.${unattended} The user can Undo it. Tell the user the new order.`
+}
+
 /** How far back request_messages_back may reach. */
 export const MAX_MESSAGES_BACK = 5
 
@@ -140,6 +162,14 @@ export interface OrchestratorDeps {
   ) => Promise<{ edit: TicketEdit; title: string }>
   /** Every edit the orchestrator made, oldest first, for the thread's receipts. */
   edits: () => Promise<TicketEdit[]>
+  /**
+   * Reorders Backlog or Ready as the input says: all of it or none, emitting board.changed. Throws an Error with the reason
+   * for a ticket that isn't in the column, an unknown or doubled number or a bad place. Returns the reorder (the record Undo
+   * uses), or null when the column was already in that order and nothing was changed.
+   */
+  reorderTickets: (ws: Workspace, input: ReorderInput, ctx: { orchestratorRunId: string }) => Promise<TicketReorder | null>
+  /** Every reorder the orchestrator made, oldest first, for the thread's receipts. */
+  reorders: () => Promise<TicketReorder[]>
   /** The ticket with this number in the workspace, or null; checks the blockers a draft names. */
   ticketByNumber?: (workspaceId: string, number: number) => Promise<Ticket | null>
   /** The workspace's presets and Change lineup, to resolve a draft's or an edit's `preset`; without it a preset is refused. */
@@ -248,7 +278,7 @@ function errorText(err: unknown): string {
  * The one orchestrator session of this data home. It starts on the first message, stays live between messages,
  * and after a restart the next message resumes it by session id (or, when that fails, starts a fresh one from a
  * digest of the conversation). It never touches the board or unattended mode, and touches tickets only to create
- * them in a Backlog when the user asks (create_tickets) and to edit ones that haven't started (update_ticket).
+ * them in a Backlog when the user asks (create_tickets) to edit ones that haven't started (update_ticket) and to reorder Backlog or Ready when the user asks (reorder_tickets).
  */
 export class OrchestratorSession {
   private status: OrchestratorStatus = 'idle'
@@ -277,6 +307,7 @@ export class OrchestratorSession {
       events,
       proposals: await this.deps.proposals.list(),
       edits: await this.deps.edits(),
+      reorders: await this.deps.reorders(),
       queue: this.queueView()
     }
   }
@@ -870,6 +901,36 @@ export class OrchestratorSession {
   }
 
   /**
+   * reorder_tickets: reorders Backlog or Ready at once, with no card, and puts a receipt (with Undo) in the thread. Only
+   * the order changes. Everything is checked first: a refused call changes nothing, and the orchestrator is told why.
+   */
+  private async reorderNow(input: unknown): Promise<string> {
+    const live = this.live
+    const turn = this.turn
+    if (!live || turn === null) return NO_TURN_MESSAGE
+    if (turn.kind !== 'user') return WAKE_REORDER_MESSAGE
+    const { workspace: ref, rest } = splitWorkspace(input)
+    const target = resolveTargetWorkspace(await this.deps.workspaces(), ref)
+    if (!target.ok) return `${target.text} Nothing was changed.`
+    let parsed: ReorderInput
+    try {
+      parsed = parseReorderInput(rest)
+    } catch (err) {
+      if (err instanceof ProposalInvalid) return `Invalid: ${err.message}. Nothing was changed; fix it and try again.`
+      throw err
+    }
+    let made: TicketReorder | null
+    try {
+      made = await this.deps.reorderTickets(target.ws, parsed, { orchestratorRunId: live.runId })
+    } catch (err) {
+      return `${errorText(err)}. Nothing was changed.`
+    }
+    if (made === null) return `${COLUMN_LABEL[parsed.column]} in ${target.ws.name} is already in that order; nothing was changed.`
+    await this.record(live.runId, { kind: 'tickets_reordered', reorderId: made.id, workspaceId: target.ws.id, workspace: target.ws.name, column: made.column })
+    return reorderedText(target.ws.name, made)
+  }
+
+  /**
    * Every open workspace's repo, ticket folders and attachments folder: the whole folder, not each ticket's, because
    * tickets start, finish and gain images while the session runs. The folders exist up front because the CLI may skip a
    * folder it cannot find. Nothing else of Mainbus's data is readable.
@@ -960,6 +1021,7 @@ export class OrchestratorSession {
         ...this.deps.readTools,
         createTickets: (a) => this.createNow(a),
         updateTicket: (a) => this.updateNow(a),
+        reorderTickets: (a) => this.reorderNow(a),
         proposeCreateTickets: (a) => this.propose('create_tickets', a),
         proposeStart: (a) => this.propose('start_lineup', a),
         proposePause: (a) => this.propose('pause', a),

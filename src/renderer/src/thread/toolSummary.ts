@@ -65,7 +65,9 @@ export function summariseTools(calls: { name: string; input?: unknown }[]): stri
                     ? 'create'
                     : bare === 'update_ticket'
                       ? 'edit'
-                      : 'other'
+                      : bare === 'reorder_tickets'
+                        ? 'reorder'
+                        : 'other'
     if (kind === 'write') {
       const path = pathOf(input)
       if (path === null) unnamedEdits++
@@ -104,6 +106,8 @@ export function summariseTools(calls: { name: string; input?: unknown }[]): stri
         return 'created tickets'
       case 'edit':
         return n === 1 ? 'edited a ticket' : 'edited tickets'
+      case 'reorder':
+        return 'reordered tickets'
       default:
         return `used ${plural(n, 'tool', 'tools')}`
     }

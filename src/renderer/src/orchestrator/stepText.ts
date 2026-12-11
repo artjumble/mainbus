@@ -54,6 +54,8 @@ export function stepText(name: string, input: unknown): string {
     }
     case 'update_ticket':
       return 'Edited a ticket'
+    case 'reorder_tickets':
+      return 'Reordered tickets'
     default:
       if (bare.startsWith('propose_')) return 'Made a proposal'
       if (bare === 'get_ticket' || bare === 'list_tickets' || bare === 'list_workspaces' || bare === 'get_run_status' || bare === 'get_recent_events' || bare === 'list_pending_decisions' || bare === 'get_time_report') {

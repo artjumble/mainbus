@@ -17,6 +17,7 @@ import { createProposalRepo, type ProposalRepo } from './proposals'
 import { createRunRepo, type RunRepo } from './runs'
 import { createSettingsRepo, type SettingsRepo } from './settings'
 import { createTicketEditRepo, type TicketEditRepo } from './ticketEdits'
+import { createTicketReorderRepo, type TicketReorderRepo } from './ticketReorders'
 import { createStuckRepo, type StuckRepo } from './stuck'
 import { createTicketDeletionRepo, type TicketDeletionRepo } from './ticketDeletion'
 import { createTicketRepo, type TicketRepo } from './tickets'
@@ -32,6 +33,7 @@ export interface Repos {
   archive: ArchiveRepo
   autoApprovals: AutoApprovalRepo
   ticketEdits: TicketEditRepo
+  ticketReorders: TicketReorderRepo
   attachments: AttachmentRepo
   allowRules: AllowRuleRepo
   runs: RunRepo
@@ -60,6 +62,7 @@ export function createRepos(db: Db, now: () => Date): Repos {
     archive: createArchiveRepo(db, now),
     autoApprovals: createAutoApprovalRepo(db, now),
     ticketEdits: createTicketEditRepo(db, now, tickets),
+    ticketReorders: createTicketReorderRepo(db, now),
     attachments: createAttachmentRepo(db, now),
     allowRules: createAllowRuleRepo(db),
     runs: createRunRepo(db, now),

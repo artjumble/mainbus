@@ -61,3 +61,41 @@ export function placement(column: { id: string; rank: number }[], movingId: stri
 export function boardLane(column: Column): Column {
   return column === 'needs_you' ? 'in_progress' : column
 }
+
+export type BlockPlace = { at: 'top' } | { at: 'bottom' } | { at: 'before'; id: string } | { at: 'after'; id: string }
+
+/**
+ * Where a block of tickets goes among `column` (the column's tickets in order): `ids`, in the order given, at the top, at
+ * the bottom, or just before or after the `id` ticket. The other tickets keep their order. `ranks` are the new ranks of the
+ * block's tickets only, unless no rank fits between the neighbours: then the whole new order is renumbered 1..n.
+ */
+export function blockPlacement(
+  column: { id: string; rank: number }[],
+  ids: string[],
+  place: BlockPlace
+): { order: string[]; ranks: { id: string; rank: number }[] } {
+  const inColumn = new Set(column.map((t) => t.id))
+  if (new Set(ids).size !== ids.length) throw new Error('A ticket is named twice')
+  for (const id of ids) if (!inColumn.has(id)) throw new Error(`That ticket isn't in the column: ${id}`)
+  const moving = new Set(ids)
+  const others = column.filter((t) => !moving.has(t.id))
+  let i: number
+  if (place.at === 'top') i = 0
+  else if (place.at === 'bottom') i = others.length
+  else {
+    if (moving.has(place.id)) throw new Error('A block cannot be placed next to one of its own tickets')
+    const at = others.findIndex((t) => t.id === place.id)
+    if (at < 0) throw new Error(`That ticket isn't in the column: ${place.id}`)
+    i = place.at === 'before' ? at : at + 1
+  }
+  const order = [...others.slice(0, i).map((t) => t.id), ...ids, ...others.slice(i).map((t) => t.id)]
+  const k = ids.length
+  const prev = i > 0 ? others[i - 1]!.rank : null
+  const next = i < others.length ? others[i]!.rank : null
+  const rankAt = (j: number): number =>
+    prev === null && next === null ? j + 1 : prev === null ? next! - k + j : next === null ? prev + 1 + j : prev + ((next - prev) * (j + 1)) / (k + 1)
+  const ranks = ids.map((id, j) => ({ id, rank: rankAt(j) }))
+  const inside = ranks.every((r, j) => (j === 0 || r.rank > ranks[j - 1]!.rank) && (prev === null || r.rank > prev) && (next === null || r.rank < next))
+  if (inside) return { order, ranks }
+  return { order, ranks: order.map((id, j) => ({ id, rank: j + 1 })) }
+}
