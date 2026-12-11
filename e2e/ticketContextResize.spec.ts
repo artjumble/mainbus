@@ -62,7 +62,21 @@ test('dragging the ticket view handle widens the summary column; the width survi
     expect(gutter.x + gutter.width).toBeLessThanOrEqual(column.x + 1)
 
     const box = (await separator.boundingBox())!
-    expect(box.width).toBeGreaterThanOrEqual(44)
+    expect(box.width).toBeCloseTo(8, 0)
+    // Its 12 px hit area starts at the gutter's left edge and reaches 4 px into the summary column, short of its controls.
+    expect(await page.evaluate(([px, py]) => document.elementFromPoint(px, py)?.getAttribute('role'), [box.x + 10, box.y + 40])).toBe('separator')
+    // No control in either column sits under the hit area: the left edge of each one's 44 px target hits the control itself.
+    const covered = await page.evaluate(() => {
+      const out: string[] = []
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>('#ticket-details button, #ticket-details textarea, #ticket-details input, #ticket-details a[href], [role="tab"], textarea'))) {
+        const r = el.getBoundingClientRect()
+        if (r.width === 0 || r.height === 0 || getComputedStyle(el).visibility === 'hidden') continue
+        const hit = document.elementFromPoint(r.left - Math.max(0, (44 - r.width) / 2) + 1, r.top + r.height / 2)
+        if (hit && hit.getAttribute('role') === 'separator') out.push(el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 30) ?? el.tagName)
+      }
+      return out
+    })
+    expect(covered).toEqual([])
     const x = box.x + box.width / 2
     const y = box.y + box.height / 2
     await page.mouse.move(x, y)

@@ -17,8 +17,8 @@ test('ignores bad values and raises small ones to the minimum', () => {
   expect(readContextWidth()).toBe(380)
 })
 
-test('the maximum leaves 360 px for the conversation beside the 44 px handle, never below 380', () => {
-  expect([600, 800, 1000, 1600].map(maxContextWidth)).toEqual([380, 396, 596, 1196])
-  expect(clampContextWidth(900, 1000)).toBe(596)
+test('the maximum leaves 360 px for the conversation beside the 8 px handle, never below 380', () => {
+  expect([600, 800, 1000, 1600].map(maxContextWidth)).toEqual([380, 432, 632, 1232])
+  expect(clampContextWidth(900, 1000)).toBe(632)
   expect(clampContextWidth(100, 1000)).toBe(380)
 })

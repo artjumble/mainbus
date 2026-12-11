@@ -6,7 +6,7 @@
 export const MIN_CONTEXT_WIDTH = 380
 export const DEFAULT_CONTEXT_WIDTH = 380
 /** The handle's gutter between the columns. */
-export const HANDLE_GUTTER = 44
+export const HANDLE_GUTTER = 8
 /** The room the conversation side keeps. */
 export const MIN_CONVERSATION_WIDTH = 360
 const KEY = 'mainbus.ticketContextWidth'
