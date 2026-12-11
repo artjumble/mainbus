@@ -83,3 +83,23 @@
 .option {
   min-height: 44px;
 }
+
+/* A segmented control reads from the semantic tokens in every theme: Mantine's own dark-1 label on dark-5 misses 4.5:1 in night-owl. */
+.segmentedRoot {
+  background-color: var(--mainbus-surface-sunken);
+}
+
+.segmentedIndicator {
+  background-color: var(--mainbus-surface);
+}
+
+.segmentedLabel {
+  color: var(--mainbus-text-muted);
+  /* No fade: a theme change or a click would leave the label mid-blend, under 4.5:1, for 200 ms. */
+  transition: none;
+}
+
+.segmentedLabel:not([data-disabled]):hover,
+.segmentedLabel[data-active] {
+  color: var(--mainbus-text-strong);
+}

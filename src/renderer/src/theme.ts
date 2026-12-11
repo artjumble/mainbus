@@ -15,6 +15,7 @@ import {
   Popover,
   Checkbox,
   Radio,
+  SegmentedControl,
   Switch,
   Tabs,
   Tooltip,
@@ -542,6 +543,9 @@ function mantineTheme(def: ThemeDef, scheme: ThemeScheme): MantineThemeOverride 
       Menu: Menu.extend({ classNames: { item: targets.menuItem }, styles: { dropdown: { '--menu-item-hover': 'var(--mainbus-menu-item-hover)' } } }),
       Loader: Loader.extend({ classNames: { root: targets.loader } }),
       Modal: Modal.extend({ defaultProps: dialog }),
+      SegmentedControl: SegmentedControl.extend({
+        classNames: { root: targets.segmentedRoot, indicator: targets.segmentedIndicator, label: targets.segmentedLabel }
+      }),
       Tabs: Tabs.extend({ classNames: { tab: targets.tab } }),
       // A choice's label is what a click on it toggles, so the label itself is 44 px tall, and its rows 44 px apart, and the box is lined up with the label's first line.
       Checkbox: Checkbox.extend({ classNames: { root: targets.choice, label: targets.choiceLabel, inner: targets.checkboxBox } }),

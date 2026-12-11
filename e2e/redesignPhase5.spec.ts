@@ -74,8 +74,7 @@ test('the orchestrator chat: folded work, summarized history, links, chips, wide
         const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
         expect(over, where).toBe(0)
         await expect(panel.getByRole('button', { name: 'Show full answer' }), where).toBeVisible()
-        // The board's own segmented control fails contrast in night-owl (not this phase's), so axe reads the light theme.
-        if (theme === 'light') await expectNoAxeViolations(page, where)
+        await expectNoAxeViolations(page, where)
       }
     }
 
