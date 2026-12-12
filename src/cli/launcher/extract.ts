@@ -1,5 +1,6 @@
 // Verifies an app.tar.gz against its pinned SHA-256 and unpacks it into `<home>/app/<version>`.
 import { execFile } from 'node:child_process'
+import { NPM_PACKAGE } from '../../shared/npmPackage'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -130,7 +131,7 @@ async function unpack(options: ExtractOptions, archive: string, from: string): P
   if (actual !== sha256) {
     throw new Error(
       `${from} doesn't match its pinned SHA-256 (expected ${sha256}, got ${actual}). ` +
-        'Reinstall with `npm i -g mainbus`.'
+        `Reinstall with \`npm i -g ${NPM_PACKAGE}\`.`
     )
   }
   // Another launch may have finished while this one was hashing.

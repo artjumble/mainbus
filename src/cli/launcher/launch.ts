@@ -4,6 +4,7 @@ import { spawn, type SpawnOptions } from 'node:child_process'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
+import { NPM_PACKAGE } from '../../shared/npmPackage'
 import { terminalHints } from '../../shared/setupChecklist'
 import { download, GITHUB_RELEASES, releaseUrl, type ReleaseSource } from './download'
 import { ensureExtracted, type Downloaded } from './extract'
@@ -44,7 +45,7 @@ function platformArchive(host: Host, name: string, version: string): string | nu
   }
   const found = readManifest<{ version?: string }>(manifestPath).version
   if (found !== version) {
-    throw new Error(`${name} is version ${found}, but mainbus is ${version}. Reinstall with \`npm i -g mainbus@${version}\`.`)
+    throw new Error(`${name} is version ${found}, but ${NPM_PACKAGE} is ${version}. Reinstall with \`npm i -g ${NPM_PACKAGE}@${version}\`.`)
   }
   return path.join(path.dirname(manifestPath), 'app.tar.gz')
 }
@@ -59,7 +60,7 @@ async function releaseArchive(
 ): Promise<Downloaded> {
   const optOut = host.env.MAINBUS_NO_DOWNLOAD
   const missing = `${name}, the package with the app for ${key}, isn't installed`
-  const reinstall = `Reinstall with \`npm i -g mainbus@${version}\``
+  const reinstall = `Reinstall with \`npm i -g ${NPM_PACKAGE}@${version}\``
   if (optOut && optOut !== '0') {
     throw new Error(
       `${missing}, and MAINBUS_NO_DOWNLOAD is set, so the app isn't downloaded from GitHub. ${reinstall}, ` +

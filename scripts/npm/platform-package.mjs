@@ -1,4 +1,4 @@
-// Turns electron-builder's unpacked output into the @mainbus/<os>-<arch> npm package: the app as app.tar.gz, its
+// Turns electron-builder's unpacked output into the @artjumble/mainbus-<os>-<arch> npm package: the app as app.tar.gz, its
 // SHA-256, the packed tarball and meta.json. It also runs `npm publish --dry-run`; nothing is published.
 //
 //   node scripts/npm/platform-package.mjs --key win32-x64 --source dist/win-unpacked [--out dist/npm/win32-x64]
@@ -33,10 +33,10 @@ const LAYOUT = {
 main(async () => {
   const { key, source: from, out: to } = parseArgs(process.argv.slice(2))
   const manifest = readJson(path.join(launcherDir, 'package.json'))
-  const keys = Object.keys(manifest.optionalDependencies).map((name) => name.replace('@mainbus/', ''))
+  const keys = Object.keys(manifest.optionalDependencies).map((name) => name.replace(`${manifest.name}-`, ''))
   if (!keys.includes(key)) throw new Error(`--key must be one of ${keys.join(', ')}, not ${key}`)
   const { version } = readJson(path.join(root, 'package.json'))
-  const name = `@mainbus/${key}`
+  const name = `${manifest.name}-${key}`
   if (manifest.version !== version || manifest.optionalDependencies[name] !== version) {
     throw new Error(`packaging/npm/package.json is out of step with the app's version ${version}`)
   }
@@ -70,7 +70,7 @@ main(async () => {
   writeJson(path.join(out, 'package.json'), {
     name,
     version,
-    description: `The Mainbus app for ${key}, installed by the mainbus package`,
+    description: `The Mainbus app for ${key}, installed by the ${manifest.name} package`,
     license: 'MIT',
     repository: manifest.repository,
     homepage: manifest.homepage,
@@ -90,7 +90,7 @@ main(async () => {
     sha256,
     unpackedBytes: folderBytes(os === 'darwin' ? path.join(source, layout.member) : source),
     archiveBytes: fs.statSync(archive).size,
-    tarball: packed.filename.replace('@', '').replace('/', '-'),
+    tarball: packed.filename,
     tarballBytes: packed.size,
     npmUnpackedSize: packed.unpackedSize
   }

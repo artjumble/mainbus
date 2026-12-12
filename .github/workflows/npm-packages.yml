@@ -1,5 +1,6 @@
-# Builds the npm packages: one @mainbus/<os>-<arch> package per platform, holding the built app, and the `mainbus`
-# package with their SHA-256s pinned. Then installs and launches each on a clean runner. Nothing is published.
+# Builds the npm packages: one @artjumble/mainbus-<os>-<arch> package per platform, holding the built app, and the
+# @artjumble/mainbus package with their SHA-256s pinned, plus the files of the GitHub release. Then installs and launches
+# each on a clean runner. Nothing is published here; release.yml publishes.
 #
 # Started by hand (sign defaults to true: the Mac app is Developer ID signed and notarized, from the protected
 # `release` environment), called by another workflow, or by a pull request that touches the packaging, where the Mac
@@ -13,17 +14,27 @@ on:
         description: Sign and notarize the macOS app (needs the release environment)
         type: boolean
         default: true
+      installers:
+        description: Also make the macOS dmg and zip (only with sign)
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       sign:
         description: Sign and notarize the macOS app (needs the release environment)
         type: boolean
         default: true
+      installers:
+        description: Also make the macOS dmg and zip (only with sign)
+        type: boolean
+        default: false
   pull_request:
     paths:
       - .github/workflows/npm-packages.yml
       - packaging/npm/**
       - scripts/npm/**
+      - scripts/ci/check-mac-release.sh
+      - .github/workflows/release.yml
       - scripts/build-npm.mjs
       - src/cli/launcher/**
       - vite.launcher.config.ts
@@ -112,12 +123,49 @@ jobs:
           APP_BUILDER_TMP_DIR: ${{ runner.temp }}/electron-builder
         run: |
           mkdir -p "$APP_BUILDER_TMP_DIR"
-          pnpm exec electron-builder --config electron-builder.release.yml ${{ matrix.target }} --publish never
+          target="${{ matrix.target }}"
+          # dmg and zip builds leave the same dist/mac-arm64/Mainbus.app, so npm and the installers get one signed app.
+          if [ "${{ inputs.installers }}" = "true" ]; then target="--mac dmg zip --arm64"; fi
+          pnpm exec electron-builder --config electron-builder.release.yml $target --publish never
           app=dist/mac-arm64/Mainbus.app
           codesign --verify --deep --strict --verbose=2 "$app"
           codesign -dvv "$app" 2> "$RUNNER_TEMP/codesign.txt"
           grep -q 'Authority=Developer ID Application:' "$RUNNER_TEMP/codesign.txt"
           xcrun stapler validate "$app"
+
+      # electron-builder notarizes and staples the app, but only signs the dmg.
+      - name: Notarize and staple the dmg
+        if: matrix.key == 'darwin-arm64' && inputs.sign && inputs.installers
+        env:
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          dmg=$(ls dist/*.dmg | head -n 1)
+          xcrun notarytool submit "$dmg" --key "$RUNNER_TEMP/AuthKey.p8" --key-id "$APPLE_API_KEY_ID" \
+            --issuer "$APPLE_API_ISSUER" --wait --output-format json > "$RUNNER_TEMP/notary.json" || true
+          # A rejection exits non-zero; the status check below prints the log and fails the step.
+          status=$(node -p "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).status" "$RUNNER_TEMP/notary.json")
+          if [ "$status" != "Accepted" ]; then
+            id=$(node -p "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).id" "$RUNNER_TEMP/notary.json")
+            echo "Notarization status: $status"
+            xcrun notarytool log "$id" --key "$RUNNER_TEMP/AuthKey.p8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER" || true
+            exit 1
+          fi
+          xcrun stapler staple "$dmg"
+
+      - name: Check the signed app and installers
+        if: matrix.key == 'darwin-arm64' && inputs.sign && inputs.installers
+        run: sh scripts/ci/check-mac-release.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.key == 'darwin-arm64' && inputs.sign && inputs.installers
+        with:
+          name: mac-installers
+          path: |
+            dist/*.dmg
+            dist/*.zip
+          if-no-files-found: error
+          compression-level: 0
 
       # Windows is built unsigned: there is no Windows code-signing certificate or signing service, so antivirus
       # may flag the exe. The Mac build without signing is ad-hoc signed, as in CI. Linux has no signing.
@@ -199,6 +247,48 @@ jobs:
           name: npm-package-mainbus
           path: dist/npm/mainbus/
           if-no-files-found: error
+
+  # The GitHub release's files, out of the packed packages, so that a pull request already proves the names and hashes.
+  assets:
+    name: Release assets
+    needs: launcher
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/npm
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: npm-package-*
+          path: ${{ runner.temp }}/packages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: npm-meta-*
+          path: ${{ runner.temp }}/packages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.sign && inputs.installers
+        with:
+          name: mac-installers
+          path: ${{ runner.temp }}/installers
+      - name: Make the release files
+        env:
+          INSTALLERS: ${{ inputs.sign && inputs.installers }}
+        run: |
+          include=()
+          if [ "$INSTALLERS" = "true" ]; then include=(--include "$RUNNER_TEMP/installers"); fi
+          node scripts/npm/release-assets.mjs --dir "$RUNNER_TEMP/packages" --out "$RUNNER_TEMP/release-assets" "${include[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets
+          path: ${{ runner.temp }}/release-assets/
+          if-no-files-found: error
+          compression-level: 0
 
   # A clean runner for each platform: no pnpm and no node_modules, only Node, npm and the packed packages.
   smoke:

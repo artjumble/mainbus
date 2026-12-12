@@ -1,5 +1,6 @@
 import { Alert, CloseButton, Code, Group, Text } from '@mantine/core'
 import type { ReactElement } from 'react'
+import { NPM_PACKAGE } from '../../shared/npmPackage'
 import { invoke } from './api'
 import { showError } from './notify'
 import { useMainbus } from './store'
@@ -21,8 +22,8 @@ export function UpdateBanner(): ReactElement {
         <Alert color="gray" variant="light" radius={0} py="xs">
           <Group justify="space-between" wrap="nowrap">
             <Text size="sm">
-              Mainbus {available.latest} is available (you have {available.current}). Update with <Code>npm i -g mainbus@latest</Code>, or run{' '}
-              <Code>npx mainbus@latest</Code>.
+              Mainbus {available.latest} is available (you have {available.current}). Update with <Code>npm i -g {NPM_PACKAGE}@latest</Code>, or run{' '}
+              <Code>npx {NPM_PACKAGE}@latest</Code>.
             </Text>
             <CloseButton size="lg" aria-label="Dismiss the update notice" onClick={() => dismiss(available.latest)} />
           </Group>

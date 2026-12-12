@@ -1,11 +1,12 @@
 // Tells an npm install that a newer version is out. It asks the npm registry at most once a day and keeps what
 // it answered; it downloads nothing and touches no files. npm is the only way to update.
 import type { UpdateState } from '../../shared/domain'
+import { NPM_PACKAGE } from '../../shared/npmPackage'
 import { compareVersions, isSemver } from '../../shared/semver'
 import { MAX_TIMER_MS, type Clock } from '../holds/clock'
 import type { SettingsRepo } from '../store/settings'
 
-export const LATEST_URL = 'https://registry.npmjs.org/mainbus/latest'
+export const LATEST_URL = `https://registry.npmjs.org/${NPM_PACKAGE.replace('/', '%2F')}/latest`
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const TIMEOUT_MS = 10_000

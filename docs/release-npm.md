@@ -1,20 +1,20 @@
 # The npm packages
 
-For maintainers. The **npm packages** workflow (`.github/workflows/npm-packages.yml`) builds what `npm i -g mainbus` installs. It doesn't publish anything yet.
+For maintainers. The **npm packages** workflow (`.github/workflows/npm-packages.yml`) builds what `npm i -g @artjumble/mainbus` installs. It doesn't publish anything: the **Release** workflow calls it and publishes (see [release.md](release.md)).
 
 ## What it builds
 
-- `@mainbus/win32-x64`, `@mainbus/darwin-arm64` and `@mainbus/linux-x64`: each holds the built app as one `app.tar.gz`, with Electron's and Chromium's license files in it (on macOS inside `Mainbus.app/Contents/Resources`). No install scripts.
-- `mainbus`: the launcher and the CLI, with each archive's SHA-256 pinned in its `package.json`.
+- `@artjumble/mainbus-win32-x64`, `@artjumble/mainbus-darwin-arm64` and `@artjumble/mainbus-linux-x64`: each holds the built app as one `app.tar.gz`, with Electron's and Chromium's license files in it (on macOS inside `Mainbus.app/Contents/Resources`). No install scripts.
+- `@artjumble/mainbus`: the launcher and the CLI, with each archive's SHA-256 pinned in its `package.json`.
 
-The jobs: `platform` builds and packs each platform package on its own OS, `launcher` packs `mainbus`, and `smoke` installs both from a local registry on a clean runner, launches the app and checks that the installed CLI reaches it. Every package also passes `npm publish --dry-run`. Sizes are in each job's summary.
+The jobs: `platform` builds and packs each platform package on its own OS, `launcher` packs `@artjumble/mainbus`, `assets` makes the GitHub release's files out of the packed tarballs (`mainbus-app-<os>-<arch>.tar.gz` and `SHASUMS256.txt`), and `smoke` installs both from a local registry on a clean runner, launches the app and checks that the installed CLI reaches it. Every package also passes `npm publish --dry-run`. Sizes are in each job's summary.
 
-Artifacts: `npm-package-<os>-<arch>` and `npm-package-mainbus` hold the tarballs; `npm-meta-<os>-<arch>` holds the `package.json`, `meta.json` (sizes and hash) and `app.tar.gz.sha256`.
+Artifacts: `npm-package-<os>-<arch>` and `npm-package-mainbus` hold the tarballs; `npm-meta-<os>-<arch>` holds the `package.json`, `meta.json` (sizes and hash) and `app.tar.gz.sha256`. `release-assets` holds the release's files; with `installers`, `mac-installers` holds the dmg and zip.
 
 ## When it runs
 
 - By hand: **Actions > npm packages > Run workflow**. `sign` is on by default.
-- From another workflow (`workflow_call`), for publishing.
+- From the Release workflow (`workflow_call`), with `sign` and `installers` on.
 - On a pull request that changes the packaging. The Mac app is then ad-hoc signed and no secrets are used.
 
 ## Signing

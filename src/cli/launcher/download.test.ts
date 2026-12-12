@@ -72,7 +72,7 @@ beforeEach(async () => {
   // A `mainbus` package without its platform package.
   const root = path.join(tmp, 'package')
   fs.mkdirSync(root)
-  const manifest = { name: 'mainbus', version: '1.2.3', mainbus: { sha256: { [KEY]: sha256(file) } } }
+  const manifest = { name: '@artjumble/mainbus', version: '1.2.3', mainbus: { sha256: { [KEY]: sha256(file) } } }
   fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify(manifest))
 
   answerGithub = (_url, response) => redirect(response, `${assets.origin}/signed?token=1`)
@@ -164,7 +164,7 @@ it('honors MAINBUS_NO_DOWNLOAD with a clear message and no request', async () =>
   const { code, errors } = await launch({ MAINBUS_NO_DOWNLOAD: '1' })
   expect(code).toBe(2)
   expect(errors).toContain("MAINBUS_NO_DOWNLOAD is set, so the app isn't downloaded from GitHub")
-  expect(errors).toContain('npm i -g mainbus@1.2.3')
+  expect(errors).toContain('npm i -g @artjumble/mainbus@1.2.3')
   expect(github.requests).toEqual([])
   expectNothing()
 })

@@ -37,39 +37,76 @@ describe('the build configurations', () => {
   })
 })
 
-describe('.github/workflows/release-mac.yml', () => {
-  const wf = read('.github', 'workflows', 'release-mac.yml')
+// The release is release.yml, which builds through npm-packages.yml.
+const workflow = (name: string) => read('.github', 'workflows', name).replace(/\r\n/g, '\n')
+
+/** A workflow's jobs, by name, as text. */
+function jobs(wf: string): Map<string, string> {
+  const parts = wf.slice(wf.indexOf('\njobs:\n')).split(/^ {2}([a-z-]+):$/m)
+  return new Map(parts.slice(1).flatMap((part, i) => (i % 2 === 0 ? [[part, parts[i + 2]] as [string, string]] : [])))
+}
+
+describe.each(['release.yml', 'npm-packages.yml'])('.github/workflows/%s', (name) => {
+  const wf = workflow(name)
   const lines = wf.split('\n')
 
-  test('runs only by hand, in the release environment', () => {
-    expect(wf).toMatch(/^on:\s+workflow_dispatch:/m)
-    for (const trigger of ['pull_request', 'pull_request_target', 'push:', 'schedule:', 'workflow_run']) {
-      expect(wf, trigger).not.toContain(trigger)
-    }
-    expect(wf).toMatch(/^ {4}environment: release$/m)
-  })
-
   test('pins every action to a full commit SHA', () => {
-    const uses = lines.filter((l) => /^\s*-?\s*uses:/.test(l))
+    const uses = lines.filter((l) => /^\s*-?\s*uses:/.test(l) && !l.includes('uses: ./'))
     expect(uses.length).toBeGreaterThan(0)
     for (const l of uses) expect(l).toMatch(/@[0-9a-f]{40}\b/)
   })
 
-  test('secrets appear only as env values, never inline in a command', () => {
-    const withSecret = lines.filter((l) => l.includes('${{ secrets.'))
-    expect(withSecret.length).toBeGreaterThan(0)
-    for (const l of withSecret) expect(l).toMatch(/^\s+[A-Z0-9_]+: \$\{\{ secrets\.[A-Z0-9_]+ \}\}\s*$/)
-  })
-
-  test('has no debug output that could print a secret', () => {
-    for (const l of lines) {
-      expect(l).not.toMatch(/set -\w*x|DEBUG:|ACTIONS_STEP_DEBUG/)
+  test('secrets appear only as env values, in jobs of the release environment', () => {
+    for (const l of lines.filter((l) => l.includes('${{ secrets.'))) {
+      expect(l).toMatch(/^\s+[A-Z0-9_]+: \$\{\{ secrets\.[A-Z0-9_]+ \}\}\s*$/)
+    }
+    for (const [job, body] of jobs(wf)) {
+      if (body.includes('${{ secrets.')) expect(body, job).toMatch(/^ {4}environment: .*release/m)
     }
   })
 
+  test('has no debug output that could print a secret, and no npm token', () => {
+    for (const l of lines) expect(l).not.toMatch(/set -\w*x|DEBUG:|ACTIONS_STEP_DEBUG|NODE_AUTH_TOKEN|NPM_TOKEN/)
+  })
+})
+
+describe('the signed macOS build', () => {
+  const wf = workflow('npm-packages.yml')
+
   test('always removes the key file at the end', () => {
-    const i = wf.lastIndexOf('if: always()')
+    const i = wf.indexOf('rm -f "$RUNNER_TEMP/AuthKey.p8"')
     expect(i).toBeGreaterThan(0)
-    expect(wf.slice(i)).toContain('rm -f "$RUNNER_TEMP/AuthKey.p8"')
+    expect(wf.slice(0, i).lastIndexOf('if: always()')).toBeGreaterThan(wf.slice(0, i).lastIndexOf('- name: Make the npm package'))
+  })
+
+  test('notarizes the dmg and checks the app, the dmg and the zip', () => {
+    expect(wf).toContain('xcrun notarytool submit "$dmg"')
+    expect(wf).toContain('sh scripts/ci/check-mac-release.sh')
+    const checks = read('scripts', 'ci', 'check-mac-release.sh')
+    for (const wanted of ['codesign --verify', 'Developer ID Application', 'spctl', 'stapler validate "$dmg"', 'ditto -x -k', 'check-stable-mac.sh']) {
+      expect(checks, wanted).toContain(wanted)
+    }
+  })
+})
+
+describe('the release workflow', () => {
+  const wf = workflow('release.yml')
+  const all = jobs(wf)
+
+  test('starts from a version tag, or by hand as a dry run', () => {
+    expect(wf).toMatch(/^on:\n {2}push:\n {4}tags: \['v\*'\]\n {2}workflow_dispatch:\n/m)
+    expect(wf).toMatch(/^permissions: \{\}$/m)
+    expect(all.get('publish')).toContain("if: github.event_name == 'push'")
+    expect(all.get('release')).toContain('--draft')
+    expect(all.get('packages')).toContain('sign: true')
+    expect(all.get('packages')).toContain('installers: true')
+  })
+
+  test('publishes with trusted publishing, only from the job in the release environment', () => {
+    const publish = all.get('publish')!
+    expect(publish).toMatch(/^ {4}environment: release$/m)
+    expect(publish).toMatch(/^ {6}id-token: write$/m)
+    expect(publish).toContain('node scripts/npm/publish.mjs')
+    expect([...wf.matchAll(/id-token: write/g)]).toHaveLength(1)
   })
 })
