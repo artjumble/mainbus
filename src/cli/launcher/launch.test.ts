@@ -85,7 +85,7 @@ it.each<[string, SetupCheck, string[]]>([
   install()
   const host = testHost(tmp)
   const preflight: Preflight = async () => check
-  expect(await launchApp(host, [], start, preflight)).toBe(0)
+  expect(await launchApp(host, [], start, undefined, preflight)).toBe(0)
   expect(started).toHaveLength(1)
   expect(host.printed.slice(1)).toEqual(hints.length > 0 ? ['Before Mainbus can run agents:', ...hints] : [])
 })
@@ -93,7 +93,7 @@ it.each<[string, SetupCheck, string[]]>([
 it('starts the app and says nothing when the setup check fails', async () => {
   install()
   const host = testHost(tmp)
-  expect(await launchApp(host, [], start, async () => Promise.reject(new Error('boom')))).toBe(0)
+  expect(await launchApp(host, [], start, undefined, async () => Promise.reject(new Error('boom')))).toBe(0)
   expect(started).toHaveLength(1)
   expect(host.printed).toHaveLength(1)
   expect(host.errors).toEqual([])
@@ -107,7 +107,12 @@ it('returns 2 when the app cannot be started', async () => {
 })
 
 it.each<[string, Parameters<typeof install>[0], Parameters<typeof testHost>[1], string]>([
-  ['the platform package is missing', { withPlatform: false }, {}, `@mainbus/${KEY}, the package with the app for ${KEY}, isn't installed`],
+  [
+    'the platform package is missing and downloads are off',
+    { withPlatform: false },
+    { env: { DISPLAY: ':99', MAINBUS_NO_DOWNLOAD: '1', MAINBUS_HOME: 'home' } },
+    `@mainbus/${KEY}, the package with the app for ${KEY}, isn't installed, and MAINBUS_NO_DOWNLOAD is set`
+  ],
   ['there is no pinned hash', { pin: false }, {}, `no pinned SHA-256 for ${KEY}`],
   ['the versions differ', { platformVersion: '1.0.0' }, {}, 'is version 1.0.0, but mainbus is 1.2.3'],
   ['the platform has no package', {}, { arch: 'ia32' }, "isn't available for"],

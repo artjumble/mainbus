@@ -26,7 +26,7 @@ it('builds into a launcher that the bin runs', async () => {
 
   // On a CI CPU without a package (an Intel Mac) the launcher stops one step earlier.
   const supported = process.arch === KEY.split('-')[1]
-  const env = { ...process.env, MAINBUS_HOME: path.join(tmp, 'home'), DISPLAY: ':99' }
+  const env = { ...process.env, MAINBUS_HOME: path.join(tmp, 'home'), DISPLAY: ':99', MAINBUS_NO_DOWNLOAD: '1' }
   const run = (...args: string[]) =>
     spawnSync(process.execPath, [path.join(pkg, 'bin', 'mainbus.js'), ...args], { cwd: tmp, env, encoding: 'utf8', windowsHide: true })
 

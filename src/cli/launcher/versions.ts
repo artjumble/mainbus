@@ -13,8 +13,8 @@ export const MARKER = '.mainbus-npm.json'
 /** How many versions stay: the one being launched and the two newest others. */
 const KEPT = 3
 
-/** An extraction in progress, or one that was killed: `<version>.tmp-<pid>`. */
-const TMP = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\.tmp-(\d+)$/
+/** An extraction (`<version>.tmp-<pid>`) or a download (`….download`) in progress, or one that was killed. */
+const TMP = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\.tmp-(\d+)(?:\.download)?$/
 
 export type Remove = (target: string) => void
 
@@ -25,7 +25,7 @@ export function isVersionName(name: string): boolean {
   return isSemver(name) && !TMP.test(name)
 }
 
-/** The pid that was extracting into a tmp folder, or null when the name isn't one. */
+/** The pid that was writing a tmp folder or download, or null when the name isn't one. */
 export function tmpPid(name: string): number | null {
   const match = TMP.exec(name)
   return match ? Number(match[1]) : null

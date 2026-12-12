@@ -1,4 +1,4 @@
-// Verifies a platform package's app.tar.gz against its pinned SHA-256 and unpacks it into `<home>/app/<version>`.
+// Verifies an app.tar.gz against its pinned SHA-256 and unpacks it into `<home>/app/<version>`.
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
@@ -81,10 +81,17 @@ function removeDeadTmp(appRoot: string): void {
   }
 }
 
+/** An archive fetched for this extraction: `file` is deleted afterwards, and `url` is what errors name. */
+export interface Downloaded {
+  file: string
+  url: string
+}
+
 export interface ExtractOptions {
   appRoot: string
   version: string
-  archive: string
+  /** The archive on disk, or how to fetch it, which is only done when there is something to unpack. */
+  archive: string | (() => Promise<Downloaded>)
   /** The archive's pinned SHA-256, in hex. */
   sha256: string
   platform: NodeJS.Platform
@@ -96,17 +103,33 @@ export interface ExtractOptions {
 
 /** The folder of this version's app: the copy already there when it is whole, else a fresh one. */
 export async function ensureExtracted(options: ExtractOptions): Promise<string> {
-  const { appRoot, version, archive, platform, env } = options
+  const { appRoot, version, archive, platform } = options
   const sha256 = options.sha256.toLowerCase()
   const dir = path.join(appRoot, version)
   const intact = () => isIntact(dir, version, sha256, platform)
   removeDeadTmp(appRoot)
   if (intact()) return dir
 
+  if (typeof archive === 'string') return unpack(options, archive, archive)
+  const { file, url } = await archive()
+  try {
+    return await unpack(options, file, url)
+  } finally {
+    removeTree(file)
+  }
+}
+
+/** Checks the archive against its pin and unpacks it; `from` is where it came from. */
+async function unpack(options: ExtractOptions, archive: string, from: string): Promise<string> {
+  const { appRoot, version, platform, env } = options
+  const sha256 = options.sha256.toLowerCase()
+  const dir = path.join(appRoot, version)
+  const intact = () => isIntact(dir, version, sha256, platform)
+
   const actual = await sha256File(archive)
   if (actual !== sha256) {
     throw new Error(
-      `${archive} doesn't match its pinned SHA-256 (expected ${sha256}, got ${actual}). ` +
+      `${from} doesn't match its pinned SHA-256 (expected ${sha256}, got ${actual}). ` +
         'Reinstall with `npm i -g mainbus`.'
     )
   }
@@ -130,10 +153,10 @@ export async function ensureExtracted(options: ExtractOptions): Promise<string> 
     try {
       await (options.runTar ?? runTar)(tarBinary(platform, env), [flags, archive, '-C', tmp])
     } catch (error) {
-      throw new Error(`couldn't unpack ${archive}: ${(error as Error).message}`)
+      throw new Error(`couldn't unpack ${from}: ${(error as Error).message}`)
     }
     if (!fs.existsSync(path.join(tmp, appExecutable(platform)))) {
-      throw new Error(`${archive} doesn't contain ${appExecutable(platform)}`)
+      throw new Error(`${from} doesn't contain ${appExecutable(platform)}`)
     }
     const marker: Marker = { version, sha256, files: listFiles(tmp) }
     fs.writeFileSync(path.join(tmp, MARKER), JSON.stringify(marker))
