@@ -15,6 +15,7 @@ import { SettingsSavedContext } from './SettingsSaved'
 import { ThemeSettings } from './ThemeSettings'
 import { TicketFoldersSettings } from './TicketFoldersSettings'
 import { DeveloperSettings } from './DeveloperSettings'
+import { UpdateSettings } from './UpdateSettings'
 import { VoiceSettings } from './VoiceSettings'
 import { WindowSettings } from './WindowSettings'
 
@@ -50,6 +51,12 @@ function PageBody({ page, developer }: { page: SettingsPage; developer: boolean 
       return (
         <Stack component="section" aria-label="Window and tray">
           <WindowSettings opened />
+        </Stack>
+      )
+    case 'updates':
+      return (
+        <Stack component="section" aria-label="Updates">
+          <UpdateSettings opened />
         </Stack>
       )
     case 'developer':

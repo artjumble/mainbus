@@ -9,6 +9,11 @@ import { launchApp, type SpawnDetached } from './launch'
 import { appExecutable } from './platform'
 import { KEY, makeArchive, PLATFORM, removeTemp, sha256, tempDir, testHost } from './testApp'
 
+// The real check would run this machine's claude and git.
+vi.mock('./preflight', () => ({
+  preflightSetup: async () => ({ ok: true, claude: { ok: true, path: 'claude', version: '2' }, git: { ok: true, version: '2' } })
+}))
+
 const ASSET = `/artjumble/mainbus/releases/download/v1.2.3/mainbus-app-${KEY}.tar.gz`
 
 interface Server {

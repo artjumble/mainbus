@@ -19,6 +19,7 @@ import {
   LINEUPS,
   TEST_RESULT_FORMATS,
   type AgentLauncher,
+  type ClaudeSetup,
   type Column,
   type Lineup,
   type LineupRole,
@@ -40,6 +41,8 @@ import { realClock, type Clock } from './holds/clock'
 import { HoldService } from './holds/holds'
 import { runCommand, type CommandRunner } from './git/command'
 import type { GitRunner } from './git/git'
+import { checkGit } from './git/checkGit'
+import { UpdateCheck } from './updates/updateCheck'
 import { baseChoiceWarning } from '../shared/baseBranch'
 import { branchExists, currentBranch, defaultBranch, hasOrigin, workspaceBranches, listBranches } from './git/baseBranch'
 import { checkFolder, notReadyMessage, prepareFolder, previewSetup, WorkspaceNotReadyError } from './git/folderSetup'
@@ -170,8 +173,10 @@ export interface EngineConfig {
   loginCheckMs?: number
   /** How long drafting a promoted ticket's spec may take before the report stands in; as long as a skip's summary by default (tests shorten it). */
   promoteSummaryTimeoutMs?: number
-  /** Downloads the voice models; tests pass a fake. Defaults to the global fetch. */
+  /** Downloads the voice models and asks npm for the newest version; tests pass a fake. Defaults to the global fetch. */
   fetch?: typeof fetch
+  /** The app was unpacked by the npm launcher, so it says when a newer version is out. */
+  npmInstall?: boolean
   /** The voice models that may be downloaded; tests pass a tiny one. */
   voiceModels?: VoiceModelSpec[]
 }
@@ -471,6 +476,16 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
     await holds.start()
     stuckDetector.start()
     await archiveSweeper.start()
+    const updates = new UpdateCheck({
+      settings: repos.settings,
+      clock,
+      fetch: cfg.fetch ?? ((input, init) => globalThis.fetch(input, init)),
+      currentVersion: cfg.appVersion,
+      npmInstall: cfg.npmInstall ?? false,
+      emit: (state) => emit({ type: 'update.changed', state })
+    })
+    // Not waited for: the notice appears when npm answers.
+    void updates.check()
     // Not waited for: the first measurements arrive on the board when they are done.
     freshness.start()
     void freshness.refreshAll().catch(() => {})
@@ -1750,12 +1765,18 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
 
     const handlers: Handlers = {
       'setup.check': async () => {
-        const setup = await resolveClaude(cfg.exec)
+        const [found, git] = await Promise.all([resolveClaude(cfg.exec), checkGit(cfg.git, cfg.paths.root)])
         // Claude was fixed after launch: the runtime is chosen once, at startup.
-        if (setup.ok && cfg.runtime === null) {
-          return { ok: false, reason: 'restart_required', detail: 'Restart Mainbus to use Claude Code.' }
-        }
-        return setup
+        const claude: ClaudeSetup =
+          found.ok && cfg.runtime === null ? { ok: false, reason: 'restart_required', detail: 'Restart Mainbus to use Claude Code.' } : found
+        return { ok: claude.ok && git.ok, claude, git }
+      },
+      'update.get': () => updates.state(),
+      'update.dismiss': (version) => updates.dismiss(version),
+      'settings.setUpdateNotice': async (on) => {
+        const settings = await repos.settings.setUpdateNotice(on)
+        await updates.settingChanged()
+        return settings
       },
       'workspace.get': () => repos.workspaces.focused(),
       'workspace.list': () => repos.workspaces.list(),
@@ -2410,6 +2431,7 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
             freshness.dispose()
             baseTests.dispose()
             wakeScheduler.dispose()
+            updates.dispose()
             await Promise.all([runner.shutdown(), orchestrator.shutdown()])
             // Recovery stops at its next step once the runner is shutting down; wait for it, but not for long.
             await new Promise<void>((resolve) => {
@@ -2423,6 +2445,7 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
             // A measurement under way reads the database.
             await freshness.idle()
             await baseTests.idle()
+            await updates.idle()
             listeners.clear()
             handle.close()
           }

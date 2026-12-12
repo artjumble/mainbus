@@ -19,7 +19,8 @@ import type {
   AppSettings,
   BaseTestsView,
   CardVia,
-  ClaudeSetup,
+  SetupCheck,
+  UpdateState,
   Decision,
   DecisionAnswer,
   Effort,
@@ -232,6 +233,8 @@ export type EngineEvent =
   /** A workspace was opened, focused or removed; `focusedId` is the one the board shows now. */
   | { type: 'workspaces.changed'; focusedId: string | null }
   | { type: 'usage.changed'; state: UsageState }
+  /** The update-available notice appeared, changed or went away. */
+  | { type: 'update.changed'; state: UpdateState }
   | { type: 'login.changed'; state: LoginState }
   /** An event of the orchestrator's thread; partial ones carry seq 0, as in a ticket's thread. */
   | { type: 'orchestrator.appended'; event: StoredEvent }
@@ -257,7 +260,11 @@ export type EngineEvent =
 
 /** Every command the renderer can send to the engine. A thrown error reaches the renderer as a rejected promise. */
 export interface EngineCommands {
-  'setup.check'(): ClaudeSetup
+  'setup.check'(): SetupCheck
+  /** Whether this is an npm install, and the newer version to tell the user about. */
+  'update.get'(): UpdateState
+  /** Hides the notice for this version; a newer one shows again. */
+  'update.dismiss'(version: string): UpdateState
   /** The focused workspace: the one the board shows; null when none is open. */
   'workspace.get'(): Workspace | null
   /** Every open workspace, oldest first. */
@@ -625,6 +632,8 @@ export interface EngineCommands {
   /** "Developer features": on or off. Applied live, through a developer.changed event. Only the renderer can reach it. */
   'settings.setDeveloperFeatures'(on: boolean): AppSettings
   /** "Theme": a theme id. Applied live, through a theme.changed event. Only the renderer can reach it. */
+  /** "Tell me when a new version is out". */
+  'settings.setUpdateNotice'(on: boolean): AppSettings
   'settings.setTheme'(v: ThemeId): AppSettings
   /** "Voice input": changes the given settings; rejects an unknown model or language. Applied live, through a voice.changed event. Only the renderer can reach it. */
   'settings.setVoice'(patch: Partial<VoiceSettings>): AppSettings

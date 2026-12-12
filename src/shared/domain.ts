@@ -84,6 +84,8 @@ export interface AppSettings {
   developerFeatures: boolean
   /** True when MAINBUS_DEVELOPER=1 is what turns Developer features on, so the switch can't turn them off. */
   developerFeaturesFromEnv: boolean
+  /** "Tell me when a new version is out": the daily npm check of an npm install. On by default. */
+  updateNotice: boolean
 }
 
 export const TICKET_FOLDERS_LOCATION_MAX = 1000
@@ -778,6 +780,24 @@ export type GhStatus = { ok: true } | { ok: false; reason: string }
 export type ClaudeSetup =
   | { ok: true; path: string; version: string }
   | { ok: false; reason: 'not_found' | 'not_logged_in' | 'restart_required'; detail: string }
+
+/** Whether `git` can be run. */
+export type GitSetup = { ok: true; version: string } | { ok: false; detail: string }
+
+/** What the setup check found; `ok` when Claude Code and git are both usable. */
+export interface SetupCheck {
+  ok: boolean
+  claude: ClaudeSetup
+  git: GitSetup
+}
+
+/** What the update-available notice shows. */
+export interface UpdateState {
+  /** Mainbus was installed through npm, the only install that checks for updates. */
+  npmInstall: boolean
+  /** A newer version than this one, unless the notice is off or it was dismissed. */
+  available: { current: string; latest: string } | null
+}
 
 /** How a ticket is started. */
 export interface StartOptions {

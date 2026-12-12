@@ -15,7 +15,7 @@ afterEach(() => cleanup())
 /** The Theme setting of a new user: Light. */
 const LIGHT = 'light'
 /** The orchestrator of a new user: Opus at medium effort, as before there was a setting. */
-const ORCHESTRATOR = { orchestratorModel: 'opus', orchestratorEffort: 'medium', reviewDoneTickets: true, reviewDoneWaitMinutes: 2, ticketFoldersLocation: null, developerFeatures: false, developerFeaturesFromEnv: false } as const
+const ORCHESTRATOR = { orchestratorModel: 'opus', orchestratorEffort: 'medium', reviewDoneTickets: true, reviewDoneWaitMinutes: 2, ticketFoldersLocation: null, developerFeatures: false, developerFeaturesFromEnv: false, updateNotice: true } as const
 
 describe('settings repo', () => {
   it('allows three agents at once until the user says otherwise', async () => {

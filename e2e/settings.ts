@@ -9,6 +9,7 @@ export type SettingsSection =
   | 'Voice input'
   | 'Ticket folders'
   | 'Window and tray'
+  | 'Updates'
   | 'Developer'
   | 'General'
   | 'Lineup'

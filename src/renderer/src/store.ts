@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { BoardTicket, OpenWorkspaceOptions, PrepareOptions, WorkspaceSummary } from '../../shared/api'
-import type { ArchiveBatch, ClaudeSetup, LoginState, Ticket, UnattendedState, UsageState, Workspace } from '../../shared/domain'
+import type { ArchiveBatch, LoginState, SetupCheck, Ticket, UnattendedState, UpdateState, UsageState, Workspace } from '../../shared/domain'
 import { modelOptions, setModelOptions, type ModelOption } from '../../shared/models'
 import { invoke, onEngineEvent } from './api'
 import type { NeedsYouItem } from '../../shared/needsYou'
@@ -14,12 +14,14 @@ import { NO_FINISHED_FILTERS, type FinishedFilters } from './finished/finishedRa
 
 export type { BoardTicket }
 
+const NO_UPDATE: UpdateState = { npmInstall: false, available: null }
+
 /** The columns a person can place a card in by hand; the rest follow the agent's work. */
 export type ManualColumn = Ticket['manualColumn']
 
 interface MainbusState {
   /** null until the first setup check answers. */
-  setup: ClaudeSetup | null
+  setup: SetupCheck | null
   workspace: Workspace | null
   /** False until the first workspace lookup answers, so the screen doesn't flash "open a folder". */
   workspaceLoaded: boolean
@@ -77,6 +79,8 @@ interface MainbusState {
   usage: UsageState
   /** Whether the Claude login works, as the engine last reported it. */
   login: LoginState
+  /** The update-available notice, as the engine last reported it. */
+  update: UpdateState
   /**
    * Moves the person asked for that the engine has not finished, by ticket id. The board shows these cards in
    * their target column at once; `tickets` keeps the engine's view, so refreshes meanwhile don't undo the move.
@@ -303,6 +307,7 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
   unattended: UNATTENDED_OFF,
   usage: { kind: 'ok' },
   login: { kind: 'ok' },
+  update: NO_UPDATE,
   pendingMoves: {},
   pendingRanks: {},
   revealedProposal: null,
@@ -366,6 +371,8 @@ export const useMainbus = create<MainbusState>()((set, get) => ({
     await get().refreshWorkspaces()
     if (workspace) await get().refreshBoard()
     set({ unattended: await invoke('unattended.get'), usage: await invoke('usage.get'), login: await invoke('login.get') })
+    // Only a notice: a failed read shows none.
+    set({ update: (await invoke('update.get').catch(() => null)) ?? NO_UPDATE })
     // Only the wording of links depends on it: a failed read must not stop the board from loading.
     const deleted = (await invoke('ticket.deletedIds').catch(() => [])) ?? []
     set({ deletedTickets: Object.fromEntries(deleted.map((d) => [d.id, d.number])) })
@@ -561,6 +568,10 @@ export function startSync(onError: (err: unknown) => void): () => void {
     }
     if (e.type === 'login.changed') {
       useMainbus.setState({ login: e.state })
+      return
+    }
+    if (e.type === 'update.changed') {
+      useMainbus.setState({ update: e.state })
       return
     }
     if (e.type === 'usage.changed') {
