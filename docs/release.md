@@ -48,6 +48,8 @@ To move a tested `next` version to `latest` without rebuilding, run this for all
 npm dist-tag add @artjumble/mainbus@<version> latest
 ```
 
+Before moving it, run the [fresh-machine walkthrough](manual/npm-fresh-machine.md).
+
 The app's update notice follows `latest`.
 
 ## If something fails

@@ -316,10 +316,11 @@ if (!app.requestSingleInstanceLock()) {
       )
       await applyLoginShellPath(process.env)
       const { runtime, exec, commands } = await chooseRuntime(clock)
+      const npmInstall = isNpmInstall({ packaged: app.isPackaged, execPath: process.execPath, platform: process.platform, exists: fs.existsSync })
       engine = await createEngine({
         paths: home,
         appVersion: app.getVersion(),
-        npmInstall: isNpmInstall({ packaged: app.isPackaged, execPath: process.execPath, platform: process.platform, exists: fs.existsSync }),
+        npmInstall,
         migrationsDir: app.isPackaged
           ? path.join(process.resourcesPath, 'migrations')
           : path.join(app.getAppPath(), 'src/engine/db/migrations'),
@@ -337,7 +338,9 @@ if (!app.requestSingleInstanceLock()) {
             appPath: app.getAppPath(),
             home: process.env['MAINBUS_HOME'] ? home.root : null,
             homeDir: os.homedir(),
-            pathEnv: process.env['PATH']
+            pathEnv: process.env['PATH'],
+            npmInstall,
+            version: app.getVersion()
           }),
         ...(process.platform === 'darwin' && app.isPackaged
           ? { installAgentCommand: () => installMacCommand({ execPath: process.execPath, homeDir: os.homedir() }) }

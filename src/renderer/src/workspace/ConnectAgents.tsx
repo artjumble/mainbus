@@ -61,6 +61,12 @@ export function ConnectAgents({ opened }: { opened: boolean }): ReactElement {
               This is a dev build: these lines run the CLI from this checkout with Node, against the dev data home.
             </Text>
           )}
+          {launcher.kind === 'npm' && (
+            <Text size="sm" c="dimmed">
+              These lines run <Code>mainbus mcp</Code>, which needs a global install. If you started Mainbus with npx, run{' '}
+              <Code>{launcher.install}</Code> first.
+            </Text>
+          )}
           {launcher.intakeError !== undefined && (
             <Alert color="red" variant="light" title="Agents can't reach this board">
               {launcher.intakeError}. Agents get "Mainbus isn't running" until it can. Restart Mainbus to try again.

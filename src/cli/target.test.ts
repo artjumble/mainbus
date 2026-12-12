@@ -23,7 +23,8 @@ describe('modeOf', () => {
   })
 
   it('is stable inside the npm package', () => {
-    parentFile('package.json', JSON.stringify({ name: 'mainbus', bin: { mainbus: 'bin/mainbus.js' } }))
+    // The manifest that is published, so a renamed package can't leave the CLI on the dev data home.
+    parentFile('package.json', fs.readFileSync(path.join(__dirname, '../../packaging/npm/package.json'), 'utf8'))
     expect(modeOf(bundleDir)).toBe('stable')
   })
 
@@ -33,7 +34,7 @@ describe('modeOf', () => {
 
   it.each([
     ['another package', JSON.stringify({ name: 'other', bin: { mainbus: 'x.js' } })],
-    ['no bin', JSON.stringify({ name: 'mainbus' })],
+    ['no bin', JSON.stringify({ name: '@artjumble/mainbus' })],
     ['JSON null', 'null'],
     ['invalid JSON', '{ name:']
   ])('is dev under a package.json with %s', (_, content) => {
