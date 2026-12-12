@@ -3,9 +3,9 @@ import path from 'node:path'
 import { appExecutable, displayProblem, linuxLibc, platformPackage, SUPPORTED_PLATFORMS } from './platform'
 
 it.each([
-  [{ platform: 'win32', arch: 'x64' }, '@mainbus/win32-x64'],
-  [{ platform: 'darwin', arch: 'arm64' }, '@mainbus/darwin-arm64'],
-  [{ platform: 'linux', arch: 'x64', libc: 'glibc' }, '@mainbus/linux-x64']
+  [{ platform: 'win32', arch: 'x64' }, '@artjumble/mainbus-win32-x64'],
+  [{ platform: 'darwin', arch: 'arm64' }, '@artjumble/mainbus-darwin-arm64'],
+  [{ platform: 'linux', arch: 'x64', libc: 'glibc' }, '@artjumble/mainbus-linux-x64']
 ] as const)('maps %o to %s', (machine, name) => {
   expect(platformPackage(machine).name).toBe(name)
 })
@@ -25,7 +25,7 @@ it('supports exactly the packages the npm package depends on', () => {
   const manifest = JSON.parse(
     fs.readFileSync(path.resolve(import.meta.dirname, '../../../packaging/npm/package.json'), 'utf8')
   ) as { optionalDependencies: Record<string, string> }
-  expect(SUPPORTED_PLATFORMS.map((key) => `@mainbus/${key}`).sort()).toEqual(Object.keys(manifest.optionalDependencies).sort())
+  expect(SUPPORTED_PLATFORMS.map((key) => `@artjumble/mainbus-${key}`).sort()).toEqual(Object.keys(manifest.optionalDependencies).sort())
 })
 
 it('reads the C library from a Node report', () => {

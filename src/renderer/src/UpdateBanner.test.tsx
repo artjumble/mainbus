@@ -28,7 +28,7 @@ test('shows nothing without a newer version', () => {
 test('names both versions and both npm commands', async () => {
   show()
   expect(screen.getByRole('status', { name: 'Update' })).toHaveTextContent(
-    'Mainbus 0.2.0 is available (you have 0.1.0). Update with npm i -g mainbus@latest, or run npx mainbus@latest.'
+    'Mainbus 0.2.0 is available (you have 0.1.0). Update with npm i -g @artjumble/mainbus@latest, or run npx @artjumble/mainbus@latest.'
   )
   await expectNoAxeViolations()
 })

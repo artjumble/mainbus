@@ -40,7 +40,7 @@ it('removes the unpacked versions, and keeps stable builds and the data home', (
   expect(uninstallApp(host, [])).toBe(0)
   expect(fs.readdirSync(appRoot).sort()).toEqual(['20261122-1000-a1', 'previous.txt'])
   expect(host.printed.join('\n')).toContain(`Removed ${path.join(appRoot, '0.1.0')}`)
-  expect(host.printed.at(-1)).toContain('npm uninstall -g mainbus')
+  expect(host.printed.at(-1)).toContain('npm uninstall -g @artjumble/mainbus')
   expectDataKept()
 })
 

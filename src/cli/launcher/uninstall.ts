@@ -1,5 +1,6 @@
 // `mainbus uninstall [--purge-app]`: removes the unpacked app, and nothing else in the data home.
 import fs from 'node:fs'
+import { NPM_PACKAGE } from '../../shared/npmPackage'
 import path from 'node:path'
 import { agentRefusal, appRootOf, type Host } from './host'
 import { entries, isVersionName, readPointer, removeTree, removeVersion, tmpPid, type Remove } from './versions'
@@ -59,6 +60,6 @@ export function uninstallApp(host: Host, args: string[], remove: Remove = remove
     return 2
   }
   if (removed.length === 0) host.out(`Nothing to remove in ${appRoot}`)
-  host.out('To remove the mainbus package too, run `npm uninstall -g mainbus`.')
+  host.out(`To remove the mainbus package too, run \`npm uninstall -g ${NPM_PACKAGE}\`.`)
   return 0
 }

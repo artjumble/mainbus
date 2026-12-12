@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { build } from 'vite'
+import { releaseAsset } from './launcher/download'
 import { tarBinary } from './launcher/extract'
 import { appExecutable, SUPPORTED_PLATFORMS, type PlatformKey } from './launcher/platform'
 import { removeTemp, tempDir } from './launcher/testApp'
@@ -60,7 +61,7 @@ it.each(SUPPORTED_PLATFORMS)('makes the %s package: the app, its hash and no scr
   const [os, cpu] = key.split('-')
   const manifest = readJson(path.join(out, 'package.json'))
   expect(manifest).toMatchObject({
-    name: `@mainbus/${key}`,
+    name: `@artjumble/mainbus-${key}`,
     version,
     os: [os],
     cpu: [cpu],
@@ -177,20 +178,20 @@ it.skipIf(!supported)('installs from a registry only this platform’s package, 
   const { url, server } = await serve(path.join(tmp, 'packages'))
   try {
     const flags = ['--global', '--no-audit', '--no-fund', '--no-update-notifier', '--registry', `${url}/`]
-    const installed = await shell('npm', ['install', ...flags, '--prefix', prefix, '--cache', path.join(tmp, 'cache'), `mainbus@${version}`], npm)
+    const installed = await shell('npm', ['install', ...flags, '--prefix', prefix, '--cache', path.join(tmp, 'cache'), `@artjumble/mainbus@${version}`], npm)
     expect(installed.status, installed.stderr).toBe(0)
     const requested = (await (await fetch(`${url}/-/requests`)).json()) as string[]
-    expect(requested.sort()).toEqual([`mainbus-${version}.tgz`, `mainbus-${supported}-${version}.tgz`].sort())
+    expect(requested.sort()).toEqual([`artjumble-mainbus-${version}.tgz`, `artjumble-mainbus-${supported}-${version}.tgz`].sort())
   } finally {
     server.kill()
   }
 
   const modules = process.platform === 'win32' ? path.join(prefix, 'node_modules') : path.join(prefix, 'lib', 'node_modules')
-  const platforms = [modules, path.join(modules, 'mainbus', 'node_modules')].flatMap((folder) => {
-    const scope = path.join(folder, '@mainbus')
-    return fs.existsSync(scope) ? fs.readdirSync(scope) : []
+  const platforms = [modules, path.join(modules, '@artjumble', 'mainbus', 'node_modules')].flatMap((folder) => {
+    const scope = path.join(folder, '@artjumble')
+    return fs.existsSync(scope) ? fs.readdirSync(scope).filter((name) => name.startsWith('mainbus-')) : []
   })
-  expect(platforms).toEqual([supported])
+  expect(platforms).toEqual([`mainbus-${supported}`])
 
   // The fake app can't run, so only what the launcher unpacks is checked.
   const bin = process.platform === 'win32' ? path.join(prefix, 'mainbus.cmd') : path.join(prefix, 'bin', 'mainbus')
@@ -203,16 +204,176 @@ it('refuses to pin a missing hash or another version', async () => {
   const staged = await stageLauncher(tmp)
   expect(makePackage(tmp, 'win32-x64').status).toBe(0)
   const incomplete = packLauncher(tmp, staged)
-  expect(incomplete.stderr).toMatch(/no SHA-256 for @mainbus\/(darwin-arm64|linux-x64)/)
+  expect(incomplete.stderr).toMatch(/no SHA-256 for @artjumble\/mainbus-(darwin-arm64|linux-x64)/)
   expect(incomplete.status).toBe(1)
 
   const meta = path.join(tmp, 'packages', 'win32-x64', 'meta.json')
   for (const key of ['darwin-arm64', 'linux-x64']) {
     fs.mkdirSync(path.join(tmp, 'packages', key))
-    const other = { ...readJson(meta), key, name: `@mainbus/${key}`, version: '9.9.9' }
+    const other = { ...readJson(meta), key, name: `@artjumble/mainbus-${key}`, version: '9.9.9' }
     fs.writeFileSync(path.join(tmp, 'packages', key, 'meta.json'), JSON.stringify(other))
   }
   const mismatched = packLauncher(tmp, staged)
   expect(mismatched.stderr).toContain('they must match')
   expect(mismatched.status).toBe(1)
 }, 120_000)
+
+/** The three platform packages and the launcher, packed into `dir`/packages. */
+async function packAll(dir: string): Promise<string> {
+  for (const key of SUPPORTED_PLATFORMS) {
+    const made = makePackage(dir, key)
+    expect(made.status, made.stderr).toBe(0)
+  }
+  const packed = packLauncher(dir, await stageLauncher(dir))
+  expect(packed.status, packed.stderr).toBe(0)
+  return path.join(dir, 'packages')
+}
+
+/** Asynchronous, so that a registry in this process can answer meanwhile. */
+function scriptAsync(name: string, ...args: string[]): Promise<{ status: number | null; stdout: string; stderr: string }> {
+  const child = spawn(process.execPath, [path.join(root, 'scripts', 'npm', name), ...args], {
+    cwd: root,
+    env: env(),
+    windowsHide: true,
+    timeout: 90_000
+  })
+  return new Promise((resolve, reject) => {
+    let stdout = ''
+    let stderr = ''
+    child.stdout.setEncoding('utf8').on('data', (chunk) => (stdout += chunk))
+    child.stderr.setEncoding('utf8').on('data', (chunk) => (stderr += chunk))
+    child.on('error', reject)
+    child.on('close', (status) => resolve({ status, stdout, stderr }))
+  })
+}
+
+it('makes the release files from the packed packages, byte for byte, and refuses another build', async () => {
+  const packages = await packAll(tmp)
+  const installers = path.join(tmp, 'installers')
+  fs.mkdirSync(installers)
+  fs.writeFileSync(path.join(installers, 'Mainbus-arm64.dmg'), 'a dmg')
+  const out = path.join(tmp, 'assets')
+  const make = () => script('release-assets.mjs', '--dir', packages, '--out', out, '--include', installers)
+
+  const made = make()
+  expect(made.status, made.stderr).toBe(0)
+  const archives = SUPPORTED_PLATFORMS.map(releaseAsset)
+  expect(fs.readdirSync(out).sort()).toEqual(['Mainbus-arm64.dmg', 'SHASUMS256.txt', ...archives].sort())
+  const pins = readJson(path.join(packages, 'mainbus', 'package.json')).mainbus.sha256
+  const tar = tarBinary(process.platform, process.env)
+  for (const key of SUPPORTED_PLATFORMS) {
+    const meta = readJson(path.join(packages, key, 'meta.json'))
+    const inPackage = spawnSync(tar, ['-xzOf', path.join(packages, key, meta.tarball), 'package/app.tar.gz'], { windowsHide: true })
+    const asset = path.join(out, releaseAsset(key))
+    expect(fs.readFileSync(asset).equals(inPackage.stdout)).toBe(true)
+    expect(sha256(asset)).toBe(pins[key])
+  }
+  expect(fs.readFileSync(path.join(out, 'SHASUMS256.txt'), 'utf8')).toBe(
+    ['Mainbus-arm64.dmg', ...archives]
+      .sort()
+      .map((name) => `${sha256(path.join(out, name))}  ${name}\n`)
+      .join('')
+  )
+
+  // A platform package from another build than the launcher pins.
+  const meta = path.join(packages, 'linux-x64', 'meta.json')
+  const source = fakeApp(path.join(tmp, 'again'), 'linux-x64')
+  fs.writeFileSync(path.join(source, 'extra'), 'another build')
+  expect(script('platform-package.mjs', '--key', 'linux-x64', '--source', source, '--out', path.dirname(meta)).status).toBe(0)
+  const mixed = make()
+  expect(mixed.stderr).toContain('they come from different builds')
+  expect(mixed.status).toBe(1)
+
+  fs.rmSync(path.join(packages, 'linux-x64', readJson(meta).tarball))
+  const missing = make()
+  expect(missing.stderr).toContain(`no artjumble-mainbus-linux-x64-${version}.tgz`)
+  expect(missing.status).toBe(1)
+}, 180_000)
+
+it('publishes what is missing, platform packages first, and nothing over another build', async () => {
+  const packages = await packAll(tmp)
+  const empty = await serve(path.join(tmp, 'built'))
+  try {
+    const dry = await scriptAsync('publish.mjs', '--dir', packages, '--tag', 'next', '--registry', `${empty.url}/`, '--dry-run')
+    expect(dry.status, dry.stderr).toBe(0)
+    const order = [...dry.stdout.matchAll(/^Publishing (\S+)@\S+ with the next tag$/gm)].map((match) => match[1])
+    expect(order.at(-1)).toBe('@artjumble/mainbus')
+    expect(order.slice(0, -1).sort()).toEqual(SUPPORTED_PLATFORMS.map((key) => `@artjumble/mainbus-${key}`).sort())
+    const unchecked = await scriptAsync('publish.mjs', '--dir', packages, '--tag', 'beta', '--registry', `${empty.url}/`)
+    expect(unchecked.stderr).toContain('--tag must be latest or next')
+  } finally {
+    empty.server.kill()
+  }
+
+  const full = await serve(packages)
+  try {
+    const again = await scriptAsync('publish.mjs', '--dir', packages, '--tag', 'next', '--registry', `${full.url}/`)
+    expect(again.status, again.stderr).toBe(0)
+    expect(again.stdout).not.toContain('Publishing')
+    const checked = await scriptAsync('publish.mjs', '--dir', packages, '--check', '--registry', `${full.url}/`)
+    expect(checked.status, checked.stderr).toBe(0)
+
+    // The same version, rebuilt: the registry still serves the old one.
+    const rebuilt = path.join(tmp, 'rebuilt')
+    fs.cpSync(packages, rebuilt, { recursive: true })
+    const tarball = path.join(rebuilt, 'mainbus', `artjumble-mainbus-${version}.tgz`)
+    // Another gzip header: the same content in different bytes.
+    const bytes = fs.readFileSync(tarball)
+    bytes[4] ^= 1
+    fs.writeFileSync(tarball, bytes)
+    const other = await scriptAsync('publish.mjs', '--dir', rebuilt, '--tag', 'next', '--registry', `${full.url}/`)
+    expect(other.stderr).toContain('already published from another build')
+    expect(other.status).toBe(1)
+  } finally {
+    full.server.kill()
+  }
+}, 180_000)
+
+it('packs and releases a pre-release version', async () => {
+  const pre = '1.2.3-next.0'
+  // A repository at that version: what platform-package.mjs reads of it.
+  const repo = path.join(tmp, 'repo')
+  fs.mkdirSync(path.join(repo, 'packaging', 'npm'), { recursive: true })
+  const manifest = readJson(path.join(pkgDir, 'package.json'))
+  manifest.version = pre
+  for (const name of Object.keys(manifest.optionalDependencies)) manifest.optionalDependencies[name] = pre
+  fs.writeFileSync(path.join(repo, 'package.json'), JSON.stringify({ version: pre }))
+  fs.writeFileSync(path.join(repo, 'packaging', 'npm', 'package.json'), JSON.stringify(manifest))
+  fs.writeFileSync(path.join(repo, 'LICENSE'), 'MIT License\n')
+
+  const packages = path.join(tmp, 'packages')
+  for (const key of SUPPORTED_PLATFORMS) {
+    const out = path.join(packages, key)
+    const made = script('platform-package.mjs', '--key', key, '--source', fakeApp(tmp, key), '--out', out, '--root', repo)
+    expect(made.status, made.stderr).toBe(0)
+  }
+  const staged = await stageLauncher(tmp)
+  fs.writeFileSync(path.join(staged, 'package.json'), JSON.stringify(manifest))
+  const packed = packLauncher(tmp, staged)
+  expect(packed.status, packed.stderr).toBe(0)
+
+  const made = script('release-assets.mjs', '--dir', packages, '--out', path.join(tmp, 'assets'))
+  expect(made.status, made.stderr).toBe(0)
+  expect(fs.readdirSync(path.join(tmp, 'assets')).sort()).toEqual(['SHASUMS256.txt', ...SUPPORTED_PLATFORMS.map(releaseAsset)].sort())
+}, 180_000)
+
+it('releases only a tag that matches both package files, a pre-release under next', () => {
+  const repo = path.join(tmp, 'repo')
+  fs.mkdirSync(path.join(repo, 'packaging', 'npm'), { recursive: true })
+  const write = (app: string, launcher = app) => {
+    fs.writeFileSync(path.join(repo, 'package.json'), JSON.stringify({ version: app }))
+    const manifest = { version: launcher, optionalDependencies: { '@artjumble/mainbus-linux-x64': launcher } }
+    fs.writeFileSync(path.join(repo, 'packaging', 'npm', 'package.json'), JSON.stringify(manifest))
+  }
+  const release = (tag: string) => script('release-version.mjs', '--root', repo, '--tag', tag)
+
+  write('0.1.0-next.0')
+  expect(release('v0.1.0-next.0').stdout).toBe('version=0.1.0-next.0\ndist_tag=next\nprerelease=true\n')
+  write('0.1.0')
+  expect(release('v0.1.0').stdout).toBe('version=0.1.0\ndist_tag=latest\nprerelease=false\n')
+  expect(release('v0.2.0').stderr).toContain('it must be v0.1.0')
+  write('0.2.0', '0.1.0')
+  const stale = release('v0.2.0')
+  expect(stale.stderr).toContain('out of step')
+  expect(stale.status).toBe(1)
+}, 60_000)

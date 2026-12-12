@@ -31,7 +31,7 @@ it('builds into a launcher that the bin runs', async () => {
     spawnSync(process.execPath, [path.join(pkg, 'bin', 'mainbus.js'), ...args], { cwd: tmp, env, encoding: 'utf8', windowsHide: true })
 
   const launched = run('app')
-  expect(launched.stderr).toContain(supported ? `@mainbus/${KEY}, the package with the app` : "isn't available for")
+  expect(launched.stderr).toContain(supported ? `@artjumble/mainbus-${KEY}, the package with the app` : "isn't available for")
   expect(launched.status).toBe(2)
 
   const uninstalled = run('uninstall')

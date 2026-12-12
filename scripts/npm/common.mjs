@@ -82,12 +82,51 @@ export async function packAndDryRun(dir, out) {
   try {
     const options = { cwd: dir, env: npmEnv(config), shell: cmdShell }
     const packed = await mustRun('npm', ['pack', '--json', '--pack-destination', out], options)
+    // npm refuses a pre-release version without a tag, even in a dry run; which tag doesn't matter here.
     // The unit tests set MAINBUS_NPM_OFFLINE, so that they never ask the real registry.
-    await mustRun('npm', ['publish', '--dry-run', ...(process.env.MAINBUS_NPM_OFFLINE ? ['--offline'] : [])], options)
-    return JSON.parse(packed)[0]
+    await mustRun('npm', ['publish', '--dry-run', '--tag', 'next', ...(process.env.MAINBUS_NPM_OFFLINE ? ['--offline'] : [])], options)
+    const [tarball] = JSON.parse(packed)
+    // Some npm versions report a scoped package's file as `@scope/name-1.0.0.tgz`; the file is `scope-name-1.0.0.tgz`.
+    return { ...tarball, filename: tarball.filename.replace('@', '').replace('/', '-') }
   } finally {
     fs.rmSync(config, { recursive: true, force: true })
   }
+}
+
+/** The package.json inside a packed package: what a publish of it would upload. */
+export async function readTarballManifest(tarball) {
+  return JSON.parse(await mustRun(tarBinary(), ['-xzOf', tarball, 'package/package.json']))
+}
+
+/**
+ * The packed packages under `dir`: the launcher and one per platform it depends on, each with its meta.json and
+ * tarball. They must all be the same version. Names and versions are read from the tarballs themselves.
+ */
+export async function findPackages(dir) {
+  const files = fs.readdirSync(dir, { recursive: true }).map((file) => path.join(dir, file))
+  const metas = files.filter((file) => path.basename(file) === 'meta.json').map(readJson)
+  const packed = async (meta) => {
+    const tarball = files.find((file) => path.basename(file) === meta.tarball)
+    if (!tarball) throw new Error(`no ${meta.tarball} under ${dir}`)
+    const manifest = await readTarballManifest(tarball)
+    if (manifest.name !== meta.name || manifest.version !== meta.version) {
+      throw new Error(`${meta.tarball} is ${manifest.name} ${manifest.version}, not ${meta.name} ${meta.version}`)
+    }
+    return { name: manifest.name, version: manifest.version, meta, manifest, tarball }
+  }
+  const launcherMeta = metas.find((meta) => !meta.key)
+  if (!launcherMeta) throw new Error(`no packed launcher package under ${dir}`)
+  const launcher = await packed(launcherMeta)
+  const platforms = []
+  for (const [name, version] of Object.entries(launcher.manifest.optionalDependencies)) {
+    const meta = metas.find((candidate) => candidate.name === name)
+    if (!meta) throw new Error(`no packed ${name} under ${dir}`)
+    if (meta.version !== version || version !== launcher.version) {
+      throw new Error(`${name} is ${meta.version} and ${launcher.name} ${launcher.version} depends on ${version}: they must match`)
+    }
+    platforms.push({ ...(await packed(meta)), key: meta.key })
+  }
+  return { launcher, platforms }
 }
 
 /** `--name value` and `--flag` arguments. */

@@ -1,6 +1,6 @@
 # Releasing the macOS build
 
-The **Release (macOS)** workflow (`.github/workflows/release-mac.yml`) builds the Apple silicon app, signs it with a Developer ID Application certificate and the hardened runtime, notarizes it, checks the result, and uploads a dmg and a zip to a **draft** GitHub Release. It runs only when you start it, never on pull requests. Local builds (`pnpm build:stable`) and the CI Package (macOS) job stay ad-hoc signed and need no Apple account.
+The signed macOS build is part of the release (see [release.md](release.md)). The Apple silicon job of `.github/workflows/npm-packages.yml` builds the app, signs it with a Developer ID Application certificate and the hardened runtime, notarizes it and checks the result. The same app goes into the npm package, the dmg and the zip. It never signs on pull requests. Local builds (`pnpm build:stable`) and the CI Package (macOS) job stay ad-hoc signed and need no Apple account.
 
 ## Secrets
 
@@ -18,17 +18,13 @@ The name `APPLE_API_KEY` means the contents in the secret and the path in the bu
 
 ## Running a release
 
-1. Merge the workflow to `main`. GitHub lists a manually started workflow only once its file is on the default branch.
-2. Raise `version` in `package.json` if needed; the draft is tagged `v<version>`.
-3. Actions > Release (macOS) > Run workflow, branch `main`, or `gh workflow run release-mac.yml --ref main`.
-4. Approve the run for the `release` environment if it asks.
-5. When it finishes, open the draft under Releases, check it (below), then publish.
+See [release.md](release.md). Starting the Release workflow by hand (**Actions > Release > Run workflow**, or `gh workflow run release.yml --ref main`) is a dry run: it makes a **draft** GitHub Release with the signed dmg and zip and publishes nothing to npm. A pushed `v<version>` tag releases.
 
 ## What the run proves
 
 - `codesign --verify --deep --strict` passes, the signature is from a Developer ID Application authority, the hardened runtime flag is on, and the entitlements are exactly allow-jit and audio-input (no unsigned executable memory).
 - `spctl` reports `source=Notarized Developer ID` for the app and the dmg, and `stapler validate` passes for the app, the dmg and the app inside the zip.
-- `scripts/ci/check-stable-mac.sh` installs the signed app into a temporary data home and runs `mainbus ticket list` and `mainbus mcp` through its binary as Node, under the hardened runtime.
+- `scripts/ci/check-mac-release.sh` runs these, and `scripts/ci/check-stable-mac.sh` installs the signed app into a temporary data home and runs `mainbus ticket list` and `mainbus mcp` through its binary as Node, under the hardened runtime.
 - No step prints a secret, and the key file and temporary keychains are removed even if the run fails.
 
 If the signed app crashes or the microphone is silently denied, look at the entitlements first. Add one only with a written reason.

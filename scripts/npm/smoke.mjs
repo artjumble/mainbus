@@ -1,9 +1,12 @@
-// Installs mainbus the way a user does (`npm install --global`, from a local registry), runs it, and checks that the
+// Installs the npm package the way a user does (`npm install --global`, from a local registry), runs it, and checks that the
 // app it unpacks starts and answers the installed CLI. Everything goes into one temporary folder, which is removed
 // afterwards, and only the app started from that folder is stopped. Plain Node: it needs no node_modules.
 //
 //   node scripts/npm/smoke.mjs --dir <folder with the packed packages> [--signed]
+//   node scripts/npm/smoke.mjs --spec @artjumble/mainbus@1.2.3 --registry https://registry.npmjs.org [--omit-optional]
 //
+// `--spec` installs a published version instead of packed ones. `--omit-optional` leaves out the platform package, so
+// that the launcher downloads the app from the GitHub release.
 // `--signed` expects a macOS app signed with Developer ID and notarized; without it, an ad-hoc signature.
 // On Linux it needs a display (run it under xvfb-run) and unprivileged user namespaces.
 import { spawnSync } from 'node:child_process'
@@ -14,6 +17,10 @@ import { cmdShell, folderBytes, main, mb, mustRun, npmEnv, parseArgs, readJson, 
 import { startRegistry } from './registry.mjs'
 
 const START_WAIT_MS = 120_000
+// The first launch unpacks the app, and without the platform package downloads it first.
+const LAUNCH_TIMEOUT_MS = 600_000
+// A just-published version can take a few minutes to appear on the registry.
+const PUBLISH_WAIT_MS = 300_000
 const NOT_RUNNING = 3
 
 function check(ok, message) {
@@ -53,8 +60,10 @@ async function checkMacSignature(app, signed) {
 }
 
 main(async () => {
-  const { dir, signed } = parseArgs(process.argv.slice(2), ['signed'])
-  check(dir, '--dir is required')
+  const options = parseArgs(process.argv.slice(2), ['signed', 'omit-optional'])
+  const { dir, signed, spec } = options
+  const omitOptional = options['omit-optional']
+  check(dir ? !spec : spec && options.registry, 'either --dir, or --spec with --registry, is required')
   const key = `${process.platform}-${process.arch}`
   // The long, symlink-free form, which is what the app's processes report. The names stay short for the Unix socket.
   const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'mb-smoke-')))
@@ -62,37 +71,48 @@ main(async () => {
   const prefix = path.join(tmp, 'prefix')
   let registry
   try {
-    registry = await startRegistry(path.resolve(dir))
+    registry = dir ? await startRegistry(path.resolve(dir)) : null
     const env = npmEnv(tmp)
-    const { version } = readJson(path.join(findLauncher(path.resolve(dir)), 'meta.json'))
+    const { name, version } = dir
+      ? readJson(path.join(findLauncher(path.resolve(dir)), 'meta.json'))
+      : parseSpec(spec)
+    const registryUrl = registry ? registry.url : options.registry
+    if (spec) await waitUntilPublished(spec, registryUrl, { cwd: tmp, env, shell: cmdShell })
 
     let since = Date.now()
     const flags = ['--global', '--no-audit', '--no-fund', '--no-update-notifier']
-    const where = ['--registry', `${registry.url}/`, '--prefix', prefix, '--cache', path.join(tmp, 'cache')]
-    await mustRun('npm', ['install', ...flags, ...where, `mainbus@${version}`], { cwd: tmp, env, shell: cmdShell })
+    const where = ['--registry', `${registryUrl.replace(/\/$/, '')}/`, '--prefix', prefix, '--cache', path.join(tmp, 'cache')]
+    if (omitOptional) flags.push('--omit=optional')
+    await mustRun('npm', ['install', ...flags, ...where, `${name}@${version}`], { cwd: tmp, env, shell: cmdShell })
     const installSeconds = seconds(since)
 
     const modules = process.platform === 'win32' ? path.join(prefix, 'node_modules') : path.join(prefix, 'lib', 'node_modules')
-    const installed = [modules, path.join(modules, 'mainbus', 'node_modules')].flatMap((folder) => {
-      const scope = path.join(folder, '@mainbus')
-      return fs.existsSync(scope) ? fs.readdirSync(scope) : []
+    const [scope, short] = name.split('/')
+    const installed = [modules, path.join(modules, scope, short, 'node_modules')].flatMap((folder) => {
+      const scoped = path.join(folder, scope)
+      return fs.existsSync(scoped) ? fs.readdirSync(scoped).filter((entry) => entry.startsWith(`${short}-`)) : []
     })
-    check(installed.join() === key, `npm installed ${installed.join(', ') || 'no platform package'}, not only ${key}`)
-    const wanted = [`mainbus-${version}.tgz`, `mainbus-${key}-${version}.tgz`].sort()
-    check(
-      [...new Set(registry.requested)].sort().join() === wanted.join(),
-      `npm downloaded ${registry.requested.join(', ')}, not only ${wanted.join(' and ')}`
-    )
+    const expected = omitOptional ? '' : `${short}-${key}`
+    check(installed.join() === expected, `npm installed ${installed.join(', ') || 'no platform package'}, not ${expected || 'none'}`)
+    if (registry) {
+      const base = name.replace('@', '').replace('/', '-')
+      const wanted = [`${base}-${version}.tgz`, ...(omitOptional ? [] : [`${base}-${key}-${version}.tgz`])].sort()
+      check(
+        [...new Set(registry.requested)].sort().join() === wanted.join(),
+        `npm downloaded ${registry.requested.join(', ')}, not only ${wanted.join(' and ')}`
+      )
+    }
     const installedBytes = folderBytes(modules)
 
     const bin = process.platform === 'win32' ? path.join(prefix, 'mainbus.cmd') : path.join(prefix, 'bin', 'mainbus')
     const appEnv = { ...env, MAINBUS_HOME: home }
     delete appEnv.MAINBUS_RUNTIME
-    const cli = (args) => run(bin, args, { cwd: tmp, env: appEnv, shell: cmdShell, timeout: 120_000 })
+    delete appEnv.MAINBUS_NO_DOWNLOAD
+    const cli = (args, timeout = 120_000) => run(bin, args, { cwd: tmp, env: appEnv, shell: cmdShell, timeout })
 
     since = Date.now()
     // The launcher detaches the app, whose output must not hold this command's pipes open.
-    const launched = await cli([])
+    const launched = await cli([], LAUNCH_TIMEOUT_MS)
     check(launched.status === 0, `mainbus failed (${launched.status}):\n${launched.stderr}`)
     const launchSeconds = seconds(since)
     const appDir = path.join(home, 'app', version)
@@ -117,7 +137,9 @@ main(async () => {
     const report = [
       `### Smoke test: ${key} ${version}`,
       '',
-      'npm installed only this platform package, and the app it unpacked started and answered the CLI.',
+      omitOptional
+        ? 'npm installed no platform package; the launcher downloaded the app from the release, and it answered the CLI.'
+        : 'npm installed only this platform package, and the app it unpacked started and answered the CLI.',
       '',
       '| Installed (MB) | Extracted (MB) | Install (s) | First launch, with extraction (s) |',
       '| --- | --- | --- | --- |',
@@ -139,12 +161,29 @@ main(async () => {
   }
 })
 
-/** The folder under `dir` that holds the packed mainbus package. */
+/** `@scope/name@1.2.3` as its name and version. */
+function parseSpec(spec) {
+  const at = spec.lastIndexOf('@')
+  check(at > 0, `--spec needs a version: ${spec}`)
+  return { name: spec.slice(0, at), version: spec.slice(at + 1) }
+}
+
+async function waitUntilPublished(spec, registryUrl, options) {
+  const deadline = Date.now() + PUBLISH_WAIT_MS
+  for (;;) {
+    const found = await run('npm', ['view', spec, 'version', '--registry', registryUrl, '--prefer-online'], options)
+    if (found.status === 0 && found.stdout.trim()) return
+    check(Date.now() < deadline, `${spec} isn't on the registry:\n${found.stderr}`)
+    await new Promise((resolve) => setTimeout(resolve, 10_000))
+  }
+}
+
+/** The folder under `dir` that holds the packed launcher package. */
 function findLauncher(dir) {
   const found = fs
     .readdirSync(dir, { recursive: true })
     .map((file) => path.join(dir, file))
-    .find((file) => path.basename(file) === 'meta.json' && readJson(file).name === 'mainbus')
-  check(found, `no packed mainbus package under ${dir}`)
+    .find((file) => path.basename(file) === 'meta.json' && !readJson(file).key)
+  check(found, `no packed launcher package under ${dir}`)
   return path.dirname(found)
 }

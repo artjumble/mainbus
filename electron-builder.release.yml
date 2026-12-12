@@ -1,5 +1,5 @@
 # The release configuration: Developer ID signing, the hardened runtime and notarization. Used only by the
-# release-mac workflow (`--config electron-builder.release.yml`); electron-builder.yml stays credential-free.
+# npm packages workflow, for releases (`--config electron-builder.release.yml`); electron-builder.yml stays credential-free.
 # Targets are given on the command line, because mac.target here would be appended to the base's `dir`.
 extends: file:electron-builder.yml
 # No certificate means a failed build, never a quietly unsigned release.

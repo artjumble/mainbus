@@ -1,5 +1,7 @@
 // Which platform package carries the app for this machine, and what the app is called inside it.
 
+import { platformPackageName } from '../../shared/npmPackage'
+
 export const SUPPORTED_PLATFORMS = ['win32-x64', 'darwin-arm64', 'linux-x64'] as const
 
 export type PlatformKey = (typeof SUPPORTED_PLATFORMS)[number]
@@ -17,7 +19,7 @@ export function linuxLibc(report: unknown): 'glibc' | 'musl' {
   return header?.glibcVersionRuntime ? 'glibc' : 'musl'
 }
 
-/** The `<os>-<arch>` of the `@mainbus/*` package for this machine. Throws for a machine without one. */
+/** The `<os>-<arch>` of the `@artjumble/mainbus-*` package for this machine. Throws for a machine without one. */
 export function platformPackage({ platform, arch, libc }: Machine): { key: PlatformKey; name: string } {
   const wanted = `${platform}-${arch}`
   const key = SUPPORTED_PLATFORMS.find((supported) => supported === wanted)
@@ -27,7 +29,7 @@ export function platformPackage({ platform, arch, libc }: Machine): { key: Platf
       `the Mainbus app isn't available for ${found}. Supported: ${SUPPORTED_PLATFORMS.join(', ')} (Linux needs glibc).`
     )
   }
-  return { key, name: `@mainbus/${key}` }
+  return { key, name: platformPackageName(key) }
 }
 
 /** Why the app couldn't open a window here, or null. Only Linux can be without a display. */

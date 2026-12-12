@@ -25,16 +25,16 @@ const start: SpawnDetached = async (command, args, options) => {
 /** An installed `mainbus` package and its platform package, as npm lays them out. */
 function install({ pin = true, platformVersion = '1.2.3', withPlatform = true } = {}): void {
   const root = path.join(tmp, 'package')
-  const platformDir = path.join(root, 'node_modules', '@mainbus', KEY)
+  const platformDir = path.join(root, 'node_modules', '@artjumble', `mainbus-${KEY}`)
   fs.mkdirSync(platformDir, { recursive: true })
   let hash = '0'.repeat(64)
   if (withPlatform) {
     hash = sha256(makeArchive(tmp))
     fs.copyFileSync(path.join(tmp, 'app.tar.gz'), path.join(platformDir, 'app.tar.gz'))
-    fs.writeFileSync(path.join(platformDir, 'package.json'), JSON.stringify({ name: `@mainbus/${KEY}`, version: platformVersion }))
+    fs.writeFileSync(path.join(platformDir, 'package.json'), JSON.stringify({ name: `@artjumble/mainbus-${KEY}`, version: platformVersion }))
   }
   const mainbus = pin ? { sha256: { [KEY]: hash } } : undefined
-  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'mainbus', version: '1.2.3', mainbus }))
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: '@artjumble/mainbus', version: '1.2.3', mainbus }))
 }
 
 beforeEach(() => {
@@ -111,10 +111,10 @@ it.each<[string, Parameters<typeof install>[0], Parameters<typeof testHost>[1], 
     'the platform package is missing and downloads are off',
     { withPlatform: false },
     { env: { DISPLAY: ':99', MAINBUS_NO_DOWNLOAD: '1', MAINBUS_HOME: 'home' } },
-    `@mainbus/${KEY}, the package with the app for ${KEY}, isn't installed, and MAINBUS_NO_DOWNLOAD is set`
+    `@artjumble/mainbus-${KEY}, the package with the app for ${KEY}, isn't installed, and MAINBUS_NO_DOWNLOAD is set`
   ],
   ['there is no pinned hash', { pin: false }, {}, `no pinned SHA-256 for ${KEY}`],
-  ['the versions differ', { platformVersion: '1.0.0' }, {}, 'is version 1.0.0, but mainbus is 1.2.3'],
+  ['the versions differ', { platformVersion: '1.0.0' }, {}, 'is version 1.0.0, but @artjumble/mainbus is 1.2.3'],
   ['the platform has no package', {}, { arch: 'ia32' }, "isn't available for"],
   ['there is no display', {}, { platform: 'linux', arch: 'x64', env: {} }, 'no display']
 ])('says so and unpacks nothing when %s', async (_what, installed, overrides, message) => {

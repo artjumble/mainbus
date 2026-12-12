@@ -19,13 +19,13 @@ function installed(...at: string[]): ReturnType<typeof testHost> {
 it('gives the npm command for a global install', () => {
   const host = installed('node_modules', 'mainbus')
   expect(updateCommand(host, [])).toBe(0)
-  expect(host.printed).toEqual(['Mainbus 1.2.3 came from npm. To update, run: npm i -g mainbus@latest'])
+  expect(host.printed).toEqual(['Mainbus 1.2.3 came from npm. To update, run: npm i -g @artjumble/mainbus@latest'])
 })
 
 it('gives the npx command when it runs from the npx cache', () => {
   const host = installed('_npx', 'abc', 'node_modules', 'mainbus')
   expect(updateCommand(host, [])).toBe(0)
-  expect(host.printed).toEqual(['This Mainbus runs through npx. To get the newest version, run: npx mainbus@latest'])
+  expect(host.printed).toEqual(['This Mainbus runs through npx. To get the newest version, run: npx @artjumble/mainbus@latest'])
 })
 
 it('takes no arguments', () => {

@@ -64,16 +64,17 @@ afterEach(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, re
 it('has a manifest in step with the app, with no install scripts', () => {
   const { version } = readJson(path.join(root, 'package.json'))
   expect(manifest).toMatchObject({
-    name: 'mainbus',
+    name: '@artjumble/mainbus',
     version,
+    publishConfig: { access: 'public' },
     bin: { mainbus: 'bin/mainbus.js' },
     engines: { node: '>=22' },
     repository: { type: 'git', url: 'git+https://github.com/artjumble/mainbus.git' },
     files: ['bin/', 'lib/', 'cli/mainbus.cjs']
   })
-  expect(Object.keys(manifest.optionalDependencies).sort()).toEqual(SUPPORTED_PLATFORMS.map((key) => `@mainbus/${key}`).sort())
+  expect(Object.keys(manifest.optionalDependencies).sort()).toEqual(SUPPORTED_PLATFORMS.map((key) => `@artjumble/mainbus-${key}`).sort())
   for (const [name, wanted] of Object.entries(manifest.optionalDependencies)) {
-    expect(name).toMatch(/^@mainbus\/(win32|darwin|linux)-(x64|arm64)$/)
+    expect(name).toMatch(/^@artjumble\/mainbus-(win32|darwin|linux)-(x64|arm64)$/)
     expect(wanted, name).toBe(version)
   }
   expect(manifest.scripts).toBeUndefined()
@@ -133,15 +134,15 @@ it('packs only the intended files, and installs with --ignore-scripts', () => {
     'package.json'
   ])
 
-  // Offline with an empty cache: nothing asks the registry, where the @mainbus packages don't exist yet.
+  // Offline with an empty cache: nothing asks the registry, where the platform packages don't exist yet.
   const prefix = path.join(tmp, 'prefix')
   const flags = ['--offline', '--ignore-scripts', '--no-audit', '--no-fund', '--prefix', prefix, '--cache', path.join(tmp, 'cache')]
   const installed = shell('npm', ['install', '--global', ...flags, path.join(tmp, pack.filename)], tmp)
   expect(installed.status, installed.stderr).toBe(0)
   const modules = process.platform === 'win32' ? path.join(prefix, 'node_modules') : path.join(prefix, 'lib', 'node_modules')
-  expect(fs.existsSync(path.join(modules, 'mainbus', 'cli', 'mainbus.cjs'))).toBe(true)
+  expect(fs.existsSync(path.join(modules, '@artjumble', 'mainbus', 'cli', 'mainbus.cjs'))).toBe(true)
   for (const name of Object.keys(manifest.optionalDependencies)) {
-    for (const at of [modules, path.join(modules, 'mainbus', 'node_modules')]) {
+    for (const at of [modules, path.join(modules, '@artjumble', 'mainbus', 'node_modules')]) {
       expect(fs.existsSync(path.join(at, name)), name).toBe(false)
     }
   }
