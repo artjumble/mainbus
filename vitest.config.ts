@@ -22,6 +22,7 @@ const FIXTURES_SETUP = 'src/engine/testFixtures.setup.ts'
 const HEAVY_TESTS = [
   'src/cli/main.test.ts',
   'src/cli/mcp.test.ts',
+  'src/cli/npmPackage.test.ts', // spawns node and npm
   'src/engine/attachments/attachments.engine.test.ts',
   'src/engine/baseTests.engine.test.ts',
   'src/engine/baseline/folder.test.ts',

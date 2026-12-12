@@ -5,4 +5,7 @@ dist-stable/
 *.db
 .superpowers/
 test-results/
+# Filled by `pnpm build:npm`. Ignored here, not inside packaging/npm, where npm pack would read the rule.
+packaging/npm/cli/
+packaging/npm/LICENSE
 .ssl/
