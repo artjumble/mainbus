@@ -1,0 +1,218 @@
+// The scripts that make the published npm packages (scripts/npm), on small fake apps: each platform package, the
+// mainbus package with their hashes pinned, and an install of them from the local registry. The CI workflow
+// npm-packages does the same with the real app and launches it.
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import { build } from 'vite'
+import { tarBinary } from './launcher/extract'
+import { appExecutable, SUPPORTED_PLATFORMS, type PlatformKey } from './launcher/platform'
+import { removeTemp, tempDir } from './launcher/testApp'
+
+const root = path.resolve(import.meta.dirname, '..', '..')
+const pkgDir = path.join(root, 'packaging', 'npm')
+const readJson = (file: string) => JSON.parse(fs.readFileSync(file, 'utf8'))
+const { version } = readJson(path.join(root, 'package.json'))
+const sha256 = (file: string) => createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+
+const env = () => ({
+  ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.toLowerCase().startsWith('npm_config_'))),
+  MAINBUS_NPM_OFFLINE: '1'
+})
+
+const script = (name: string, ...args: string[]) =>
+  spawnSync(process.execPath, [path.join(root, 'scripts', 'npm', name), ...args], {
+    cwd: root,
+    env: env(),
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 90_000
+  })
+
+const osOf = (key: PlatformKey) => key.split('-')[0] as 'win32' | 'darwin' | 'linux'
+const licensesIn = (key: PlatformKey) => (osOf(key) === 'darwin' ? 'Mainbus.app/Contents/Resources/' : '')
+
+/** What electron-builder leaves: the executable and the license files where the real build puts them. */
+function fakeApp(dir: string, key: PlatformKey): string {
+  const source = path.join(dir, `unpacked-${key}`)
+  const files = [appExecutable(osOf(key)), `${licensesIn(key)}LICENSE.electron.txt`, `${licensesIn(key)}LICENSES.chromium.html`]
+  for (const file of files) {
+    fs.mkdirSync(path.dirname(path.join(source, file)), { recursive: true })
+    fs.writeFileSync(path.join(source, file), `the ${key} app`, { mode: 0o755 })
+  }
+  return source
+}
+
+const makePackage = (dir: string, key: PlatformKey, source = fakeApp(dir, key)) =>
+  script('platform-package.mjs', '--key', key, '--source', source, '--out', path.join(dir, 'packages', key))
+
+let tmp: string
+beforeEach(() => {
+  tmp = tempDir()
+})
+afterEach(() => removeTemp(tmp))
+
+it.each(SUPPORTED_PLATFORMS)('makes the %s package: the app, its hash and no scripts', (key) => {
+  const made = makePackage(tmp, key)
+  expect(made.status, made.stderr).toBe(0)
+  const out = path.join(tmp, 'packages', key)
+  const [os, cpu] = key.split('-')
+  const manifest = readJson(path.join(out, 'package.json'))
+  expect(manifest).toMatchObject({
+    name: `@mainbus/${key}`,
+    version,
+    os: [os],
+    cpu: [cpu],
+    files: ['app.tar.gz'],
+    publishConfig: { access: 'public' },
+    repository: readJson(path.join(pkgDir, 'package.json')).repository
+  })
+  expect(manifest.libc).toEqual(os === 'linux' ? ['glibc'] : undefined)
+  expect(manifest.scripts).toBeUndefined()
+
+  const meta = readJson(path.join(out, 'meta.json'))
+  const archive = path.join(out, 'app.tar.gz')
+  expect(meta.sha256).toBe(sha256(archive))
+  expect(fs.readFileSync(path.join(out, 'app.tar.gz.sha256'), 'utf8')).toBe(`${meta.sha256}  app.tar.gz\n`)
+
+  const tar = tarBinary(process.platform, process.env)
+  const tarball = path.join(out, meta.tarball)
+  const list = (file: string) =>
+    spawnSync(tar, ['-tzf', file], { encoding: 'utf8', windowsHide: true })
+      .stdout.split(/\r?\n/)
+      .filter(Boolean)
+      .map((entry) => entry.replace(/^\.\//, ''))
+  expect(list(tarball).sort()).toEqual(['package/LICENSE', 'package/app.tar.gz', 'package/package.json'])
+  const packed = spawnSync(tar, ['-xzOf', tarball, 'package/package.json'], { encoding: 'utf8', windowsHide: true })
+  expect(JSON.parse(packed.stdout)).toEqual(manifest)
+  expect(list(archive)).toEqual(
+    expect.arrayContaining([
+      appExecutable(osOf(key)),
+      `${licensesIn(key)}LICENSE.electron.txt`,
+      `${licensesIn(key)}LICENSES.chromium.html`
+    ])
+  )
+}, 120_000)
+
+it('refuses an app without its executable or license files, and an unknown platform', () => {
+  const noLicense = fakeApp(tmp, 'linux-x64')
+  fs.rmSync(path.join(noLicense, 'LICENSES.chromium.html'))
+  const unlicensed = makePackage(tmp, 'linux-x64', noLicense)
+  expect(unlicensed.stderr).toContain('the archive lacks LICENSES.chromium.html')
+  expect(unlicensed.status).toBe(1)
+  expect(fs.existsSync(path.join(tmp, 'packages', 'linux-x64', 'app.tar.gz'))).toBe(false)
+
+  const wrong = makePackage(tmp, 'win32-x64', fakeApp(tmp, 'linux-x64'))
+  expect(wrong.stderr).toContain('has no Mainbus.exe')
+  expect(wrong.status).toBe(1)
+
+  const unknown = script('platform-package.mjs', '--key', 'linux-arm64', '--source', noLicense)
+  expect(unknown.stderr).toContain('--key must be one of')
+  expect(unknown.status).toBe(1)
+}, 60_000)
+
+/** The committed package with the real launcher and a fake CLI bundle. */
+async function stageLauncher(dir: string): Promise<string> {
+  const outDir = path.join(dir, 'built')
+  await build({ configFile: path.join(root, 'vite.launcher.config.ts'), root, logLevel: 'silent', build: { outDir } })
+  const staged = path.join(dir, 'launcher')
+  fs.mkdirSync(path.join(staged, 'lib'), { recursive: true })
+  fs.mkdirSync(path.join(staged, 'cli'))
+  fs.copyFileSync(path.join(pkgDir, 'package.json'), path.join(staged, 'package.json'))
+  fs.cpSync(path.join(pkgDir, 'bin'), path.join(staged, 'bin'), { recursive: true })
+  fs.copyFileSync(path.join(outDir, 'launcher.cjs'), path.join(staged, 'lib', 'launcher.js'))
+  fs.writeFileSync(path.join(staged, 'cli', 'mainbus.cjs'), '')
+  fs.writeFileSync(path.join(staged, 'LICENSE'), 'MIT License\n')
+  return staged
+}
+
+const packLauncher = (dir: string, staged: string) =>
+  script('pack-launcher.mjs', '--package', staged, '--meta', path.join(dir, 'packages'), '--out', path.join(dir, 'packages', 'mainbus'))
+
+/** Asynchronous, unlike `script`: the registry is another process that must keep answering meanwhile. */
+function shell(command: string, args: string[], extra: Record<string, string>): Promise<{ status: number | null; stderr: string }> {
+  const options = { cwd: tmp, env: { ...env(), ...extra }, windowsHide: true, timeout: 90_000 }
+  // npm and the installed bin are .cmd files on Windows, which only a shell runs.
+  const child =
+    process.platform === 'win32'
+      ? spawn([path.isAbsolute(command) ? `"${command}"` : command, ...args.map((arg) => `"${arg}"`)].join(' '), { ...options, shell: true })
+      : spawn(command, args, options)
+  return new Promise((resolve, reject) => {
+    let stderr = ''
+    child.stdout.resume()
+    child.stderr.setEncoding('utf8').on('data', (chunk) => (stderr += chunk))
+    child.on('error', reject)
+    child.on('close', (status) => resolve({ status, stderr }))
+  })
+}
+
+function serve(dir: string): Promise<{ url: string; server: ChildProcess }> {
+  const server = spawn(process.execPath, [path.join(root, 'scripts', 'npm', 'registry.mjs'), '--dir', dir], { windowsHide: true })
+  return new Promise((resolve, reject) => {
+    server.stdout.setEncoding('utf8').once('data', (line: string) => resolve({ url: line.trim(), server }))
+    server.once('exit', () => reject(new Error('the registry stopped')))
+  })
+}
+
+const host = `${process.platform}-${process.arch}`
+const supported = SUPPORTED_PLATFORMS.find((key) => key === host)
+
+it.skipIf(!supported)('installs from a registry only this platform’s package, which the launcher unpacks', async () => {
+  for (const key of SUPPORTED_PLATFORMS) {
+    const made = makePackage(tmp, key)
+    expect(made.status, made.stderr).toBe(0)
+  }
+  const packed = packLauncher(tmp, await stageLauncher(tmp))
+  expect(packed.status, packed.stderr).toBe(0)
+  const pinned = readJson(path.join(tmp, 'packages', 'mainbus', 'package.json')).mainbus.sha256
+  expect(pinned).toEqual(
+    Object.fromEntries(SUPPORTED_PLATFORMS.map((key) => [key, sha256(path.join(tmp, 'packages', key, 'app.tar.gz'))]))
+  )
+
+  const userconfig = path.join(tmp, 'npmrc')
+  fs.writeFileSync(userconfig, '')
+  const npm = { npm_config_userconfig: userconfig, npm_config_globalconfig: userconfig + '-global' }
+  const prefix = path.join(tmp, 'prefix')
+  const { url, server } = await serve(path.join(tmp, 'packages'))
+  try {
+    const flags = ['--global', '--no-audit', '--no-fund', '--no-update-notifier', '--registry', `${url}/`]
+    const installed = await shell('npm', ['install', ...flags, '--prefix', prefix, '--cache', path.join(tmp, 'cache'), `mainbus@${version}`], npm)
+    expect(installed.status, installed.stderr).toBe(0)
+    const requested = (await (await fetch(`${url}/-/requests`)).json()) as string[]
+    expect(requested.sort()).toEqual([`mainbus-${version}.tgz`, `mainbus-${supported}-${version}.tgz`].sort())
+  } finally {
+    server.kill()
+  }
+
+  const modules = process.platform === 'win32' ? path.join(prefix, 'node_modules') : path.join(prefix, 'lib', 'node_modules')
+  const platforms = [modules, path.join(modules, 'mainbus', 'node_modules')].flatMap((folder) => {
+    const scope = path.join(folder, '@mainbus')
+    return fs.existsSync(scope) ? fs.readdirSync(scope) : []
+  })
+  expect(platforms).toEqual([supported])
+
+  // The fake app can't run, so only what the launcher unpacks is checked.
+  const bin = process.platform === 'win32' ? path.join(prefix, 'mainbus.cmd') : path.join(prefix, 'bin', 'mainbus')
+  const home = path.join(tmp, 'home')
+  const launched = await shell(bin, ['app'], { ...npm, MAINBUS_HOME: home, DISPLAY: ':99' })
+  expect(fs.existsSync(path.join(home, 'app', version, appExecutable(process.platform))), launched.stderr).toBe(true)
+}, 180_000)
+
+it('refuses to pin a missing hash or another version', async () => {
+  const staged = await stageLauncher(tmp)
+  expect(makePackage(tmp, 'win32-x64').status).toBe(0)
+  const incomplete = packLauncher(tmp, staged)
+  expect(incomplete.stderr).toMatch(/no SHA-256 for @mainbus\/(darwin-arm64|linux-x64)/)
+  expect(incomplete.status).toBe(1)
+
+  const meta = path.join(tmp, 'packages', 'win32-x64', 'meta.json')
+  for (const key of ['darwin-arm64', 'linux-x64']) {
+    fs.mkdirSync(path.join(tmp, 'packages', key))
+    const other = { ...readJson(meta), key, name: `@mainbus/${key}`, version: '9.9.9' }
+    fs.writeFileSync(path.join(tmp, 'packages', key, 'meta.json'), JSON.stringify(other))
+  }
+  const mismatched = packLauncher(tmp, staged)
+  expect(mismatched.stderr).toContain('they must match')
+  expect(mismatched.status).toBe(1)
+}, 120_000)

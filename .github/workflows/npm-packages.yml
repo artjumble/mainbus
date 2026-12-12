@@ -1,0 +1,256 @@
+# Builds the npm packages: one @mainbus/<os>-<arch> package per platform, holding the built app, and the `mainbus`
+# package with their SHA-256s pinned. Then installs and launches each on a clean runner. Nothing is published.
+#
+# Started by hand (sign defaults to true: the Mac app is Developer ID signed and notarized, from the protected
+# `release` environment), called by another workflow, or by a pull request that touches the packaging, where the Mac
+# app is only ad-hoc signed and no secrets are used. See docs/release-npm.md.
+name: npm packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: Sign and notarize the macOS app (needs the release environment)
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      sign:
+        description: Sign and notarize the macOS app (needs the release environment)
+        type: boolean
+        default: true
+  pull_request:
+    paths:
+      - .github/workflows/npm-packages.yml
+      - packaging/npm/**
+      - scripts/npm/**
+      - scripts/build-npm.mjs
+      - src/cli/launcher/**
+      - vite.launcher.config.ts
+      - electron-builder*.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-packages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  platform:
+    name: Package (${{ matrix.key }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    # Only the signed Mac build sees the Apple secrets.
+    environment: ${{ matrix.key == 'darwin-arm64' && inputs.sign && 'release' || '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { key: win32-x64, os: windows-latest, target: --win dir, source: dist/win-unpacked }
+          - { key: darwin-arm64, os: macos-latest, target: --mac dir --arm64, source: dist/mac-arm64 }
+          - { key: linux-x64, os: ubuntu-latest, target: --linux dir, source: dist/linux-unpacked }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Use the long temp folder
+        run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # No package cache: a release build restores nothing.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install and build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Write the App Store Connect key
+        if: matrix.key == 'darwin-arm64' && inputs.sign
+        env:
+          APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          if [ -z "$APPLE_API_KEY_CONTENT" ]; then
+            echo "The APPLE_API_KEY secret is not set in the release environment."
+            exit 1
+          fi
+          umask 077
+          printf '%s\n' "$APPLE_API_KEY_CONTENT" > "$RUNNER_TEMP/AuthKey.p8"
+
+      - name: Check the signing secrets are set
+        if: matrix.key == 'darwin-arm64' && inputs.sign
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          missing=0
+          [ -n "$CSC_LINK" ] || { echo "The CSC_LINK secret is not set."; missing=1; }
+          [ -n "$CSC_KEY_PASSWORD" ] || { echo "The CSC_KEY_PASSWORD secret is not set."; missing=1; }
+          [ -n "$APPLE_API_KEY_ID" ] || { echo "The APPLE_API_KEY_ID secret is not set."; missing=1; }
+          [ -n "$APPLE_API_ISSUER" ] || { echo "The APPLE_API_ISSUER secret is not set."; missing=1; }
+          exit "$missing"
+
+      - name: Build, sign and notarize
+        if: matrix.key == 'darwin-arm64' && inputs.sign
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_API_KEY: ${{ runner.temp }}/AuthKey.p8
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APP_BUILDER_TMP_DIR: ${{ runner.temp }}/electron-builder
+        run: |
+          mkdir -p "$APP_BUILDER_TMP_DIR"
+          pnpm exec electron-builder --config electron-builder.release.yml ${{ matrix.target }} --publish never
+          app=dist/mac-arm64/Mainbus.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dvv "$app" 2> "$RUNNER_TEMP/codesign.txt"
+          grep -q 'Authority=Developer ID Application:' "$RUNNER_TEMP/codesign.txt"
+          xcrun stapler validate "$app"
+
+      # Windows is built unsigned: there is no Windows code-signing certificate or signing service, so antivirus
+      # may flag the exe. The Mac build without signing is ad-hoc signed, as in CI. Linux has no signing.
+      - name: Build
+        if: matrix.key != 'darwin-arm64' || !inputs.sign
+        env:
+          CSC_FOR_PULL_REQUEST: ${{ matrix.key == 'darwin-arm64' && 'true' || '' }}
+        run: pnpm exec electron-builder ${{ matrix.target }} --publish never
+
+      # Archives the app, writes its SHA-256, packs the package and runs `npm publish --dry-run`.
+      - name: Make the npm package
+        run: node scripts/npm/platform-package.mjs --key ${{ matrix.key }} --source ${{ matrix.source }}
+
+      - name: Report sizes and signing
+        env:
+          SIGNING: >-
+            ${{ matrix.key == 'darwin-arm64' && (inputs.sign && 'Developer ID, notarized' || 'ad-hoc')
+            || matrix.key == 'win32-x64' && 'unsigned (no code-signing certificate)'
+            || 'not signed (no signing on Linux)' }}
+        run: |
+          node -e '
+            const m = require("./dist/npm/${{ matrix.key }}/meta.json")
+            const mb = (n) => (n / 1e6).toFixed(1)
+            console.log(`### ${m.name} ${m.version}\n`)
+            console.log("| App (MB) | app.tar.gz (MB) | npm tarball (MB) |\n| --- | --- | --- |")
+            console.log(`| ${mb(m.unpackedBytes)} | ${mb(m.archiveBytes)} | ${mb(m.tarballBytes)} |\n`)
+            console.log(`Signing: ${process.env.SIGNING}. SHA-256 of app.tar.gz: \`${m.sha256}\`\n`)
+          ' >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-package-${{ matrix.key }}
+          path: dist/npm/${{ matrix.key }}/*.tgz
+          if-no-files-found: error
+          compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-meta-${{ matrix.key }}
+          path: |
+            dist/npm/${{ matrix.key }}/package.json
+            dist/npm/${{ matrix.key }}/meta.json
+            dist/npm/${{ matrix.key }}/app.tar.gz.sha256
+          if-no-files-found: error
+
+      - name: Remove the key and keychains
+        if: always() && matrix.key == 'darwin-arm64'
+        run: |
+          rm -f "$RUNNER_TEMP/AuthKey.p8"
+          for k in "$RUNNER_TEMP"/electron-builder/*.keychain; do
+            [ -e "$k" ] && { security delete-keychain "$k" || true; }
+          done
+          rm -rf "$RUNNER_TEMP/electron-builder"
+
+  launcher:
+    name: Package (mainbus)
+    needs: platform
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: npm-meta-*
+          path: ${{ runner.temp }}/meta
+      - name: Make the mainbus package
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build:npm
+          node scripts/npm/pack-launcher.mjs --meta "$RUNNER_TEMP/meta"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-package-mainbus
+          path: dist/npm/mainbus/
+          if-no-files-found: error
+
+  # A clean runner for each platform: no pnpm and no node_modules, only Node, npm and the packed packages.
+  smoke:
+    name: Smoke test (${{ matrix.key }})
+    needs: launcher
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { key: win32-x64, os: windows-latest }
+          - { key: darwin-arm64, os: macos-latest }
+          - { key: linux-x64, os: ubuntu-latest }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Use the long temp folder
+        run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/npm
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-package-mainbus
+          path: ${{ runner.temp }}/packages/mainbus
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-package-${{ matrix.key }}
+          path: ${{ runner.temp }}/packages/tarball
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: npm-meta-*
+          path: ${{ runner.temp }}/packages/meta
+      - name: Install and launch
+        if: matrix.key != 'linux-x64'
+        run: >
+          node scripts/npm/smoke.mjs --dir "$RUNNER_TEMP/packages"
+          ${{ matrix.key == 'darwin-arm64' && inputs.sign && '--signed' || '' }}
+      # The app unpacked into a user's home has no SUID sandbox helper and no AppArmor profile, so on Ubuntu 24.04 it
+      # needs unprivileged user namespaces, as the AppImage does. The display covers the whole script, because the
+      # launcher detaches the app.
+      - name: Install and launch (Linux)
+        if: matrix.key == 'linux-x64'
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          xvfb-run -a -s "-screen 0 1920x1080x24" node scripts/npm/smoke.mjs --dir "$RUNNER_TEMP/packages"

@@ -4,6 +4,7 @@ import { spawnSync, type SpawnSyncReturns } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { SUPPORTED_PLATFORMS } from './launcher/platform'
 
 const root = path.resolve(import.meta.dirname, '..', '..')
 const pkgDir = path.join(root, 'packaging', 'npm')
@@ -70,7 +71,7 @@ it('has a manifest in step with the app, with no install scripts', () => {
     repository: { type: 'git', url: 'git+https://github.com/artjumble/mainbus.git' },
     files: ['bin/', 'lib/', 'cli/mainbus.cjs']
   })
-  expect(Object.keys(manifest.optionalDependencies).length).toBeGreaterThan(0)
+  expect(Object.keys(manifest.optionalDependencies).sort()).toEqual(SUPPORTED_PLATFORMS.map((key) => `@mainbus/${key}`).sort())
   for (const [name, wanted] of Object.entries(manifest.optionalDependencies)) {
     expect(name).toMatch(/^@mainbus\/(win32|darwin|linux)-(x64|arm64)$/)
     expect(wanted, name).toBe(version)
