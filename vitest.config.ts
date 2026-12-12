@@ -20,6 +20,9 @@ const FIXTURES_SETUP = 'src/engine/testFixtures.setup.ts'
  * parallelism.
  */
 const HEAVY_TESTS = [
+  'src/cli/launcher/bundle.test.ts', // builds the launcher and spawns node
+  'src/cli/launcher/extract.test.ts', // spawns tar
+  'src/cli/launcher/launch.test.ts', // spawns tar and node
   'src/cli/main.test.ts',
   'src/cli/mcp.test.ts',
   'src/cli/npmPackage.test.ts', // spawns node and npm

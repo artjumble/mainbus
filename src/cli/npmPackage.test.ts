@@ -23,12 +23,22 @@ if (process.argv[2] === 'mcp') {
 } else report()
 `
 
-/** A copy of the committed package with a fake CLI bundle and license, so the tests never depend on a build. */
+const FAKE_LAUNCHER = `
+const report = (fn) => async (args) => {
+  process.stdout.write(JSON.stringify({ fn, args }))
+  return 5
+}
+module.exports = { launch: report('launch'), uninstall: report('uninstall') }
+`
+
+/** A copy of the committed package with fake bundles and license, so the tests never depend on a build. */
 function stage(dir: string): string {
   const copy = path.join(dir, 'package')
   fs.mkdirSync(path.join(copy, 'cli'), { recursive: true })
   fs.copyFileSync(path.join(pkgDir, 'package.json'), path.join(copy, 'package.json'))
-  for (const sub of ['bin', 'lib']) fs.cpSync(path.join(pkgDir, sub), path.join(copy, sub), { recursive: true })
+  fs.cpSync(path.join(pkgDir, 'bin'), path.join(copy, 'bin'), { recursive: true })
+  fs.mkdirSync(path.join(copy, 'lib'))
+  fs.writeFileSync(path.join(copy, 'lib', 'launcher.js'), FAKE_LAUNCHER)
   fs.writeFileSync(path.join(copy, 'cli', 'mainbus.cjs'), FAKE_CLI)
   fs.writeFileSync(path.join(copy, 'LICENSE'), 'MIT License\n')
   return copy
@@ -70,7 +80,7 @@ it('has a manifest in step with the app, with no install scripts', () => {
   expect(fs.existsSync(path.join(pkgDir, 'binding.gyp'))).toBe(false)
 })
 
-it('sends app and no arguments to the launcher, and everything else to the CLI bundle', () => {
+it('sends app, uninstall and no arguments to the launcher, and everything else to the CLI bundle', () => {
   const copy = stage(tmp)
   const run = (args: string[], input = '') =>
     spawnSync(process.execPath, [path.join(copy, 'bin', 'mainbus.js'), ...args], {
@@ -87,12 +97,20 @@ it('sends app and no arguments to the launcher, and everything else to the CLI b
   }
   expect(JSON.parse(run(['mcp'], 'hello').stdout)).toEqual({ argv: ['mcp'], input: 'hello' })
 
-  for (const args of [[], ['app']]) {
-    const result = run(args)
-    expect(result.stderr).toContain("isn't available yet")
-    expect(result.stdout).toBe('')
-    expect(result.status).toBe(2)
+  for (const [args, fn, passed] of [
+    [[], 'launch', []],
+    [['app', '--x'], 'launch', ['--x']],
+    [['uninstall', '--purge-app'], 'uninstall', ['--purge-app']]
+  ] as const) {
+    const result = run([...args])
+    expect(JSON.parse(result.stdout)).toEqual({ fn, args: passed })
+    expect(result.status).toBe(5)
   }
+
+  fs.rmSync(path.join(copy, 'lib'), { recursive: true })
+  const unbuilt = run([])
+  expect(unbuilt.stderr).toContain('the launcher is missing')
+  expect(unbuilt.status).toBe(2)
 
   fs.rmSync(path.join(copy, 'cli'), { recursive: true })
   const missing = run(['ticket', 'list'])
