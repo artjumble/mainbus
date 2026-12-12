@@ -34,7 +34,7 @@ function posixQuote(arg: string): string {
 export function setupLines(launcher: AgentLauncher, os: string = platform()): SetupLine[] {
   const win = os === 'win32'
   const q = win ? quote : posixQuote
-  const name = launcher.kind === 'stable' ? 'mainbus' : 'mainbus-dev'
+  const name = launcher.kind === 'dev' ? 'mainbus-dev' : 'mainbus'
   const [program, ...rest] =
     launcher.kind === 'stable' && win ? ['cmd', '/c', ...launcher.program, 'mcp'] : [...launcher.program, 'mcp']
   const env = Object.entries(launcher.env)

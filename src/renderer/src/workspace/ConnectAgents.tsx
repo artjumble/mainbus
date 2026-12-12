@@ -7,10 +7,24 @@ import { useMainbus } from '../store'
 import { platform } from '../platform'
 import { setupLines } from './connectLines'
 
+const PATH_LINE = 'export PATH="$HOME/.local/bin:$PATH"'
+
 /** Settings section: the lines to copy so Claude Code, Codex and Copilot can file tickets on this board. */
 export function ConnectAgents({ opened }: { opened: boolean }): ReactElement {
   const [launcher, setLauncher] = useState<AgentLauncher | null>(null)
+  const [installing, setInstalling] = useState(false)
   const developer = useMainbus((s) => s.developerFeatures)
+
+  const install = async (): Promise<void> => {
+    setInstalling(true)
+    try {
+      setLauncher(await invoke('agents.installCommand'))
+    } catch (err) {
+      showError(err, 'Could not set up the mainbus command')
+    } finally {
+      setInstalling(false)
+    }
+  }
 
   useEffect(() => {
     if (!opened) return
@@ -52,12 +66,47 @@ export function ConnectAgents({ opened }: { opened: boolean }): ReactElement {
               {launcher.intakeError}. Agents get "Mainbus isn't running" until it can. Restart Mainbus to try again.
             </Alert>
           )}
-          {!launcher.exists && !developer && (
+          {launcher.kind === 'app' && !launcher.exists && (
+            <Stack gap="xs" align="flex-start">
+              <Text size="sm" c="dimmed">
+                Set up the mainbus command so agents and your terminal can reach this board. It goes in ~/.local/bin and
+                needs no admin rights.
+              </Text>
+              <Button h={44} loading={installing} onClick={() => void install()}>
+                Set up the mainbus command
+              </Button>
+            </Stack>
+          )}
+          {launcher.kind === 'app' && launcher.exists && launcher.onPath === false && (
+            <Alert color="yellow" variant="light" title="~/.local/bin isn't on your PATH">
+              <Stack gap="xs" align="flex-start">
+                <Text size="sm">
+                  Agents use the full path below, so they work now. To type mainbus in a terminal, add this line to
+                  ~/.zprofile, then open a new terminal:
+                </Text>
+                <Code block>{PATH_LINE}</Code>
+                <CopyButton value={PATH_LINE}>
+                  {({ copied, copy }) => (
+                    <Button
+                      size="compact-xs"
+                      variant="light"
+                      color={copied ? 'teal' : undefined}
+                      onClick={copy}
+                      aria-label="Copy the PATH line"
+                    >
+                      {copied ? 'Copied' : 'Copy'}
+                    </Button>
+                  )}
+                </CopyButton>
+              </Stack>
+            </Alert>
+          )}
+          {launcher.kind !== 'app' && !launcher.exists && !developer && (
             <Text size="sm" c="dimmed">
               Not available.
             </Text>
           )}
-          {!launcher.exists && developer && (
+          {launcher.kind !== 'app' && !launcher.exists && developer && (
             <Alert color="yellow" variant="light" title="The launcher isn't there yet">
               {launcher.kind === 'stable'
                 ? platform() === 'win32'
@@ -67,7 +116,7 @@ export function ConnectAgents({ opened }: { opened: boolean }): ReactElement {
               <Code>{launcher.program[launcher.program.length - 1]}</Code>.
             </Alert>
           )}
-          {(launcher.exists || developer) && setupLines(launcher).map((line) => (
+          {(launcher.exists || (developer && launcher.kind !== 'app')) && setupLines(launcher).map((line) => (
             <Stack key={line.id} gap={4}>
               <Group justify="space-between" wrap="nowrap">
                 <div>

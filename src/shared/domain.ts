@@ -716,13 +716,19 @@ export interface TicketEditNote {
 
 /** How other agents on this machine run this app's `mainbus` CLI and MCP server. */
 export interface AgentLauncher {
-  /** stable: the mainbus.cmd (Windows) or mainbus (macOS) launcher that the stable build script writes. dev: Node on the bundle in out/cli. */
-  kind: 'stable' | 'dev'
+  /**
+   * stable: the mainbus.cmd (Windows) or mainbus (macOS) launcher that the stable build script writes. app: a macOS app
+   * outside the stable build (in /Applications), whose ~/.local/bin/mainbus the app writes itself. dev: Node on the
+   * bundle in out/cli.
+   */
+  kind: 'stable' | 'dev' | 'app'
+  /** For 'app' only: whether the launcher's folder is on the login shell's PATH. */
+  onPath?: boolean
   /** The program and its leading arguments; `mcp` or `ticket ...` follows. */
   program: string[]
   /** What the CLI must share with this app to reach it: a MAINBUS_HOME override, if any. */
   env: Record<string, string>
-  /** False when the launcher (or the dev bundle) isn't on disk yet. */
+  /** False when the launcher (or the dev bundle) isn't on disk yet, or, for 'app', isn't the script for this app. */
   exists: boolean
   /** Why the app couldn't open the intake pipe agents reach it through; absent while it listens. */
   intakeError?: string

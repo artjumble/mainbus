@@ -539,11 +539,24 @@ describe('agents.launcher', () => {
   it("adds why the intake pipe couldn't be opened, read when asked", async () => {
     const launcher = { kind: 'stable' as const, program: ['/x/mainbus.cmd'], env: {}, exists: true }
     let intakeError: string | null = null
-    const engine = await createEngine({ paths, migrationsDir, runtime: null, git: runGit, exec, launcher, intakeError: () => intakeError })
+    const engine = await createEngine({ paths, migrationsDir, runtime: null, git: runGit, exec, launcher: () => launcher, intakeError: () => intakeError })
     engines.push(engine)
     expect(await engine.invoke('agents.launcher')).toEqual(launcher)
     intakeError = "Mainbus couldn't open the pipe: EADDRINUSE"
     expect(await engine.invoke('agents.launcher')).toEqual({ ...launcher, intakeError })
+    await expect(engine.invoke('agents.installCommand')).rejects.toThrow("can't set up the mainbus command")
+  })
+
+  it('sets up the command and answers with the launcher as it is afterwards', async () => {
+    let installed = false
+    const launcher = () => ({ kind: 'app' as const, program: ['/x/mainbus'], env: {}, exists: installed, onPath: true })
+    const installAgentCommand = async (): Promise<void> => {
+      installed = true
+    }
+    const engine = await createEngine({ paths, migrationsDir, runtime: null, git: runGit, exec, launcher, installAgentCommand })
+    engines.push(engine)
+    expect(await engine.invoke('agents.launcher')).toMatchObject({ exists: false })
+    expect(await engine.invoke('agents.installCommand')).toMatchObject({ kind: 'app', exists: true })
   })
 })
 

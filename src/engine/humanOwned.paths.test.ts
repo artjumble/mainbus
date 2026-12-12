@@ -99,6 +99,7 @@ const COMMANDS: Record<CommandName, Effect> = {
   'allowRules.list': 'none',
   'allowRules.remove': 'none',
   'agents.launcher': 'none',
+  'agents.installCommand': 'none',
   'settings.get': 'none',
   'settings.setMaxAgents': 'none',
   'settings.setWhenClosed': 'none',
