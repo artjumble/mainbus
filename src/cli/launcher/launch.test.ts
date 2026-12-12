@@ -73,7 +73,12 @@ it('returns 2 when the app cannot be started', async () => {
 })
 
 it.each<[string, Parameters<typeof install>[0], Parameters<typeof testHost>[1], string]>([
-  ['the platform package is missing', { withPlatform: false }, {}, `@mainbus/${KEY}, the package with the app for ${KEY}, isn't installed`],
+  [
+    'the platform package is missing and downloads are off',
+    { withPlatform: false },
+    { env: { DISPLAY: ':99', MAINBUS_NO_DOWNLOAD: '1', MAINBUS_HOME: 'home' } },
+    `@mainbus/${KEY}, the package with the app for ${KEY}, isn't installed, and MAINBUS_NO_DOWNLOAD is set`
+  ],
   ['there is no pinned hash', { pin: false }, {}, `no pinned SHA-256 for ${KEY}`],
   ['the versions differ', { platformVersion: '1.0.0' }, {}, 'is version 1.0.0, but mainbus is 1.2.3'],
   ['the platform has no package', {}, { arch: 'ia32' }, "isn't available for"],

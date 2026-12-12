@@ -20,7 +20,7 @@ it('orders versions as semver does', () => {
 it('tells versions from tmp folders and stable builds', () => {
   expect(isVersionName('1.2.3')).toBe(true)
   expect(isVersionName('1.2.3-next.1')).toBe(true)
-  for (const name of ['1.2.3.tmp-42', '1.2.3-next.1.tmp-42', '20261122-1000-a1', 'current.txt']) {
+  for (const name of ['1.2.3.tmp-42', '1.2.3-next.1.tmp-42', '1.2.3.tmp-42.download','20261122-1000-a1', 'current.txt']) {
     expect(isVersionName(name), name).toBe(false)
   }
 })
