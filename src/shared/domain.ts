@@ -721,9 +721,12 @@ export interface AgentLauncher {
   /**
    * stable: the mainbus.cmd (Windows) or mainbus (macOS) launcher that the stable build script writes. app: a macOS app
    * outside the stable build (in /Applications), whose ~/.local/bin/mainbus the app writes itself. dev: Node on the
-   * bundle in out/cli.
+   * bundle in out/cli. npm: a copy the npm launcher unpacked, reached through the `mainbus` command that a global
+   * npm install puts on PATH.
    */
-  kind: 'stable' | 'dev' | 'app'
+  kind: 'stable' | 'dev' | 'app' | 'npm'
+  /** For 'npm' only: the command that installs `mainbus` globally, at this app's version. */
+  install?: string
   /** For 'app' only: whether the launcher's folder is on the login shell's PATH. */
   onPath?: boolean
   /** The program and its leading arguments; `mcp` or `ticket ...` follows. */
