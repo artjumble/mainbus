@@ -8,11 +8,26 @@ import type { IntakeTarget } from './client'
 export type Env = Record<string, string | undefined>
 
 /**
- * The stable build ships this bundle in resources\cli, next to the app's app.asar; anywhere else it is a
- * dev build. That decides the default data home, the same way app.isPackaged does for the app.
+ * The stable build ships this bundle in resources\cli, next to the app's app.asar, and the npm package in
+ * cli/, next to its own package.json; the npm package is always stable. Anywhere else it is a dev build.
+ * That decides the default data home, the same way app.isPackaged does for the app.
  */
 export function modeOf(bundleDir: string): 'stable' | 'dev' {
-  return fs.existsSync(path.join(bundleDir, '..', 'app.asar')) ? 'stable' : 'dev'
+  const parent = path.join(bundleDir, '..')
+  return fs.existsSync(path.join(parent, 'app.asar')) || isNpmPackage(parent) ? 'stable' : 'dev'
+}
+
+function isNpmPackage(dir: string): boolean {
+  try {
+    const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')) as {
+      name?: unknown
+      bin?: { mainbus?: unknown }
+    } | null
+    return manifest?.name === 'mainbus' && Boolean(manifest.bin?.mainbus)
+  } catch {
+    // No package.json there, or one that can't be read.
+    return false
+  }
 }
 
 /** The app this CLI talks to. `cwd` is where the command was run; a relative MAINBUS_HOME is taken from there. */

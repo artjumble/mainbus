@@ -127,6 +127,22 @@ test('agents file tickets through the CLI and the MCP server, and the board show
       [2, 'e2e-agent']
     ])
 
+    // The npm package's `mainbus` command, with the same bundle in it, reaches the same app.
+    const npmPackage = path.join(tmp, 'npm')
+    for (const part of ['package.json', 'bin', 'lib']) {
+      fs.cpSync(path.join(root, 'packaging', 'npm', part), path.join(npmPackage, part), { recursive: true })
+    }
+    fs.cpSync(bundle, path.join(npmPackage, 'cli', 'mainbus.cjs'))
+    const viaPackage = spawnSync(process.execPath, [path.join(npmPackage, 'bin', 'mainbus.js'), 'ticket', 'list', '--json'], {
+      cwd: repo,
+      env: { ...cleanEnv(), MAINBUS_HOME: home },
+      encoding: 'utf8',
+      windowsHide: true
+    })
+    expect(viaPackage.stderr).toBe('')
+    expect(viaPackage.status).toBe(0)
+    expect(JSON.parse(viaPackage.stdout)).toMatchObject([{ number: 1 }, { number: 2 }])
+
     // `pnpm mainbus` runs in the package root; the folder it was typed in is the one recorded and the base
     // of relative paths.
     fs.writeFileSync(path.join(repo, 'intent.txt'), 'Read from the folder it was typed in.')
