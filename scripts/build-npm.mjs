@@ -1,5 +1,5 @@
-// Fills packaging/npm with what the npm package ships but the repo doesn't commit: the CLI bundle and the
-// license. Run it with `pnpm build:npm`, which builds the CLI first.
+// Fills packaging/npm with what the npm package ships but the repo doesn't commit: the CLI bundle, the
+// launcher and the license. Run it with `pnpm build:npm`, which builds the two bundles first.
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -21,5 +21,9 @@ if (stale.length > 0) {
 const cli = path.join(pkgDir, 'cli')
 fs.rmSync(cli, { recursive: true, force: true })
 fs.cpSync(path.join(root, 'out', 'cli'), cli, { recursive: true })
-fs.copyFileSync(path.join(root, 'LICENSE'), path.join(pkgDir, 'LICENSE'))
+const lib = path.join(pkgDir, 'lib')
+fs.rmSync(lib, { recursive: true, force: true })
+fs.mkdirSync(lib)
+fs.copyFileSync(path.join(root, 'out', 'launcher', 'launcher.cjs'), path.join(lib, 'launcher.js'))
+fs.copyFileSync(path.join(root, 'LICENSE'),path.join(pkgDir, 'LICENSE'))
 console.log(`packaging/npm is ready (version ${version})`)
