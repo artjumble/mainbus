@@ -40,7 +40,7 @@ The repository must be public, or npm makes no provenance.
    ```
 
 4. Approve the `release` environment when asked: once for the signed Mac build and once for publishing (each has the environment's wait timer).
-5. When the run is green, `npm i -g @artjumble/mainbus@next` (or without `@next`) installs it. The package pages on npmjs.com show the provenance.
+5. When the run is green, `npm i -g @artjumble/mainbus@next` installs a pre-release, and `npm i -g @artjumble/mainbus` a plain version. A plain install only gets what is tagged `latest`: until the first non-pre-release (or a `npm dist-tag add … latest`, below), that is the 0.0.0 placeholder, which has no command. The package pages on npmjs.com show the provenance.
 
 To move a tested `next` version to `latest` without rebuilding, run this for all four packages (it asks for your one-time password):
 

@@ -329,6 +329,34 @@ it('publishes what is missing, platform packages first, and nothing over another
   }
 }, 180_000)
 
+it('packs and releases a pre-release version', async () => {
+  const pre = '1.2.3-next.0'
+  // A repository at that version: what platform-package.mjs reads of it.
+  const repo = path.join(tmp, 'repo')
+  fs.mkdirSync(path.join(repo, 'packaging', 'npm'), { recursive: true })
+  const manifest = readJson(path.join(pkgDir, 'package.json'))
+  manifest.version = pre
+  for (const name of Object.keys(manifest.optionalDependencies)) manifest.optionalDependencies[name] = pre
+  fs.writeFileSync(path.join(repo, 'package.json'), JSON.stringify({ version: pre }))
+  fs.writeFileSync(path.join(repo, 'packaging', 'npm', 'package.json'), JSON.stringify(manifest))
+  fs.writeFileSync(path.join(repo, 'LICENSE'), 'MIT License\n')
+
+  const packages = path.join(tmp, 'packages')
+  for (const key of SUPPORTED_PLATFORMS) {
+    const out = path.join(packages, key)
+    const made = script('platform-package.mjs', '--key', key, '--source', fakeApp(tmp, key), '--out', out, '--root', repo)
+    expect(made.status, made.stderr).toBe(0)
+  }
+  const staged = await stageLauncher(tmp)
+  fs.writeFileSync(path.join(staged, 'package.json'), JSON.stringify(manifest))
+  const packed = packLauncher(tmp, staged)
+  expect(packed.status, packed.stderr).toBe(0)
+
+  const made = script('release-assets.mjs', '--dir', packages, '--out', path.join(tmp, 'assets'))
+  expect(made.status, made.stderr).toBe(0)
+  expect(fs.readdirSync(path.join(tmp, 'assets')).sort()).toEqual(['SHASUMS256.txt', ...SUPPORTED_PLATFORMS.map(releaseAsset)].sort())
+}, 180_000)
+
 it('releases only a tag that matches both package files, a pre-release under next', () => {
   const repo = path.join(tmp, 'repo')
   fs.mkdirSync(path.join(repo, 'packaging', 'npm'), { recursive: true })

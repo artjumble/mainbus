@@ -82,8 +82,9 @@ export async function packAndDryRun(dir, out) {
   try {
     const options = { cwd: dir, env: npmEnv(config), shell: cmdShell }
     const packed = await mustRun('npm', ['pack', '--json', '--pack-destination', out], options)
+    // npm refuses a pre-release version without a tag, even in a dry run; which tag doesn't matter here.
     // The unit tests set MAINBUS_NPM_OFFLINE, so that they never ask the real registry.
-    await mustRun('npm', ['publish', '--dry-run', ...(process.env.MAINBUS_NPM_OFFLINE ? ['--offline'] : [])], options)
+    await mustRun('npm', ['publish', '--dry-run', '--tag', 'next', ...(process.env.MAINBUS_NPM_OFFLINE ? ['--offline'] : [])], options)
     const [tarball] = JSON.parse(packed)
     // Some npm versions report a scoped package's file as `@scope/name-1.0.0.tgz`; the file is `scope-name-1.0.0.tgz`.
     return { ...tarball, filename: tarball.filename.replace('@', '').replace('/', '-') }
