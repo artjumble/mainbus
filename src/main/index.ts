@@ -27,6 +27,7 @@ import { attachContextMenu, ensureSpellCheckLanguages } from './contextMenu'
 import { fakeClaudeExec } from './fakeExec'
 import { registerIpc } from './ipc'
 import { agentLauncher } from './launcher'
+import { installMacCommand } from './macCommand'
 import { TrayController } from './tray/controller'
 import { electronNotifier, electronTrayView, electronWindowPort, ensureStartMenuShortcut, filePrefs, realTimer } from './tray/electron'
 import { recordingNotifier, recordTrayView, type TrayTestHook } from './tray/recording'
@@ -326,12 +327,19 @@ if (!app.requestSingleInstanceLock()) {
         exec,
         commands,
         removeDir,
-        launcher: agentLauncher({
-          packaged: app.isPackaged,
-          execPath: process.execPath,
-          appPath: app.getAppPath(),
-          home: process.env['MAINBUS_HOME'] ? home.root : null
-        }),
+        // Asked each time: the macOS command can be set up while the app runs.
+        launcher: () =>
+          agentLauncher({
+            packaged: app.isPackaged,
+            execPath: process.execPath,
+            appPath: app.getAppPath(),
+            home: process.env['MAINBUS_HOME'] ? home.root : null,
+            homeDir: os.homedir(),
+            pathEnv: process.env['PATH']
+          }),
+        ...(process.platform === 'darwin' && app.isPackaged
+          ? { installAgentCommand: () => installMacCommand({ execPath: process.execPath, homeDir: os.homedir() }) }
+          : {}),
         intakeError: () => intakeError,
         // Read here, before WindowTheme sets nativeTheme.themeSource, so it is still the system's own scheme.
         systemDark: nativeTheme.shouldUseDarkColors,

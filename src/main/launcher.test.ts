@@ -1,8 +1,70 @@
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { agentLauncher } from './launcher'
+import { agentLauncher, type LauncherContext } from './launcher'
+import { commandScript } from './macCommand'
+
+const homeDir = '/Users/jo'
+const command = '/Users/jo/.local/bin/mainbus'
+
+const dragged = (extra: Partial<LauncherContext> = {}) =>
+  agentLauncher({
+    platform: 'darwin',
+    packaged: true,
+    execPath: '/Applications/Mainbus.app/Contents/MacOS/Mainbus',
+    appPath: 'unused',
+    home: null,
+    homeDir,
+    readFile: () => null,
+    ...extra
+  })
+
+describe('agentLauncher for a macOS app outside the stable layout', () => {
+  it('answers with ~/.local/bin/mainbus', () => {
+    expect(dragged()).toEqual({ kind: 'app', program: [command], env: {}, exists: false, onPath: false })
+  })
+
+  it('counts the command as there only when it is the script for this app', () => {
+    const read: string[] = []
+    const mine = dragged({
+      readFile: (file) => {
+        read.push(file)
+        return commandScript('/Applications/Mainbus.app')
+      }
+    })
+    expect(mine.exists).toBe(true)
+    expect(read).toEqual([command])
+    expect(dragged({ readFile: () => commandScript('/Users/jo/Desktop/Mainbus.app') }).exists).toBe(false)
+  })
+
+  it("says whether the command's folder is on PATH, with or without a trailing slash", () => {
+    expect(dragged({ pathEnv: '/usr/bin:/Users/jo/.local/bin' }).onPath).toBe(true)
+    expect(dragged({ pathEnv: '/Users/jo/.local/bin/:/usr/bin' }).onPath).toBe(true)
+    expect(dragged({ pathEnv: '/usr/bin:/Users/jo/.local' }).onPath).toBe(false)
+  })
+
+  it('passes a MAINBUS_HOME override along', () => {
+    expect(dragged({ home: '/tmp/home' }).env).toEqual({ MAINBUS_HOME: '/tmp/home' })
+  })
+
+  it('takes a folder that is not named like a build as outside the stable layout', () => {
+    expect(dragged({ execPath: '/x/app/release/Mainbus.app/Contents/MacOS/Mainbus' }).kind).toBe('app')
+  })
+})
 
 describe('agentLauncher', () => {
+  it('keeps the Linux answer two folders above the executable', () => {
+    const launcher = agentLauncher({
+      platform: 'linux',
+      packaged: true,
+      execPath: '/opt/Mainbus/mainbus-app',
+      appPath: 'unused',
+      home: null,
+      homeDir,
+      exists: () => false
+    })
+    expect(launcher).toEqual({ kind: 'stable', program: ['/bin/mainbus'], env: {}, exists: false })
+  })
+
   it('points the stable build at bin\mainbus.cmd two folders above its Mainbus.exe', () => {
     const appRoot = path.win32.join('C:', 'Users', 'x', 'AppData', 'Local', 'Mainbus')
     const seen: string[] = []
@@ -12,6 +74,7 @@ describe('agentLauncher', () => {
       execPath: path.win32.join(appRoot, 'app', '20261031-0900-abc1234', 'Mainbus.exe'),
       appPath: 'unused',
       home: null,
+      homeDir,
       exists: (file) => {
         seen.push(file)
         return false
@@ -29,6 +92,7 @@ describe('agentLauncher', () => {
       execPath: 'electron.exe',
       appPath: path.win32.join('C:', 'src', 'mainbus'),
       home: 'C:\tmp\home',
+      homeDir,
       exists: () => true
     })
     expect(launcher).toEqual({
@@ -48,6 +112,7 @@ describe('agentLauncher', () => {
       execPath: `${home}/app/20261122-1200-abc1234/Mainbus.app/Contents/MacOS/Mainbus`,
       appPath: 'unused',
       home: null,
+      homeDir,
       exists: (file) => {
         seen.push(file)
         return true
@@ -64,6 +129,7 @@ describe('agentLauncher', () => {
       execPath: '/x/Electron',
       appPath: '/Users/jo/src/mainbus',
       home: '/tmp/Jo home',
+      homeDir,
       exists: () => false
     })
     expect(launcher).toEqual({

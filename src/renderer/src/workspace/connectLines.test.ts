@@ -87,6 +87,14 @@ describe('on macOS', () => {
     expect(lines.shell).toBe(`${quoted} ticket list`)
   })
 
+  test('the launcher of an app in /Applications is named mainbus and runs directly, POSIX quoted', () => {
+    const file = "/Users/Jo O'Neil/.local/bin/mainbus"
+    const lines = mac({ kind: 'app', program: [file], env: {}, exists: true, onPath: false })
+    const quoted = "'/Users/Jo O'\\''Neil/.local/bin/mainbus'"
+    expect(lines.claude).toBe(`claude mcp add --scope user mainbus -- ${quoted} mcp`)
+    expect(lines.shell).toBe(`${quoted} ticket list`)
+  })
+
   test('a dev launcher puts a spaced, quoted MAINBUS_HOME in --env and in the shell line', () => {
     const h = "/tmp/Jo's home"
     const lines = mac({ kind: 'dev', program: ['node', '/src/mainbus/out/cli/mainbus.cjs'], env: { MAINBUS_HOME: h }, exists: true })

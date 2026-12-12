@@ -586,6 +586,12 @@ export interface EngineCommands {
   'allowRules.remove'(id: string): void
   /** How agents run the mainbus CLI and MCP server of this app; null when not known (tests). */
   'agents.launcher'(): AgentLauncher | null
+  /**
+   * Sets up the `mainbus` command of a macOS app outside the stable build (~/.local/bin/mainbus) and answers with the
+   * launcher afterwards. Rejects where the app can't, and for a `mainbus` there that Mainbus didn't write. Only the
+   * renderer can reach it.
+   */
+  'agents.installCommand'(): AgentLauncher
   /** The app's global settings. */
   'settings.get'(): AppSettings
   /**

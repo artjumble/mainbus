@@ -140,8 +140,10 @@ export interface EngineConfig {
   removeDir?: RemoveDir
   /** Runs the workspace's setup command in a new ticket folder; tests pass a fake. By default the real thing, ending its processes with the sweeper above. */
   setupCommands?: SetupCommandRunner
-  /** Shown in the Connect agents settings. */
-  launcher?: AgentLauncher | null
+  /** Shown in the Connect agents settings; asked each time, since the launcher can appear while the app runs. */
+  launcher?: () => AgentLauncher | null
+  /** Sets up the `mainbus` command (a macOS app outside the stable build); without it, the app can't. */
+  installAgentCommand?: () => Promise<void>
   /** Why the intake pipe couldn't be opened, if it couldn't; shown in the Connect agents settings. */
   intakeError?: () => string | null
   /** Whether the system is in its dark scheme at launch, read before nativeTheme.themeSource is set; only used to move a stored Match Windows choice to a theme. */
@@ -1739,6 +1741,13 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       .then(() => Promise.all([...modes.values()].map((m) => m.restore())))
       .catch((err: unknown) => console.warn(`Mainbus could not finish restart recovery: ${err instanceof Error ? err.message : String(err)}`))
 
+    const currentLauncher = (): AgentLauncher | null => {
+      const launcher = cfg.launcher?.()
+      if (!launcher) return null
+      const intakeError = cfg.intakeError?.() ?? null
+      return intakeError === null ? launcher : { ...launcher, intakeError }
+    }
+
     const handlers: Handlers = {
       'setup.check': async () => {
         const setup = await resolveClaude(cfg.exec)
@@ -2216,10 +2225,13 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       },
       'allowRules.remove': (id) => repos.allowRules.remove(id),
 
-      'agents.launcher': () => {
-        if (!cfg.launcher) return null
-        const intakeError = cfg.intakeError?.() ?? null
-        return intakeError === null ? cfg.launcher : { ...cfg.launcher, intakeError }
+      'agents.launcher': () => currentLauncher(),
+      'agents.installCommand': async () => {
+        if (!cfg.installAgentCommand) throw new Error("This app can't set up the mainbus command")
+        await cfg.installAgentCommand()
+        const launcher = currentLauncher()
+        if (!launcher) throw new Error("This app can't set up the mainbus command")
+        return launcher
       },
 
       // Reached only through `invoke` (the renderer's IPC); the intake handler below has no way to it.

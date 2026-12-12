@@ -33,6 +33,15 @@ The name `APPLE_API_KEY` means the contents in the secret and the path in the bu
 
 If the signed app crashes or the microphone is silently denied, look at the entitlements first. Add one only with a written reason.
 
+## Installing from the dmg
+
+1. Open the dmg and drag Mainbus into Applications. Open it from there, not from the dmg.
+2. In Mainbus, open Settings > Connect agents and click **Set up the mainbus command**. It writes a small script to `~/.local/bin/mainbus`; no admin rights are needed.
+3. If Mainbus says `~/.local/bin` isn't on your PATH, add the line it shows to `~/.zprofile`.
+4. In a new terminal, with Mainbus running, `mainbus ticket list` lists the board's tickets.
+
+The script points at the app where it was set up. If you move the app, set the command up again from the same place. Mainbus never overwrites a `mainbus` there that it didn't write (the npm package installs one too). To remove the command, delete the file.
+
 ## Hand checks on a Mac
 
 Download the dmg from the draft release (so it carries the quarantine flag), then:
@@ -55,8 +64,14 @@ Download the dmg from the draft release (so it carries the quarantine flag), the
    Then quit that Mainbus window. It runs alongside your real Mainbus, because the single-instance lock is per data home.
 
    The build name must look like `yyyymmdd-hhmm-<rev>`. Installing into `~/Library/Application Support/Mainbus` instead makes it your stable build: it replaces `current.txt` and keeps the old build as previous.
-
-Known limit: a copy dragged into /Applications has no `mainbus` command, and Settings > Connect agents can't find a launcher. That is a separate follow-up.
+5. Check the command of an app in /Applications:
+   1. Drag Mainbus.app into /Applications and open it.
+   2. Settings > Connect agents > **Set up the mainbus command**. No password prompt appears, and `ls -l ~/.local/bin/mainbus` shows the script.
+   3. If the PATH alert shows, copy the line into `~/.zprofile` and open a new terminal.
+   4. `mainbus ticket list` lists the board's tickets, or gives the app's "No workspace is open" refusal.
+   5. Copy the Claude Code line, run it, and check that `claude mcp list` shows mainbus connected.
+   6. Move the app to the Desktop: `mainbus ticket list` says to set the command up again and exits 3. Open the moved app: Connect agents offers the button again. Move the app back.
+   7. A stable install (`pnpm build:stable`) still shows its `<home>/bin/mainbus` lines.
 
 ## Renewing and revoking
 
