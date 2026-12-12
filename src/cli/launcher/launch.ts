@@ -4,7 +4,9 @@ import { spawn, type SpawnOptions } from 'node:child_process'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
+import { terminalHints } from '../../shared/setupChecklist'
 import { ensureExtracted } from './extract'
+import { preflightSetup, type Preflight } from './preflight'
 import { agentRefusal, appRootOf, type Host } from './host'
 import { appExecutable, displayProblem, platformPackage, type PlatformKey } from './platform'
 import { pruneVersions, writeCurrent } from './versions'
@@ -61,7 +63,12 @@ function appEnv(host: Host, home: string): NodeJS.ProcessEnv {
 }
 
 /** Starts the app and returns the exit code; `args` are passed on to it. */
-export async function launchApp(host: Host, args: string[], start: SpawnDetached = spawnDetached): Promise<number> {
+export async function launchApp(
+  host: Host,
+  args: string[],
+  start: SpawnDetached = spawnDetached,
+  preflight: Preflight = preflightSetup
+): Promise<number> {
   try {
     const refusal = agentRefusal(host)
     if (refusal) throw new Error(refusal)
@@ -74,6 +81,9 @@ export async function launchApp(host: Host, args: string[], start: SpawnDetached
     const sha256 = manifest.mainbus?.sha256?.[key]
     if (!sha256) throw new Error(`this mainbus package has no pinned SHA-256 for ${key}, so it can't verify the app`)
     const archive = platformArchive(host, key, name, version)
+
+    // Beside the unpacking, so it adds no wait; a check that fails says nothing and stops nothing.
+    const hints = preflight(host).then(terminalHints, () => [])
 
     const appRoot = appRootOf(host)
     const dir = await ensureExtracted({
@@ -90,6 +100,11 @@ export async function launchApp(host: Host, args: string[], start: SpawnDetached
 
     const executable = path.join(dir, appExecutable(host.platform))
     await start(executable, args, { cwd: dir, env: appEnv(host, path.dirname(appRoot)) })
+    const missing = await hints
+    if (missing.length > 0) {
+      host.out('Before Mainbus can run agents:')
+      for (const hint of missing) host.out(`  - ${hint}`)
+    }
     return 0
   } catch (error) {
     host.err(`mainbus: ${(error as Error).message}`)

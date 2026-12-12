@@ -63,6 +63,7 @@ test('the menu has the Mainbus pages, then the workspace pages, with Agents afte
     'Voice input',
     'Ticket folders',
     'Window and tray',
+    'Updates',
     'Developer',
     'General',
     'Lineup',
@@ -79,7 +80,7 @@ test('with no workspace open the This workspace pages are not offered', async ()
   useMainbus.getState().openSettings('general')
   renderWithMantine(<SettingsWindow />)
   await screen.findByRole('dialog', { name: 'Settings' })
-  expect(pageLinks()).toEqual(['Appearance', 'Orchestrator', 'Agents', 'Voice input', 'Ticket folders', 'Window and tray', 'Developer'])
+  expect(pageLinks()).toEqual(['Appearance', 'Orchestrator', 'Agents', 'Voice input', 'Ticket folders', 'Window and tray', 'Updates', 'Developer'])
   expect(screen.getByRole('heading', { level: 2, name: 'Appearance' })).toBeInTheDocument()
 })
 

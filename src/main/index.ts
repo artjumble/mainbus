@@ -26,6 +26,7 @@ import { isAppUrl, isExternalWebUrl } from './appUrl'
 import { attachContextMenu, ensureSpellCheckLanguages } from './contextMenu'
 import { fakeClaudeExec } from './fakeExec'
 import { registerIpc } from './ipc'
+import { isNpmInstall } from './npmInstall'
 import { agentLauncher } from './launcher'
 import { installMacCommand } from './macCommand'
 import { TrayController } from './tray/controller'
@@ -318,6 +319,7 @@ if (!app.requestSingleInstanceLock()) {
       engine = await createEngine({
         paths: home,
         appVersion: app.getVersion(),
+        npmInstall: isNpmInstall({ packaged: app.isPackaged, execPath: process.execPath, platform: process.platform, exists: fs.existsSync }),
         migrationsDir: app.isPackaged
           ? path.join(process.resourcesPath, 'migrations')
           : path.join(app.getAppPath(), 'src/engine/db/migrations'),

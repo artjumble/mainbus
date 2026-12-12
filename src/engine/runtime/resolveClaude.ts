@@ -8,17 +8,25 @@ import { defaultDirFs, wellKnownBinDirs } from './shellPath'
 
 export type ExecFn = (file: string, args: string[]) => Promise<{ code: number; stdout: string; stderr: string }>
 
-/** `execFile` with no shell and no console window. Resolves with the exit code instead of rejecting on it. */
-export const execFileNode: ExecFn = (file, args) =>
-  new Promise((resolve, reject) => {
-    execFile(file, args, { windowsHide: true, encoding: 'utf8', timeout: 30_000 }, (err, stdout, stderr) => {
-      if (!err) return resolve({ code: 0, stdout, stderr })
-      // A failure to start the program has a string `code` such as ENOENT; a non-zero exit has a number.
-      const code = (err as NodeJS.ErrnoException).code
-      if (typeof code === 'number') return resolve({ code, stdout, stderr })
-      reject(err)
+/**
+ * `execFile` with no shell and no console window, run in `cwd`. Resolves with the exit code instead of rejecting on it.
+ * On Windows a program named without a path is looked for in `cwd` first, so a caller whose own folder is
+ * untrusted passes another.
+ */
+export const execFileIn =
+  (cwd?: string): ExecFn =>
+  (file, args) =>
+    new Promise((resolve, reject) => {
+      execFile(file, args, { cwd, windowsHide: true, encoding: 'utf8', timeout: 30_000 }, (err, stdout, stderr) => {
+        if (!err) return resolve({ code: 0, stdout, stderr })
+        // A failure to start the program has a string `code` such as ENOENT; a non-zero exit has a number.
+        const code = (err as NodeJS.ErrnoException).code
+        if (typeof code === 'number') return resolve({ code, stdout, stderr })
+        reject(err)
+      })
     })
-  })
+
+export const execFileNode: ExecFn = execFileIn()
 
 function lines(text: string): string[] {
   return text

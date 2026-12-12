@@ -28,7 +28,7 @@ const report = (fn) => async (args) => {
   process.stdout.write(JSON.stringify({ fn, args }))
   return 5
 }
-module.exports = { launch: report('launch'), uninstall: report('uninstall') }
+module.exports = { launch: report('launch'), uninstall: report('uninstall'), update: report('update') }
 `
 
 /** A copy of the committed package with fake bundles and license, so the tests never depend on a build. */
@@ -80,7 +80,7 @@ it('has a manifest in step with the app, with no install scripts', () => {
   expect(fs.existsSync(path.join(pkgDir, 'binding.gyp'))).toBe(false)
 })
 
-it('sends app, uninstall and no arguments to the launcher, and everything else to the CLI bundle', () => {
+it('sends app, uninstall, update and no arguments to the launcher, and everything else to the CLI bundle', () => {
   const copy = stage(tmp)
   const run = (args: string[], input = '') =>
     spawnSync(process.execPath, [path.join(copy, 'bin', 'mainbus.js'), ...args], {
@@ -100,7 +100,8 @@ it('sends app, uninstall and no arguments to the launcher, and everything else t
   for (const [args, fn, passed] of [
     [[], 'launch', []],
     [['app', '--x'], 'launch', ['--x']],
-    [['uninstall', '--purge-app'], 'uninstall', ['--purge-app']]
+    [['uninstall', '--purge-app'], 'uninstall', ['--purge-app']],
+    [['update'], 'update', []]
   ] as const) {
     const result = run([...args])
     expect(JSON.parse(result.stdout)).toEqual({ fn, args: passed })

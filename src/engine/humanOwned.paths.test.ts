@@ -18,6 +18,9 @@ type Effect = 'starts_role' | 'needs_open_run' | 'none'
 
 const COMMANDS: Record<CommandName, Effect> = {
   'setup.check': 'none',
+  'update.get': 'none',
+  'update.dismiss': 'none',
+  'settings.setUpdateNotice': 'none',
   'workspace.get': 'none',
   'workspace.list': 'none',
   'workspace.summaries': 'none',

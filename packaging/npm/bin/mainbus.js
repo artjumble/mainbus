@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 'use strict'
 
-// The `mainbus` command of the npm package. `mainbus`, `mainbus app` and `mainbus uninstall` go to the
-// launcher; everything else (`ticket`, `mcp`, `help`) goes to the CLI bundle, run in this process so that MCP
+// The `mainbus` command of the npm package. `mainbus`, `mainbus app`, `mainbus uninstall` and `mainbus update`
+// go to the launcher; everything else (`ticket`, `mcp`, `help`) goes to the CLI bundle, run in this process so that MCP
 // keeps stdio.
 const fs = require('node:fs')
 const path = require('node:path')
@@ -18,11 +18,11 @@ function built(name, ...file) {
   return null
 }
 
-if (command === undefined || command === 'app' || command === 'uninstall') {
+if (command === undefined || command === 'app' || command === 'uninstall' || command === 'update') {
   const bundle = built('launcher', 'lib', 'launcher.js')
   if (bundle) {
     const launcher = require(bundle)
-    const run = command === 'uninstall' ? launcher.uninstall : launcher.launch
+    const run = command === 'uninstall' ? launcher.uninstall : command === 'update' ? launcher.update : launcher.launch
     run(process.argv.slice(3)).then(
       (code) => (process.exitCode = code),
       (error) => {

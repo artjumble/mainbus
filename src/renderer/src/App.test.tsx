@@ -15,6 +15,7 @@ vi.mock('./api', () => ({
 
 const mockInvoke = invoke as unknown as ReturnType<typeof vi.fn>
 const initial = useMainbus.getState()
+const noClaude = { ok: false, claude: { ok: false, reason: 'not_found', detail: '' }, git: { ok: true, version: '2' } }
 
 function answer(setup: unknown, ws: unknown, tickets: unknown[] = []): void {
   mockInvoke.mockImplementation(async (command: string) => {
@@ -39,9 +40,9 @@ beforeEach(() => {
 })
 
 test('a failed setup check shows the setup screen and no board', async () => {
-  answer({ ok: false, reason: 'not_found', detail: '' }, null)
+  answer(noClaude, null)
   renderWithMantine(<App />)
-  expect(await screen.findByText(/Claude Code isn't installed/)).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Set up Mainbus' })).toBeInTheDocument()
   expect(screen.queryByText('Backlog')).not.toBeInTheDocument()
 })
 
@@ -84,16 +85,16 @@ test('the workspace rail is beside the board and the ticket view, and not on the
   unmount()
 
   useMainbus.setState(initial, true)
-  answer({ ok: false, reason: 'not_found', detail: '' }, null)
+  answer(noClaude, null)
   renderWithMantine(<App />)
-  await screen.findByText(/Claude Code isn't installed/)
+  await screen.findByRole('heading', { name: 'Set up Mainbus' })
   expect(screen.queryByRole('navigation', { name: 'Workspaces' })).not.toBeInTheDocument()
 })
 
 test('the setup screens have no orchestrator panel', async () => {
-  answer({ ok: false, reason: 'not_found', detail: '' }, null)
+  answer(noClaude, null)
   const { unmount } = renderWithMantine(<App />)
-  await screen.findByText(/Claude Code isn't installed/)
+  await screen.findByRole('heading', { name: 'Set up Mainbus' })
   expect(screen.queryByRole('complementary', { name: 'Orchestrator' })).not.toBeInTheDocument()
   unmount()
 
@@ -205,9 +206,9 @@ describe('Mainbus settings', () => {
   })
 
   test('Ctrl+, opens it on the setup screens too', async () => {
-    answer({ ok: false, reason: 'not_found', detail: '' }, null)
+    answer(noClaude, null)
     renderWithMantine(<App />)
-    await screen.findByText(/Claude Code isn't installed/)
+    await screen.findByRole('heading', { name: 'Set up Mainbus' })
     ctrlComma(document.body)
     expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeInTheDocument()
   })

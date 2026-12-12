@@ -6,7 +6,14 @@ import path from 'node:path'
 import { resolveHome } from '../../engine/home'
 import { launchApp, spawnDetached, type SpawnDetached } from './launch'
 import { appExecutable } from './platform'
+import type { Preflight } from './preflight'
 import { KEY, makeArchive, PLATFORM, removeTemp, sha256, tempDir, testHost } from './testApp'
+import type { SetupCheck } from '../../shared/domain'
+
+// The real check would run this machine's claude and git.
+vi.mock('./preflight', () => ({
+  preflightSetup: async () => ({ ok: true, claude: { ok: true, path: 'claude', version: '2' }, git: { ok: true, version: '2' } })
+}))
 
 let tmp: string
 let home: string
@@ -63,6 +70,33 @@ it('unpacks the app into the data home and starts it detached', async () => {
   expect(await launchApp(host, [], start)).toBe(0)
   expect(started).toHaveLength(2)
   expect(host.printed).toHaveLength(1)
+})
+
+const claudeFine = { ok: true, path: 'claude', version: '2' } as const
+const gitFine = { ok: true, version: '2' } as const
+const claudeBad = (reason: 'not_found' | 'not_logged_in') => ({ ok: false, reason, detail: '' }) as const
+
+it.each<[string, SetupCheck, string[]]>([
+  ['claude is missing', { ok: false, claude: claudeBad('not_found'), git: gitFine }, ['  - Install Claude Code: https://code.claude.com/docs/en/setup']],
+  ['claude is logged out', { ok: false, claude: claudeBad('not_logged_in'), git: gitFine }, ['  - Run `claude auth login` in a terminal. Mainbus never signs in for you.']],
+  ['git is missing', { ok: false, claude: claudeFine, git: { ok: false, detail: 'x' } }, ['  - Install Git: https://git-scm.com/downloads, then restart Mainbus.']],
+  ['nothing is missing', { ok: true, claude: claudeFine, git: gitFine }, []]
+])('starts the app and prints the hints when %s', async (_what, check, hints) => {
+  install()
+  const host = testHost(tmp)
+  const preflight: Preflight = async () => check
+  expect(await launchApp(host, [], start, preflight)).toBe(0)
+  expect(started).toHaveLength(1)
+  expect(host.printed.slice(1)).toEqual(hints.length > 0 ? ['Before Mainbus can run agents:', ...hints] : [])
+})
+
+it('starts the app and says nothing when the setup check fails', async () => {
+  install()
+  const host = testHost(tmp)
+  expect(await launchApp(host, [], start, async () => Promise.reject(new Error('boom')))).toBe(0)
+  expect(started).toHaveLength(1)
+  expect(host.printed).toHaveLength(1)
+  expect(host.errors).toEqual([])
 })
 
 it('returns 2 when the app cannot be started', async () => {

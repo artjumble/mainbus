@@ -335,7 +335,31 @@ describe('createEngine', () => {
 
   it('setup.check reports what resolveClaude finds', async () => {
     const engine = await makeEngine(null)
-    expect(await engine.invoke('setup.check')).toMatchObject({ ok: false, reason: 'not_found' })
+    expect(await engine.invoke('setup.check')).toMatchObject({ ok: false, claude: { ok: false, reason: 'not_found' }, git: { ok: true } })
+  })
+
+  const claudeExec =
+    (loggedIn: boolean): ExecFn =>
+    async (file, args) => {
+      if (args[0] === 'auth') return { code: loggedIn ? 0 : 1, stdout: '', stderr: loggedIn ? '' : 'Not logged in' }
+      return { code: 0, stdout: file === 'where.exe' || file === 'which' ? 'C:/tools/claude.exe\n' : '2.1.314 (Claude Code)\n', stderr: '' }
+    }
+
+  it('setup.check says claude is logged out', async () => {
+    const engine = await createEngine({ paths, migrationsDir, runtime: new FakeRuntime([]), git: runGit, exec: claudeExec(false) })
+    engines.push(engine)
+    expect(await engine.invoke('setup.check')).toMatchObject({ ok: false, claude: { reason: 'not_logged_in', detail: 'Not logged in' } })
+  })
+
+  it('setup.check says git is missing when it cannot be run', async () => {
+    const noGit: typeof runGit = (args, cwd) => (args[0] === '--version' ? Promise.reject(new Error('spawn git ENOENT')) : runGit(args, cwd))
+    const engine = await createEngine({ paths, migrationsDir, runtime: new FakeRuntime([]), git: noGit, exec: claudeExec(true) })
+    engines.push(engine)
+    expect(await engine.invoke('setup.check')).toMatchObject({
+      ok: false,
+      claude: { ok: true },
+      git: { ok: false, detail: 'Could not run git: spawn git ENOENT' }
+    })
   })
 
   it('setup.check asks for a restart when claude is found but the engine started without a runtime', async () => {
@@ -346,10 +370,9 @@ describe('createEngine', () => {
     })
     const without = await createEngine({ paths, migrationsDir, runtime: null, git: runGit, exec: found })
     engines.push(without)
-    expect(await without.invoke('setup.check')).toEqual({
+    expect(await without.invoke('setup.check')).toMatchObject({
       ok: false,
-      reason: 'restart_required',
-      detail: 'Restart Mainbus to use Claude Code.'
+      claude: { ok: false, reason: 'restart_required', detail: 'Restart Mainbus to use Claude Code.' }
     })
     await without.dispose()
 

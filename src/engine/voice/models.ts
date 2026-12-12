@@ -6,7 +6,7 @@ import { voiceModelSourceUrl, type VoiceModelId, type VoiceModelSpec, type Voice
 
 export interface VoiceModels {
   statuses(): Promise<VoiceModelStatus[]>
-  /** Downloads and checks every file of the model into its folder; resolves once it is installed. Nothing else in the app fetches. */
+  /** Downloads and checks every file of the model into its folder; resolves once it is installed. Only this and the update check fetch. */
   download(id: VoiceModelId): Promise<VoiceModelStatus[]>
   cancel(id: VoiceModelId): Promise<VoiceModelStatus[]>
   remove(id: VoiceModelId): Promise<VoiceModelStatus[]>

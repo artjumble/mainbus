@@ -48,6 +48,10 @@ const REVIEW_DONE_WAIT = 'review_done_wait'
 const TICKET_FOLDERS_LOCATION = 'ticket_folders_location'
 // A theme id. Before Match Windows was removed it could also be 'system': see migrateSystemTheme.
 const DEVELOPER_FEATURES = 'developer_features'
+const UPDATE_NOTICE = 'update_notice'
+const UPDATE_CHECKED_AT = 'update_checked_at'
+const UPDATE_LATEST = 'update_latest'
+const UPDATE_DISMISSED = 'update_dismissed'
 const THEME = 'theme'
 const VOICE_ENABLED = 'voice_enabled'
 const VOICE_MODEL = 'voice_model'
@@ -70,6 +74,13 @@ export interface StoredUsageLimit {
 export interface StoredLoginExpired {
   since: string
   statusSaw: boolean
+}
+
+/** What the update check keeps: when it last asked npm, the newest version npm named, and the one the user dismissed. */
+export interface StoredUpdateCheck {
+  checkedAt: string | null
+  latest: string | null
+  dismissed: string | null
 }
 
 /** True for a non-empty absolute path of a sane length (the shape; the folder itself is checked when saving through the engine). */
@@ -103,6 +114,11 @@ export interface SettingsRepo {
   setReviewDone(v: { on?: boolean; waitMinutes?: number }): Promise<AppSettings>
   /** Stores whether Developer features are on; rejects anything but a boolean. The environment variable can still turn them on. */
   setDeveloperFeatures(on: boolean): Promise<AppSettings>
+  /** Stores whether an npm install says when a new version is out; rejects anything but a boolean. */
+  setUpdateNotice(on: boolean): Promise<AppSettings>
+  updateCheck(): Promise<StoredUpdateCheck>
+  /** Stores the given parts of the update check's state. */
+  setUpdateCheck(patch: { checkedAt?: string; latest?: string; dismissed?: string }): Promise<void>
   /** Stores the theme; rejects anything but a theme id. */
   setTheme(v: ThemeId): Promise<AppSettings>
   /**
@@ -132,7 +148,7 @@ export function createSettingsRepo(db: Db, opts: { developerFromEnv?: boolean } 
     const rows = await db
       .select()
       .from(appSettings)
-      .where(inArray(appSettings.key, [MAX_AGENTS, WHEN_CLOSED, ORCHESTRATOR_WEB, ORCHESTRATOR_MODEL, ORCHESTRATOR_EFFORT, REVIEW_DONE, REVIEW_DONE_WAIT, TICKET_FOLDERS_LOCATION, THEME, VOICE_ENABLED, VOICE_MODEL, VOICE_LANGUAGE, VOICE_MICROPHONE, DEVELOPER_FEATURES]))
+      .where(inArray(appSettings.key, [MAX_AGENTS, WHEN_CLOSED, ORCHESTRATOR_WEB, ORCHESTRATOR_MODEL, ORCHESTRATOR_EFFORT, REVIEW_DONE, REVIEW_DONE_WAIT, TICKET_FOLDERS_LOCATION, THEME, VOICE_ENABLED, VOICE_MODEL, VOICE_LANGUAGE, VOICE_MICROPHONE, DEVELOPER_FEATURES, UPDATE_NOTICE]))
     const value = (key: string): string | undefined => rows.find((r) => r.key === key)?.value
     const stored = Number(value(MAX_AGENTS) ?? NaN)
     const theme = value(THEME)
@@ -155,6 +171,7 @@ export function createSettingsRepo(db: Db, opts: { developerFromEnv?: boolean } 
       theme: isThemeId(theme) ? theme : THEME_DEFAULT,
       developerFeatures: developerStored || fromEnv,
       developerFeaturesFromEnv: fromEnv,
+      updateNotice: value(UPDATE_NOTICE) !== 'off',
       voice: {
         enabled: value(VOICE_ENABLED) === 'off' ? false : VOICE_DEFAULTS.enabled,
         model: isVoiceModelId(voiceModel) ? voiceModel : VOICE_DEFAULTS.model,
@@ -252,6 +269,21 @@ export function createSettingsRepo(db: Db, opts: { developerFromEnv?: boolean } 
       if (typeof on !== 'boolean') throw new Error('Developer features must be on or off')
       await put(DEVELOPER_FEATURES, on ? 'on' : 'off')
       return get()
+    },
+    async setUpdateNotice(on) {
+      if (typeof on !== 'boolean') throw new Error('Tell me when a new version is out must be on or off')
+      await put(UPDATE_NOTICE, on ? 'on' : 'off')
+      return get()
+    },
+    async updateCheck() {
+      const rows = await db.select().from(appSettings).where(inArray(appSettings.key, [UPDATE_CHECKED_AT, UPDATE_LATEST, UPDATE_DISMISSED]))
+      const value = (key: string): string | null => rows.find((r) => r.key === key)?.value ?? null
+      return { checkedAt: value(UPDATE_CHECKED_AT), latest: value(UPDATE_LATEST), dismissed: value(UPDATE_DISMISSED) }
+    },
+    async setUpdateCheck({ checkedAt, latest, dismissed }) {
+      if (checkedAt !== undefined) await put(UPDATE_CHECKED_AT, checkedAt)
+      if (latest !== undefined) await put(UPDATE_LATEST, latest)
+      if (dismissed !== undefined) await put(UPDATE_DISMISSED, dismissed)
     },
     async setTheme(v) {
       if (!isThemeId(v)) throw new Error(`Theme must be ${THEME_IDS.map((id) => `'${id}'`).join(', ')}`)

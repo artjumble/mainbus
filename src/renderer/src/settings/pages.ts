@@ -6,6 +6,7 @@ export const MAINBUS_PAGES = [
   { id: 'voice', label: 'Voice input' },
   { id: 'ticketFolders', label: 'Ticket folders' },
   { id: 'windowTray', label: 'Window and tray' },
+  { id: 'updates', label: 'Updates' },
   { id: 'developer', label: 'Developer' }
 ] as const
 

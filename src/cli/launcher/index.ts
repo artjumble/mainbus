@@ -6,6 +6,7 @@ import type { Host } from './host'
 import { launchApp } from './launch'
 import { linuxLibc } from './platform'
 import { uninstallApp } from './uninstall'
+import { updateCommand } from './update'
 
 function currentHost(): Host {
   return {
@@ -28,4 +29,8 @@ export function launch(args: string[]): Promise<number> {
 
 export async function uninstall(args: string[]): Promise<number> {
   return uninstallApp(currentHost(), args)
+}
+
+export async function update(args: string[]): Promise<number> {
+  return updateCommand(currentHost(), args)
 }
