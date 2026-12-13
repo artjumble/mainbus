@@ -57,9 +57,14 @@ describe('buildContextMenu', () => {
 })
 
 describe('spellCheckLanguages', () => {
-  const available = ['en-US', 'de-DE', 'fr-FR']
-  it('keeps what Chromium chose', () => expect(spellCheckLanguages(['en-GB'], available, 'de-DE')).toBeNull())
-  it('uses the system locale', () => expect(spellCheckLanguages([], available, 'de-DE')).toEqual(['de-DE']))
+  const available = ['en-AU', 'en-GB', 'en-US', 'de', 'fil', 'fi', 'fr-FR']
+  it("replaces Chromium's en-US with the system language's", () => expect(spellCheckLanguages(['en-US'], available, 'de-DE')).toEqual(['de']))
+  it('leaves a choice that already matches', () => expect(spellCheckLanguages(['en-US'], available, 'en-US')).toBeNull())
+  it('takes the exact dictionary', () => expect(spellCheckLanguages([], available, 'en-AU')).toEqual(['en-AU']))
+  it('takes British English for an English it has none for', () => expect(spellCheckLanguages(['en-US'], available, 'en-IE')).toEqual(['en-GB']))
+  it('takes another region of the same language', () => expect(spellCheckLanguages([], available, 'fr-CA')).toEqual(['fr-FR']))
+  it('does not confuse one language with another that starts the same', () => expect(spellCheckLanguages([], available, 'fi-FI')).toEqual(['fi']))
+  it('keeps what Chromium chose when there is no dictionary', () => expect(spellCheckLanguages(['en-US'], available, 'ja-JP')).toBeNull())
   it('falls back to en-US', () => expect(spellCheckLanguages([], available, 'xx-YY')).toEqual(['en-US']))
 })
 

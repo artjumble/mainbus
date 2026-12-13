@@ -11,6 +11,10 @@ files:
   # Mainbus runs the user's own `claude` (pathToClaudeCodeExecutable), so the Agent SDK's bundled per-platform binary
   # packages (about 288 MB) are never used. The hyphen keeps @anthropic-ai/claude-agent-sdk itself.
   - "!**/node_modules/@anthropic-ai/claude-agent-sdk-*{,/**}"
+# Chromium's own strings. The UI is English only, so the other locale packs (about 50 MB unpacked) are left out.
+# "en-US" keeps en-US.pak on Windows and Linux and en.lproj on macOS; Chromium falls back to it for any other locale.
+electronLanguages:
+  - en-US
 win:
   target: dir
   # The exe's icon. build/ is the packager's alone: the running app loads its icons from resources/icons (below).

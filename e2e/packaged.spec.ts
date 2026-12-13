@@ -54,6 +54,20 @@ test('the package leaves out the SDK platform binaries but keeps the SDK', () =>
   expect(fs.existsSync(path.join(resourcesDir(executablePath!), 'app.asar.unpacked', 'node_modules', '@anthropic-ai'))).toBe(false)
 })
 
+test('the package has only the English (US) locale pack', () => {
+  test.skip(executablePath!.endsWith('.AppImage'), "an AppImage's locales are inside its mount")
+  const dir = path.dirname(executablePath!)
+  if (process.platform === 'darwin') {
+    const framework = path.join(dir, '..', 'Frameworks', 'Electron Framework.framework', 'Resources')
+    expect(fs.readdirSync(framework).filter((n) => n.endsWith('.lproj'))).toEqual(['en.lproj'])
+  } else {
+    // Without en-US.pak the app doesn't start; a gendered variant of it may sit beside it.
+    const paks = fs.readdirSync(path.join(dir, 'locales'))
+    expect(paks).toContain('en-US.pak')
+    expect(paks.filter((n) => !n.startsWith('en-US'))).toEqual([])
+  }
+})
+
 type App = Awaited<ReturnType<typeof electron.launch>>
 
 /** Starts the packaged app on a throwaway repo with the scripted agent and a temporary data home, then runs `body`. */

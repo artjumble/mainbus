@@ -12,6 +12,7 @@ import { AgentBadge } from '../board/AgentBadge'
 import { BlockedByPicker } from './BlockedByPicker'
 import { showError } from '../notify'
 import { useMainbus, type BoardTicket } from '../store'
+import { systemLocale } from '../systemLocale'
 import { PERMISSION_ANSWERS } from '../thread/PermissionCard'
 import { AgentText } from '../thread/Thread'
 import { VerdictTag } from './VerdictTag'
@@ -179,7 +180,7 @@ function InvestigationReport({ ticket }: { ticket: BoardTicket }): ReactElement 
 function Added({ at }: { at: string }): ReactElement {
   return (
     <Text size="xs" c="dimmed" component="time" dateTime={at}>
-      {new Date(at).toLocaleString()}
+      {new Date(at).toLocaleString(systemLocale())}
     </Text>
   )
 }
@@ -403,8 +404,8 @@ function clip(text: string): string {
 /** The time of day, with the date first when it isn't today: "14:05", "Nov 2, 14:05". */
 export function entryTime(at: string, now = new Date()): string {
   const d = new Date(at)
-  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
-  return d.toDateString() === now.toDateString() ? time : `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${time}`
+  const time = d.toLocaleTimeString(systemLocale(), { hour: '2-digit', minute: '2-digit', hour12: false })
+  return d.toDateString() === now.toDateString() ? time : `${d.toLocaleDateString(systemLocale(), { month: 'short', day: 'numeric' })}, ${time}`
 }
 
 interface Context {

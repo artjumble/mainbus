@@ -1,4 +1,5 @@
 import type { BrowserWindowConstructorOptions } from 'electron'
+import { SYSTEM_LANGUAGE_ARG } from '../shared/api'
 import type { TestWindowMode } from './testHooks'
 
 /**
@@ -10,6 +11,8 @@ export function mainWindowOptions(o: {
   preload: string
   icon: string
   background: string | null
+  /** The OS display language, which the preload hands to the page (`MainbusApi.systemLanguage`). */
+  systemLanguage?: string
   /** End-to-end tests only: the content size, which may be larger than the screen (macOS), so a runner's screen doesn't matter. */
   testSize?: { width: number; height: number } | null
   /**
@@ -35,6 +38,7 @@ export function mainWindowOptions(o: {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      ...(o.systemLanguage ? { additionalArguments: [SYSTEM_LANGUAGE_ARG + o.systemLanguage] } : {}),
       ...(o.testMode ? { backgroundThrottling: false } : {})
     }
   }

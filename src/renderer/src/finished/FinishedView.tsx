@@ -9,6 +9,7 @@ import { PrLink } from '../board/TicketCard'
 import { WontDoBadge } from '../board/WontDoBadge'
 import { showError } from '../notify'
 import { useMainbus, type FinishedTab } from '../store'
+import { systemLocale } from '../systemLocale'
 import targets from '../targets.module.css'
 import classes from './FinishedView.module.css'
 import { finishedDatesLabel, finishedRange, hasFinishedFilters, NO_FINISHED_FILTERS, type FinishedFilters } from './finishedRange'
@@ -20,7 +21,7 @@ const PAGE = 50
 function day(iso: string): string {
   const d = new Date(iso)
   const sameYear = d.getFullYear() === new Date().getFullYear()
-  return d.toLocaleDateString(undefined, sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' })
+  return d.toLocaleDateString(systemLocale(), sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
 /** Where focus goes once a restored row is gone: the title of the row after it (or before it), else the search box. */
@@ -215,7 +216,7 @@ export function FinishedView(): ReactElement {
     ['/', () => searchRef.current?.focus()]
   ])
 
-  const groups = useMemo(() => groupByMonth(rows), [rows])
+  const groups = useMemo(() => groupByMonth(rows, systemLocale()), [rows])
   const archivedSelected = rows.filter((t) => selected.has(t.id) && t.archivedAt !== null)
   const filtering = debounced !== '' || hasFinishedFilters(filters)
 

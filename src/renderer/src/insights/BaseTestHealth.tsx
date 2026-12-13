@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactElement } from 'react'
 import type { BaseTestCommandResult, BaseTestsView, KnownFailure } from '../../../shared/domain'
 import { invoke, onEngineEvent } from '../api'
 import { showError } from '../notify'
+import { systemLocale } from '../systemLocale'
 import { SectionTitle } from './parts'
 
 function seconds(ms: number): string {
@@ -44,7 +45,7 @@ function Latest({ view }: { view: BaseTestsView }): ReactElement {
   return (
     <Stack gap={4}>
       <Text size="sm">
-        Last run {new Date(summary.at).toLocaleString()} on {summary.baseRef} at {summary.baseSha.slice(0, 7)}
+        Last run {new Date(summary.at).toLocaleString(systemLocale())} on {summary.baseRef} at {summary.baseSha.slice(0, 7)}
       </Text>
       {summary.error !== null && (
         <Text size="sm" c="red">
@@ -195,7 +196,7 @@ export function BaseTestHealthSection({ workspaces, all, onEdit }: { workspaces:
                   return [
                     <Table.Tr key={w.id}>
                       <Table.Td>{w.name}</Table.Td>
-                      <Table.Td>{view?.summary ? new Date(view.summary.at).toLocaleString() : view ? 'Never' : '…'}</Table.Td>
+                      <Table.Td>{view?.summary ? new Date(view.summary.at).toLocaleString(systemLocale()) : view ? 'Never' : '…'}</Table.Td>
                       <Table.Td>{view ? resultOf(view) : '…'}</Table.Td>
                       <Table.Td ta="right">
                         <Anchor component="button" type="button" size="sm" aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} details for ${w.name}`} onClick={() => setExpanded(open ? null : w.id)}>

@@ -4,6 +4,7 @@ import { approvalRule, approvalTarget, type ApprovalTicket, type AutoApproval } 
 import { invoke } from '../api'
 import { showError } from '../notify'
 import { useMainbus } from '../store'
+import { systemLocale } from '../systemLocale'
 import { relativeTime } from '../ticket/ticketTabs'
 
 const ALL = 'all'
@@ -106,7 +107,7 @@ export function ApprovalsView(): ReactElement {
             <Table.Tbody>
               {rows.map((a) => (
                 <Table.Tr key={a.id}>
-                  <Table.Td style={clip} title={new Date(a.at).toLocaleString()}>
+                  <Table.Td style={clip} title={new Date(a.at).toLocaleString(systemLocale())}>
                     {relativeTime(a.at, now)}
                   </Table.Td>
                   <Table.Td style={clip}>
