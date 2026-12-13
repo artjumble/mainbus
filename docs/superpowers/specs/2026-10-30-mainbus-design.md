@@ -511,7 +511,7 @@ This design is the record of what was decided at the start, and it is left as wr
 | The orchestrator can read each workspace's ticket folders as well as its repository. | §11 | #31 |
 | The orchestrator is one session across all workspaces. | §11 | #44 |
 | The `mainbus` CLI and MCP server file a ticket into the workspace whose repository or ticket folders contain the caller's folder, and refuse if none does. | §15a | #44 |
-| Closing the window hides Mainbus to the tray only while agents are open; otherwise it quits. A setting, **When I close the window**, can make it always quit. The packaged build keeps a Start Menu shortcut so Windows shows notifications, and dev runs and tests don't create one. | §5, §14 | #47 |
+| A setting, **When I close the window**, has three choices: keep Mainbus running; keep running until agents finish, then quit (the default; waiting and paused agents don't count, and it waits 30 seconds); or quit. The packaged build keeps a Start Menu shortcut so Windows shows notifications, and dev runs and tests don't create one. | §5, §14 | #47 |
 | Ticket dependencies ("depends on …") are not in v1. The wireframe shows them. | §6, §13 | #49 |
 | Lineup settings stay in the workspace settings drawer, made wider, rather than a full page. | §13 | #49 |
 | The rail and the orchestrator panel stay open when a ticket is opened, instead of collapsing to a strip. | §13 | #49 |

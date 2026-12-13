@@ -1,3 +1,4 @@
+import type { WhenClosed } from '../../shared/domain'
 import type { Arrival } from './activity'
 
 /** The tray icon's tooltip: "Mainbus: 2 working, 1 needs you". */
@@ -54,12 +55,21 @@ export function toastText(batch: Arrival[], workspaceNames: Map<string, string> 
 }
 
 /** The first-time notice when closing keeps the app running. On Linux the window is minimized, as there may be no tray. */
-export function stillRunningText(platform: NodeJS.Platform): ToastText {
-  if (platform === 'linux') {
+export function stillRunningText(platform: NodeJS.Platform, whenClosed: Exclude<WhenClosed, 'quit'>): ToastText {
+  const title = 'Mainbus is still running'
+  const linux = platform === 'linux'
+  if (whenClosed === 'keep') {
     return {
-      title: 'Mainbus is still running',
-      body: 'Agents keep working, so the window was minimized. To quit, close it from the taskbar or dock, or choose Quit in the tray menu.'
+      title,
+      body: linux
+        ? 'Mainbus keeps running, so the window was minimized. To quit, close it from the taskbar or dock, or choose Quit in the tray menu.'
+        : 'Mainbus keeps running in the tray. Quit from the tray icon.'
     }
   }
-  return { title: 'Mainbus is still running', body: 'Agents keep working. Quit from the tray icon.' }
+  return {
+    title,
+    body: linux
+      ? 'Agents keep working, so the window was minimized. Mainbus quits once they finish; to quit sooner, close it from the taskbar or dock, or choose Quit in the tray menu.'
+      : 'Agents keep working, and Mainbus quits once they finish. Quit sooner from the tray icon.'
+  }
 }

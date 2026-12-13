@@ -28,7 +28,7 @@ function answer(setup: unknown, ws: unknown, tickets: unknown[] = []): void {
     if (command === 'usage.get') return { kind: 'ok' }
     if (command === 'login.get') return { kind: 'ok' }
     if (command === 'orchestrator.get') return { status: 'idle', runs: [], events: [], proposals: [], edits: [], reorders: [] }
-    if (command === 'settings.get') return { maxAgents: 3, whenClosed: 'tray', orchestratorWebAccess: true, theme: 'light' }
+    if (command === 'settings.get') return { maxAgents: 3, whenClosed: 'untilAgentsFinish', orchestratorWebAccess: true, theme: 'light' }
     throw new Error(`unexpected ${command}`)
   })
 }

@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
+import { closeSettings, openSettings } from './settings'
 import { replyBox } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -58,8 +59,8 @@ const isAway = (app: ElectronApplication): Promise<boolean> =>
     ? app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isMinimized() ?? false)
     : isVisible(app).then((v) => !v)
 const STILL_RUNNING_BODY = onLinux
-  ? 'Agents keep working, so the window was minimized. To quit, close it from the taskbar or dock, or choose Quit in the tray menu.'
-  : 'Agents keep working. Quit from the tray icon.'
+  ? 'Agents keep working, so the window was minimized. Mainbus quits once they finish; to quit sooner, close it from the taskbar or dock, or choose Quit in the tray menu.'
+  : 'Agents keep working, and Mainbus quits once they finish. Quit sooner from the tray icon.'
 
 type Hook = {
   tooltip(): string
@@ -87,6 +88,15 @@ function makeRepo(tmp: string): { home: string; repo: string } {
 
 function cleanup(tmp: string | null): void {
   if (tmp) fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+}
+
+/** Picks "Keep Mainbus running" in Settings, Window and tray. */
+async function chooseKeepRunning(page: Page): Promise<void> {
+  const dialog = await openSettings(page, 'Window and tray')
+  const keep = dialog.getByRole('radio', { name: /^Keep Mainbus running/ })
+  await keep.click()
+  await expect(keep).toBeChecked()
+  await closeSettings(page)
 }
 
 async function createTicket(page: Page, title: string): Promise<void> {
@@ -147,7 +157,7 @@ test('closing the window with an agent working keeps it running in the tray; the
   }
 })
 
-test('closing the window with no agent open quits as before', async () => {
+test('closing the window with no agent working quits at once by default', async () => {
   let tmp: string | null = null
   let session: Session | null = null
   try {
@@ -157,11 +167,63 @@ test('closing the window with no agent open quits as before', async () => {
     await addWorkspace(session.page)
     await createTicket(session.page, 'Idle ticket')
     await session.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close())
-    if (process.platform === 'darwin') {
-      // On macOS closing the window hides it and the app stays; Quit from the tray ends it.
-      await expect.poll(() => isAway(session!.app)).toBe(true)
-      await tray(session.app, (h) => h.choose('Quit')).catch(() => {})
-    }
+    expect(await exitsByItself(session)).toBe(0)
+  } finally {
+    await session?.app.close().catch(() => {})
+    cleanup(tmp)
+  }
+})
+
+test('with Keep Mainbus running chosen, closing the window with no agent keeps it running until Quit', async () => {
+  let tmp: string | null = null
+  let session: Session | null = null
+  try {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mainbus-e2e-'))
+    const { home, repo } = makeRepo(tmp)
+    session = await launch(home, repo, 'tray-by-role.json')
+    const { app, page } = session
+    await addWorkspace(page)
+    await chooseKeepRunning(page)
+
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close())
+    await expect.poll(() => isAway(app)).toBe(true)
+    expect(app.process().exitCode).toBeNull()
+
+    await tray(app, (h) => h.choose('Quit')).catch(() => {})
+    expect(await exitsByItself(session)).toBe(0)
+  } finally {
+    await session?.app.close().catch(() => {})
+    cleanup(tmp)
+  }
+})
+
+test('keep running until agents finish: the closed app stays while the agent works, then quits on its own', async () => {
+  let tmp: string | null = null
+  let session: Session | null = null
+  try {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mainbus-e2e-'))
+    const { home, repo } = makeRepo(tmp)
+    // The file that lets the Planner go on must not count as uncommitted work, or its handoff is refused.
+    fs.appendFileSync(path.join(repo, '.git', 'info', 'exclude'), 'release-planner\n')
+    session = await launch(home, repo, 'tray-until-finish-by-role.json', { MAINBUS_TEST_QUIT_GRACE_MS: '500' })
+    const { app, page } = session
+    await addWorkspace(page)
+    await createTicket(page, 'Finishing ticket')
+    await page.getByRole('button', { name: /Finishing ticket/ }).click()
+    await page.getByRole('button', { name: 'Start', exact: true }).click()
+    await expect(page.getByText('Planner: on it.')).toBeVisible()
+
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close())
+    await expect.poll(() => isAway(app)).toBe(true)
+    expect(app.process().exitCode).toBeNull()
+
+    // The agents finish: the ticket's folder is the one worktree that isn't the repo itself.
+    const folders = execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd: repo, windowsHide: true, encoding: 'utf8' })
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith('worktree '))
+      .map((line) => path.resolve(line.slice('worktree '.length)))
+    expect(folders).toHaveLength(2)
+    fs.writeFileSync(path.join(folders[1]!, 'release-planner'), '')
     expect(await exitsByItself(session)).toBe(0)
   } finally {
     await session?.app.close().catch(() => {})
@@ -183,6 +245,8 @@ test('a ticket reaching Needs you while the window is hidden gets one toast, and
       BrowserWindow.getAllWindows()[0]!.isFocused = () => true
     })
     await addWorkspace(page)
+    // The only agent will be waiting on the user, which "keep running until agents finish" would not stay open for.
+    await chooseKeepRunning(page)
     await createTicket(page, 'Add hello file')
     await page.getByRole('button', { name: /Add hello file/ }).click()
     await replyBox(page).fill('Please add hello.txt')
@@ -191,7 +255,7 @@ test('a ticket reaching Needs you while the window is hidden gets one toast, and
     await page.getByRole('button', { name: /^← .* board$/ }).click()
     await expect.poll(() => tray(app, (h) => h.tooltip())).toContain('1 needs you')
 
-    // Later… > Tomorrow: the decision leaves Needs you, and the agent is still open, so closing hides the window.
+    // Later… > Tomorrow: the decision leaves Needs you, and with Keep Mainbus running closing hides the window.
     const inbox = page.getByRole('region', { name: 'Needs you' })
     await inbox.getByRole('button', { name: 'Later', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Tomorrow' }).click()

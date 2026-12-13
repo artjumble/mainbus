@@ -2,25 +2,28 @@ import type { BoardTicket } from '../../shared/api'
 import type { Column } from '../../shared/domain'
 import { agentsMayAct } from '../../shared/owner'
 
-/** What the tray shows: how many agents work, how many items wait for the user, and how many agents are open at all. */
+/** What the tray shows: how many agents work, how many items wait for the user, and how many agents keep a closed window's app running. */
 export interface Activity {
   working: number
   /** Items in the Needs you inboxes, summed over the workspaces. */
   needsYou: number
-  /** Agents that are working, queued or waiting on the user: closing the window must not stop these. */
-  openAgents: number
+  /**
+   * Agents that are working or queued: "keep running until agents finish" waits for these. One waiting on the user or
+   * paused isn't counted: restart recovery brings it back on the next launch.
+   */
+  busy: number
 }
 
-const OPEN_STATUSES = new Set(['working', 'queued', 'waiting_on_you'])
+const BUSY_STATUSES = new Set(['working', 'queued'])
 
 export function countActivity(boards: BoardTicket[][]): Activity {
-  const a: Activity = { working: 0, needsYou: 0, openAgents: 0 }
+  const a: Activity = { working: 0, needsYou: 0, busy: 0 }
   for (const ticket of boards.flat()) {
     if (!agentsMayAct(ticket)) continue
     const { agentStatus, column } = ticket.state
     if (agentStatus === 'working') a.working++
     if (column === 'needs_you') a.needsYou++
-    if (agentStatus && OPEN_STATUSES.has(agentStatus)) a.openAgents++
+    if (agentStatus && BUSY_STATUSES.has(agentStatus)) a.busy++
   }
   return a
 }

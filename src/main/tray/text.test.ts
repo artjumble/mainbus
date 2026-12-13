@@ -58,9 +58,14 @@ describe('toastText', () => {
 
 describe('stillRunningText', () => {
   test('Windows and macOS point at the tray icon', () => {
-    for (const p of ['win32', 'darwin'] as const) expect(stillRunningText(p).body).toBe('Agents keep working. Quit from the tray icon.')
+    for (const p of ['win32', 'darwin'] as const) {
+      expect(stillRunningText(p, 'keep').body).toBe('Mainbus keeps running in the tray. Quit from the tray icon.')
+      expect(stillRunningText(p, 'untilAgentsFinish').body).toBe('Agents keep working, and Mainbus quits once they finish. Quit sooner from the tray icon.')
+    }
   })
   test('Linux says the window was minimized', () => {
-    expect(stillRunningText('linux').body).toContain('minimized')
+    expect(stillRunningText('linux', 'keep').body).toContain('minimized')
+    expect(stillRunningText('linux', 'keep').body).not.toContain('finish')
+    expect(stillRunningText('linux', 'untilAgentsFinish').body).toContain('minimized. Mainbus quits once they finish')
   })
 })

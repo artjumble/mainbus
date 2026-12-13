@@ -19,7 +19,7 @@ beforeEach(() => {
   mockInvoke.mockImplementation(async (command: string, ...args: unknown[]) => {
     switch (command) {
       case 'settings.get':
-        return { maxAgents: 3, whenClosed: 'tray', theme: 'light', orchestratorWebAccess: true, ticketFoldersLocation: null }
+        return { maxAgents: 3, whenClosed: 'untilAgentsFinish', theme: 'light', orchestratorWebAccess: true, ticketFoldersLocation: null }
       case 'settings.setWhenClosed':
         return { maxAgents: 3, whenClosed: args[0], theme: 'light', orchestratorWebAccess: true }
       case 'lineup.get':
@@ -104,20 +104,20 @@ test('Agents running at once and Connect agents are on Agents; When I close the 
   expect(screen.getByRole('region', { name: 'Connect agents' })).toBeInTheDocument()
 
   await userEvent.click(within(menu()).getByRole('button', { name: 'Window and tray' }))
-  expect(await screen.findByRole('radio', { name: 'Always quit' })).toBeInTheDocument()
+  expect(await screen.findByRole('radio', { name: 'Quit Mainbus' })).toBeInTheDocument()
 
   await userEvent.click(within(menu()).getByRole('button', { name: 'General' }))
   await screen.findByRole('textbox', { name: 'Unattended: tickets at once' })
-  expect(screen.queryByRole('radio', { name: 'Always quit' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('radio', { name: 'Quit Mainbus' })).not.toBeInTheDocument()
   expect(screen.queryByRole('textbox', { name: 'Agents running at once' })).not.toBeInTheDocument()
 })
 
 test('Saved appears after a change saves, and clears on the next page', async () => {
   useMainbus.getState().openSettings('windowTray')
   renderWithMantine(<SettingsWindow />)
-  await screen.findByRole('radio', { name: 'Always quit' })
+  await screen.findByRole('radio', { name: 'Quit Mainbus' })
   expect(screen.queryByText('Saved')).not.toBeInTheDocument()
-  await userEvent.click(screen.getByRole('radio', { name: 'Always quit' }))
+  await userEvent.click(screen.getByRole('radio', { name: 'Quit Mainbus' }))
   expect(await screen.findByRole('status')).toHaveTextContent('Saved')
 
   await userEvent.click(within(menu()).getByRole('button', { name: 'Appearance' }))

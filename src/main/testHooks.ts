@@ -39,6 +39,16 @@ export function trayTestHookFromEnv(env: NodeJS.ProcessEnv): boolean {
 }
 
 /**
+ * `MAINBUS_TEST_QUIT_GRACE_MS` shortens the wait before "keep running until agents finish" quits, so an end-to-end test
+ * can see it happen. A whole number of milliseconds above zero, honored only in a scripted test run. Null otherwise.
+ */
+export function testQuitGraceFromEnv(env: NodeJS.ProcessEnv): number | null {
+  if (!trayTestHookFromEnv(env)) return null
+  const value = env['MAINBUS_TEST_QUIT_GRACE_MS'] ?? ''
+  return /^[1-9]\d*$/.test(value) ? Number(value) : null
+}
+
+/**
  * The content size of the main window in a scripted test run (MAINBUS_HOME set and a fake runtime): 1280×800 on every
  * OS, or `MAINBUS_TEST_WINDOW_SIZE=WxH` when that is valid, so results don't depend on the runner's screen. Null outside
  * a test run.

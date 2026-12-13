@@ -1,14 +1,19 @@
 import { Radio, Stack } from '@mantine/core'
 import { useEffect, useState, type ReactElement } from 'react'
-import type { WhenClosed } from '../../../shared/domain'
+import { isWhenClosed, type WhenClosed } from '../../../shared/domain'
 import { invoke } from '../api'
 import { showError } from '../notify'
 import { platform } from '../platform'
 import { useMarkSaved } from './SettingsSaved'
 
-function trayLabel(os: string): string {
-  if (os === 'darwin') return 'Keep running in the Dock'
-  return os === 'linux' ? 'Keep running, minimized, while agents work' : 'Keep running in the tray while agents work'
+/** "Keep running" says where the app goes, and how to end it from there, on each platform. */
+function keepText(os: string): { label: string; description: string } {
+  const carryOn = 'Agents and unattended mode carry on.'
+  if (os === 'darwin') return { label: 'Keep Mainbus running in the Dock', description: `${carryOn} Quit from the Dock or the Mainbus menu.` }
+  if (os === 'linux') {
+    return { label: 'Keep Mainbus running, minimized', description: `${carryOn} To quit, close it again from the taskbar or use the tray menu.` }
+  }
+  return { label: 'Keep Mainbus running in the tray', description: `${carryOn} Quit from the tray icon.` }
 }
 
 /** What closing the window does. */
@@ -32,7 +37,7 @@ export function WindowSettings({ opened }: { opened: boolean }): ReactElement {
   }, [opened])
 
   async function save(value: string): Promise<void> {
-    if (value !== 'tray' && value !== 'quit') return
+    if (!isWhenClosed(value)) return
     const previous = whenClosed
     setWhenClosed(value)
     try {
@@ -48,8 +53,19 @@ export function WindowSettings({ opened }: { opened: boolean }): ReactElement {
   return (
     <Radio.Group label="When I close the window" value={whenClosed ?? ''} onChange={(v) => void save(v)}>
       <Stack gap="xs" mt="xs">
-        <Radio value="tray" label={trayLabel(platform())} disabled={whenClosed === null} />
-        <Radio value="quit" label="Always quit" disabled={whenClosed === null} />
+        <Radio value="keep" {...keepText(platform())} disabled={whenClosed === null} />
+        <Radio
+          value="untilAgentsFinish"
+          label="Keep running until agents finish, then quit"
+          description="Quits on its own once no agent is working; agents waiting on you carry on next time."
+          disabled={whenClosed === null}
+        />
+        <Radio
+          value="quit"
+          label="Quit Mainbus"
+          description="Working agents stop and pick up again next time you open Mainbus."
+          disabled={whenClosed === null}
+        />
       </Stack>
     </Radio.Group>
   )
