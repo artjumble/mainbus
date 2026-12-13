@@ -27,7 +27,7 @@ In the commands, `<version>` is the release under test, such as `0.1.0-next.0`.
 | 9 | Quit Mainbus. `mainbus uninstall`, then `npm uninstall -g @artjumble/mainbus`. | The app versions are removed from `app` in the data home; the database is still there. |
 | 10 | `npx @artjumble/mainbus@<version>` | The board is as you left it. |
 | 11 | If an older release exists: quit, install it, run `mainbus`, then update with `npm i -g @artjumble/mainbus@<version>` and run `mainbus`. | The newer version opens with the same board. |
-| 12 | Quit. Remove the package and run `npm i -g --omit=optional @artjumble/mainbus@<version>`, then `mainbus uninstall` and `mainbus`. | It says the platform package isn't installed, downloads the app from the GitHub release and starts it. |
+| 12 | Quit. Run `npm i -g @artjumble/mainbus@<version>`, delete the `mainbus-<os>-<arch>` folder under `@artjumble/mainbus/node_modules/@artjumble` in the folder `npm root -g` prints, then run `mainbus uninstall` and `mainbus`. (`--omit=optional` doesn't work here: npm ignores it in a global install.) | It says the platform package isn't installed, downloads the app from the GitHub release and starts it. |
 
 macOS only, at step 3: the app opens with no Gatekeeper warning.
 

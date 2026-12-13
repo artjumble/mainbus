@@ -5,6 +5,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { build } from 'vite'
 import { releaseAsset } from './launcher/download'
 import { tarBinary } from './launcher/extract'
@@ -377,3 +378,14 @@ it('releases only a tag that matches both package files, a pre-release under nex
   expect(stale.stderr).toContain('out of step')
   expect(stale.status).toBe(1)
 }, 60_000)
+
+it('finds the installed platform packages, beside the launcher and nested in it', async () => {
+  const { platformPackageDirs } = await import(pathToFileURL(path.join(root, 'scripts', 'npm', 'common.mjs')).href)
+  const modules = path.join(tmp, 'node_modules')
+  const name = '@artjumble/mainbus'
+  expect(platformPackageDirs(modules, name)).toEqual([])
+  const nested = path.join(modules, '@artjumble', 'mainbus', 'node_modules', '@artjumble', 'mainbus-win32-x64')
+  const beside = path.join(modules, '@artjumble', 'mainbus-linux-x64')
+  for (const dir of [nested, beside, path.join(modules, '@artjumble', 'other')]) fs.mkdirSync(dir, { recursive: true })
+  expect(platformPackageDirs(modules, name)).toEqual([beside, nested])
+})

@@ -203,7 +203,7 @@ mainbus
 
 The package is `@artjumble/mainbus` and the command it installs is `mainbus`. Until the first full release, the `latest` tag is a 0.0.0 placeholder with no `mainbus` command, so leaving out `@next` doesn't work; from that release on, drop it (`npx @artjumble/mainbus`, `npm i -g @artjumble/mainbus`). If npm says it can't find the package, no release has been published yet.
 
-The first start unpacks the app into the data home and launches it. npm installs the app for your platform along with the package; if it didn't (for example with `--omit=optional`), `mainbus` downloads it from the matching [GitHub release](https://github.com/artjumble/mainbus/releases) and checks its hash. Set `MAINBUS_NO_DOWNLOAD=1` to forbid that.
+The first start unpacks the app into the data home and launches it. npm installs the app for your platform along with the package (a global install does this even with `--omit=optional`, which npm ignores there); if it didn't, for example because that download failed, `mainbus` downloads it from the matching [GitHub release](https://github.com/artjumble/mainbus/releases) and checks its hash. Set `MAINBUS_NO_DOWNLOAD=1` to forbid that.
 
 Install globally if you want other agents to file tickets ([below](#let-other-agents-file-tickets)): `npx` doesn't put `mainbus` on your PATH.
 
