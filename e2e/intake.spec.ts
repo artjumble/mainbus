@@ -127,9 +127,10 @@ test('agents file tickets through the CLI and the MCP server, and the board show
       [2, 'e2e-agent']
     ])
 
-    // The npm package's `mainbus` command, with the same bundle in it, reaches the same app.
+    // The npm package's `mainbus` command, with the same bundle in it, reaches the same app. `ticket` never loads the
+    // launcher in lib/, which only `pnpm build:npm` makes, so the package is put together without it.
     const npmPackage = path.join(tmp, 'npm')
-    for (const part of ['package.json', 'bin', 'lib']) {
+    for (const part of ['package.json', 'bin']) {
       fs.cpSync(path.join(root, 'packaging', 'npm', part), path.join(npmPackage, part), { recursive: true })
     }
     fs.cpSync(bundle, path.join(npmPackage, 'cli', 'mainbus.cjs'))
