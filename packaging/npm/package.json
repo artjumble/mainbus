@@ -1,6 +1,6 @@
 {
     "name": "@artjumble/mainbus",
-    "version": "0.1.0",
+    "version": "0.1.0-next.0",
     "description": "Mainbus: run Claude Code agents against a ticket board",
     "homepage": "https://mainbus.app",
     "license": "MIT",
@@ -23,8 +23,8 @@
         "cli/mainbus.cjs"
     ],
     "optionalDependencies": {
-        "@artjumble/mainbus-darwin-arm64": "0.1.0",
-        "@artjumble/mainbus-linux-x64": "0.1.0",
-        "@artjumble/mainbus-win32-x64": "0.1.0"
+        "@artjumble/mainbus-darwin-arm64": "0.1.0-next.0",
+        "@artjumble/mainbus-linux-x64": "0.1.0-next.0",
+        "@artjumble/mainbus-win32-x64": "0.1.0-next.0"
     }
 }
