@@ -10,10 +10,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { cmdShell, findPackages, hashFile, main, mustRun, npmEnv, parseArgs, run } from './common.mjs'
-
-// The registry can take a moment to show what was just published.
-const CHECK_TRIES = 12
-const CHECK_WAIT_MS = 10_000
+import { waitForPublished } from './wait-published.mjs'
 
 main(async () => {
   const options = parseArgs(process.argv.slice(2), ['check', 'dry-run'])
@@ -36,27 +33,25 @@ main(async () => {
       throw new Error(`npm view ${name}@${version} failed:\n${result.stderr}`)
     }
 
-    // All of them are looked up before the first publish, so that a mismatch publishes nothing.
-    const missing = []
-    for (const item of packages) {
-      const integrity = `sha512-${await hashFile(item.tarball, 'sha512', 'base64')}`
-      let found = await published(item)
-      for (let tries = 1; check && found === null && tries < CHECK_TRIES; tries++) {
-        await new Promise((resolve) => setTimeout(resolve, CHECK_WAIT_MS))
-        found = await published(item)
-      }
-      if (found === null) {
-        if (check) throw new Error(`${item.name}@${item.version} isn't on the registry`)
-        missing.push(item)
-      } else if (found !== integrity) {
+    /** Whether the registry has this very tarball. Another build under the same version throws. */
+    async function isPublished(item) {
+      const found = await published(item)
+      if (found === null) return false
+      if (found !== `sha512-${await hashFile(item.tarball, 'sha512', 'base64')}`) {
         throw new Error(
           `${item.name}@${item.version} is already published from another build. ` +
             'Use "Re-run failed jobs" on the run that published it, or raise the version.'
         )
-      } else {
-        console.log(`${item.name}@${item.version} is already published.`)
       }
+      console.log(`${item.name}@${item.version} is already published.`)
+      return true
     }
+
+    if (check) return await waitForPublished(packages, isPublished)
+
+    // All of them are looked up before the first publish, so that a mismatch publishes nothing.
+    const missing = []
+    for (const item of packages) if (!(await isPublished(item))) missing.push(item)
 
     for (const { name, version, tarball } of missing) {
       console.log(`Publishing ${name}@${version} with the ${tag} tag`)

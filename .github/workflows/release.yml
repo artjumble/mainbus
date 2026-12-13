@@ -107,7 +107,8 @@ jobs:
       always() && !cancelled() && needs.version.result == 'success' && needs.packages.result == 'success' &&
       (needs.publish.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.publish.result == 'skipped'))
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Above the check's wait for npm (scripts/npm/wait-published.mjs).
+    timeout-minutes: 60
     permissions:
       contents: write
     steps:
