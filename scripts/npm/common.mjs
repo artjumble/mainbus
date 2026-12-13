@@ -129,6 +129,22 @@ export async function findPackages(dir) {
   return { launcher, platforms }
 }
 
+/**
+ * The folders of the platform packages npm installed for the launcher `name` under `modules`, a `node_modules` folder:
+ * beside the launcher, or nested in it, as a global install puts them.
+ */
+export function platformPackageDirs(modules, name) {
+  const [scope, short] = name.split('/')
+  return [modules, path.join(modules, scope, short, 'node_modules')].flatMap((folder) => {
+    const scoped = path.join(folder, scope)
+    if (!fs.existsSync(scoped)) return []
+    return fs
+      .readdirSync(scoped)
+      .filter((entry) => entry.startsWith(`${short}-`))
+      .map((entry) => path.join(scoped, entry))
+  })
+}
+
 /** `--name value` and `--flag` arguments. */
 export function parseArgs(argv, flags = []) {
   const options = {}

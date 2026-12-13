@@ -162,7 +162,7 @@ jobs:
             --notes "Dry run from commit $GITHUB_SHA. Nothing was published to npm. Check it, then delete it." \
             "$RUNNER_TEMP"/release-assets/*
 
-  # The published packages, installed on a clean runner as a user would: normally, and without the platform package,
+  # The published packages, installed on a clean runner as a user would: normally, and with the platform package removed,
   # so that the launcher downloads the app from the release and checks it against its pin.
   verify:
     name: Verify (${{ matrix.key }})

@@ -5,15 +5,15 @@
 //   node scripts/npm/smoke.mjs --dir <folder with the packed packages> [--signed]
 //   node scripts/npm/smoke.mjs --spec @artjumble/mainbus@1.2.3 --registry https://registry.npmjs.org [--omit-optional]
 //
-// `--spec` installs a published version instead of packed ones. `--omit-optional` leaves out the platform package, so
-// that the launcher downloads the app from the GitHub release.
+// `--spec` installs a published version instead of packed ones. `--omit-optional` removes the platform package after
+// the install, so that the launcher downloads the app from the GitHub release.
 // `--signed` expects a macOS app signed with Developer ID and notarized; without it, an ad-hoc signature.
 // On Linux it needs a display (run it under xvfb-run) and unprivileged user namespaces.
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { cmdShell, folderBytes, main, mb, mustRun, npmEnv, parseArgs, readJson, run } from './common.mjs'
+import { cmdShell, folderBytes, main, mb, mustRun, npmEnv, parseArgs, platformPackageDirs, readJson, run } from './common.mjs'
 import { startRegistry } from './registry.mjs'
 
 const START_WAIT_MS = 120_000
@@ -82,25 +82,27 @@ main(async () => {
     let since = Date.now()
     const flags = ['--global', '--no-audit', '--no-fund', '--no-update-notifier']
     const where = ['--registry', `${registryUrl.replace(/\/$/, '')}/`, '--prefix', prefix, '--cache', path.join(tmp, 'cache')]
-    if (omitOptional) flags.push('--omit=optional')
     await mustRun('npm', ['install', ...flags, ...where, `${name}@${version}`], { cwd: tmp, env, shell: cmdShell })
     const installSeconds = seconds(since)
 
     const modules = process.platform === 'win32' ? path.join(prefix, 'node_modules') : path.join(prefix, 'lib', 'node_modules')
-    const [scope, short] = name.split('/')
-    const installed = [modules, path.join(modules, scope, short, 'node_modules')].flatMap((folder) => {
-      const scoped = path.join(folder, scope)
-      return fs.existsSync(scoped) ? fs.readdirSync(scoped).filter((entry) => entry.startsWith(`${short}-`)) : []
-    })
-    const expected = omitOptional ? '' : `${short}-${key}`
-    check(installed.join() === expected, `npm installed ${installed.join(', ') || 'no platform package'}, not ${expected || 'none'}`)
+    const short = name.split('/')[1]
+    const installed = platformPackageDirs(modules, name)
+    const found = installed.map((folder) => path.basename(folder)).join(', ')
+    check(found === `${short}-${key}`, `npm installed ${found || 'no platform package'}, not ${short}-${key}`)
     if (registry) {
       const base = name.replace('@', '').replace('/', '-')
-      const wanted = [`${base}-${version}.tgz`, ...(omitOptional ? [] : [`${base}-${key}-${version}.tgz`])].sort()
+      const wanted = [`${base}-${version}.tgz`, `${base}-${key}-${version}.tgz`].sort()
       check(
         [...new Set(registry.requested)].sort().join() === wanted.join(),
         `npm downloaded ${registry.requested.join(', ')}, not only ${wanted.join(' and ')}`
       )
+    }
+    if (omitOptional) {
+      // npm ignores `--omit=optional` in a global install: each global package is its own tree's top, and npm only
+      // omits what is under a project's root. So the package is removed here, as if npm had not installed it.
+      for (const folder of installed) fs.rmSync(folder, { recursive: true })
+      check(platformPackageDirs(modules, name).length === 0, 'the platform package is still installed')
     }
     const installedBytes = folderBytes(modules)
 
@@ -115,6 +117,12 @@ main(async () => {
     const launched = await cli([], LAUNCH_TIMEOUT_MS)
     check(launched.status === 0, `mainbus failed (${launched.status}):\n${launched.stderr}`)
     const launchSeconds = seconds(since)
+    if (omitOptional) {
+      // The launcher unpacks a download only if it matches the pinned SHA-256.
+      const asset = `https://github.com/artjumble/mainbus/releases/download/v${version}/mainbus-app-${key}.tar.gz`
+      check(launched.stdout.includes(`Downloading Mainbus ${version} from ${asset}`), `no download of ${asset}:\n${launched.stdout}`)
+      console.log(launched.stdout.trim())
+    }
     const appDir = path.join(home, 'app', version)
     check(fs.existsSync(appDir), `the app wasn't unpacked into ${appDir}`)
 
@@ -138,10 +146,10 @@ main(async () => {
       `### Smoke test: ${key} ${version}`,
       '',
       omitOptional
-        ? 'npm installed no platform package; the launcher downloaded the app from the release, and it answered the CLI.'
+        ? 'With the platform package removed, the launcher downloaded the app from the release, and it answered the CLI.'
         : 'npm installed only this platform package, and the app it unpacked started and answered the CLI.',
       '',
-      '| Installed (MB) | Extracted (MB) | Install (s) | First launch, with extraction (s) |',
+      `| Installed (MB) | Extracted (MB) | Install (s) | First launch, with ${omitOptional ? 'download and ' : ''}extraction (s) |`,
       '| --- | --- | --- | --- |',
       `| ${mb(installedBytes)} | ${mb(folderBytes(appDir))} | ${installSeconds} | ${launchSeconds} |`,
       ...(signature ? ['', `Signature of the extracted app: ${signature}.`] : []),
