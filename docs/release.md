@@ -55,5 +55,6 @@ The app's update notice follows `latest`.
 ## If something fails
 
 - **Use "Re-run failed jobs", not a new run.** A new run builds different bytes. Packages already published are skipped only if they are the very same tarballs; otherwise publishing stops before it uploads anything. The artifacts of a run are kept for a limited time; after that, raise the version.
+- **npm is slow to show the packages:** the platform packages are well over 100 MB, and npm can take much longer to show them than the small launcher, although publishing succeeded. The "GitHub release" job's "Check the published packages" step waits for up to 40 minutes and logs what it is waiting for. If it still gives up, wait, then use "Re-run failed jobs" on the same run. Don't publish again or push the tag again.
 - **The GitHub release was left half made:** delete it (keep the tag), then re-run the failed job.
 - **A bad version is out:** npm versions can't be replaced. Fix it, raise the version and release again, and mark the bad one with `npm deprecate @artjumble/mainbus@<version> "<why>"`.
