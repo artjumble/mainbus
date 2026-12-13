@@ -71,6 +71,8 @@ export class BaseTestMonitor {
   /** The commit the setup command last ran for in each workspace's baseline folder (memory only). */
   private readonly setUpAt = new Map<string, string>()
   private stopped = false
+  /** How often pause() was called; a run that is still looking up the base when it happens does not go on. */
+  private pauses = 0
 
   constructor(private readonly deps: BaseTestMonitorDeps) {}
 
@@ -108,6 +110,7 @@ export class BaseTestMonitor {
 
   /** Developer features went off: ends the run under way (not recorded) and stops waiting for agents. Nothing is deleted. */
   pause(): void {
+    this.pauses++
     this.running?.controller.abort()
     for (const id of [...this.waiting]) {
       this.waiting.delete(id)
@@ -146,8 +149,12 @@ export class BaseTestMonitor {
     }
   }
 
-  /** What roles and the orchestrator are told; null when the workspace has no commands or no finished run. */
+  /**
+   * What roles, the orchestrator and local agents are told; null while Developer features are off, or when the workspace
+   * has no commands or no finished run.
+   */
   async summaryOf(workspaceId: string): Promise<BaseTestsSummary | null> {
+    if (!(await this.isEnabled())) return null
     const ws = await this.deps.repos.workspaces.get(workspaceId)
     if (!ws || ws.testCommands.length === 0) return null
     return baseTestsSummary(ws, await this.deps.repos.baseTests.list(workspaceId))
@@ -209,6 +216,7 @@ export class BaseTestMonitor {
   }
 
   private async runOne(workspaceId: string, trigger: BaseTestRun['trigger']): Promise<void> {
+    const pauses = this.pauses
     if (this.stopped || !(await this.isEnabled())) return
     const ws = await this.deps.repos.workspaces.get(workspaceId)
     if (!ws || ws.testCommands.length === 0) return
@@ -220,6 +228,8 @@ export class BaseTestMonitor {
     } catch {
       return
     }
+    // Turned off (or closing) meanwhile: there was no run to abort yet.
+    if (this.stopped || pauses !== this.pauses) return
     this.waiting.delete(workspaceId)
     this.running = { workspaceId, controller, startedAt, baseSha: base.sha, command: null }
     this.deps.emit({ type: 'baseTests.changed', workspaceId })

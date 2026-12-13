@@ -131,8 +131,8 @@ export interface IntakeTicketDetail extends IntakeStatus {
   labels: string[]
   /** The ticket's pull request, once Mainbus has opened one. */
   prUrl: string | null
-  /** Null when the workspace has no test commands or no run has finished. */
-  baseTests: IntakeBaseTests | null
+  /** Null when the workspace has no test commands or no run has finished; left out while Developer features are off. */
+  baseTests?: IntakeBaseTests | null
   createdAt: string
   updatedAt: string
 }
