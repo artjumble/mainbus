@@ -95,3 +95,11 @@ test('an existing launcher shows its setup lines with the setting off', async ()
   expect((await screen.findAllByRole('button', { name: /^Copy/ })).length).toBeGreaterThan(0)
   expect(screen.queryByText("The launcher isn't there yet")).not.toBeInTheDocument()
 })
+
+test('an npm install shows the mainbus mcp lines and how to get the command', async () => {
+  const install = 'npm i -g @artjumble/mainbus@0.1.0'
+  mockInvoke.mockResolvedValue(launcher({ kind: 'npm', program: ['mainbus'], exists: true, install }))
+  renderWithMantine(<ConnectAgents opened />)
+  expect(await screen.findByText(install)).toBeInTheDocument()
+  expect(screen.getByText(/claude mcp add --scope user mainbus -- .*mainbus mcp$/)).toBeInTheDocument()
+})

@@ -8,7 +8,7 @@
         </title>
         <meta
             name="description"
-            content="Mainbus is a desktop app that runs Claude Code agents on a ticket board. Each ticket you hand over gets its own git worktree and a lineup of role agents, and stops at Review for you to merge. Windows today; macOS and Linux are work in progress."
+            content="Mainbus is a desktop app that runs Claude Code agents on a ticket board. Each ticket you hand over gets its own git worktree and a lineup of role agents, and stops at Review for you to merge. For Windows, macOS on Apple silicon and Linux."
         />
         <link rel="canonical" href="https://mainbus.app/" />
         <meta name="color-scheme" content="light dark" />
@@ -33,7 +33,7 @@
         />
         <meta
             property="og:description"
-            content="A desktop app that runs Claude Code agents on a ticket board, each ticket you hand over in its own git worktree, stopping at Review for you to merge. Windows today; macOS and Linux are work in progress."
+            content="A desktop app that runs Claude Code agents on a ticket board, each ticket you hand over in its own git worktree, stopping at Review for you to merge. For Windows, macOS on Apple silicon and Linux."
         />
         <meta property="og:url" content="https://mainbus.app/" />
         <meta property="og:image" content="https://mainbus.app/img/og.png" />
@@ -50,7 +50,7 @@
         />
         <meta
             name="twitter:description"
-            content="A desktop app that runs Claude Code agents on a ticket board, each ticket you hand over in its own git worktree, stopping at Review for you to merge. Windows today; macOS and Linux are work in progress."
+            content="A desktop app that runs Claude Code agents on a ticket board, each ticket you hand over in its own git worktree, stopping at Review for you to merge. For Windows, macOS on Apple silicon and Linux."
         />
         <meta name="twitter:image" content="https://mainbus.app/img/og.png" />
         <meta
@@ -112,9 +112,8 @@
                             </p>
                             <p class="facts">
                                 Free and open source under MIT. Runs on your own
-                                Claude subscription. Windows today, built from
-                                source for now. macOS and Linux are work in
-                                progress.
+                                Claude subscription. Installs with npm on
+                                Windows, macOS (Apple silicon) and Linux.
                             </p>
                         </div>
                     </div>
@@ -840,22 +839,19 @@
                         <h2 id="start-title">Try it on your own repo</h2>
                         <p>
                             Mainbus is a personal tool: one user, one machine.
-                            Windows today; macOS and Linux are work in
-                            progress. There’s no installer yet, so you build it
-                            from source.
+                            It installs with npm. Windows is where it’s used
+                            day to day; macOS and Linux are newer, so expect
+                            rough edges.
                         </p>
                         <ul class="needs">
                             <li>
-                                <strong>Windows 11.</strong> The steps below
-                                are the Windows ones. macOS and Linux are work
-                                in progress.
+                                <strong
+                                    >Windows x64, macOS on Apple silicon or
+                                    Linux x64 (glibc).</strong
+                                >
                             </li>
                             <li>
-                                <strong
-                                    >Node.js 24,
-                                    <a href="https://pnpm.io/">pnpm</a> 9 and
-                                    Git.</strong
-                                >
+                                <strong>Node.js 22 or later, and Git.</strong>
                             </li>
                             <li>
                                 <strong
@@ -876,15 +872,17 @@
                         </ul>
                     </div>
                     <div class="terminal">
-                        <pre><code>git clone https://github.com/artjumble/mainbus.git
-cd mainbus
-pnpm install
-pnpm dev</code></pre>
+                        <pre><code># try it without installing
+npx @artjumble/mainbus@next
+
+# or install the mainbus command
+npm i -g @artjumble/mainbus@next
+mainbus</code></pre>
                         <p>
-                            To run a built copy, so merging a branch doesn’t
-                            reload the app that’s driving the agents, use
-                            <code>pnpm build:stable</code> and then
-                            <code>pnpm run run:stable</code>.
+                            <code>@next</code> is needed until the first full
+                            release. To update, quit Mainbus and run the same
+                            command again. <code>mainbus uninstall</code>
+                            removes the app and keeps your board.
                         </p>
                         <p class="actions">
                             <a
@@ -894,8 +892,8 @@ pnpm dev</code></pre>
                             >
                             <a
                                 class="button secondary"
-                                href="https://github.com/artjumble/mainbus#getting-started"
-                                >Read the getting started guide</a
+                                href="https://github.com/artjumble/mainbus#install-with-npm"
+                                >Read the install guide</a
                             >
                         </p>
                     </div>

@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { resolveHome } from '../engine/home'
 import { intakeEndpoint } from '../engine/intake/endpoint'
+import { NPM_PACKAGE } from '../shared/npmPackage'
 import type { IntakeTarget } from './client'
 
 export type Env = Record<string, string | undefined>
@@ -23,7 +24,7 @@ function isNpmPackage(dir: string): boolean {
       name?: unknown
       bin?: { mainbus?: unknown }
     } | null
-    return manifest?.name === 'mainbus' && Boolean(manifest.bin?.mainbus)
+    return manifest?.name === NPM_PACKAGE && Boolean(manifest.bin?.mainbus)
   } catch {
     // No package.json there, or one that can't be read.
     return false

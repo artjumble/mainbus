@@ -27,7 +27,7 @@ function posixQuote(arg: string): string {
  *   before the name, so --scope comes between them.
  * - Codex: an [mcp_servers.<name>] table in ~/.codex/config.toml with command, args and env.
  * - VS Code (GitHub Copilot): a stdio entry under "servers" in mcp.json.
- * On Windows the stable launcher is a .cmd file, which clients can't always start directly, so it runs
+ * On Windows the stable launcher and npm's `mainbus` command are .cmd files, which clients can't always start directly, so it runs
  * through `cmd /c`. Elsewhere it is an executable script, started directly, and the lines use POSIX shell
  * quoting (the macOS data home has a space in its name).
  */
@@ -36,7 +36,7 @@ export function setupLines(launcher: AgentLauncher, os: string = platform()): Se
   const q = win ? quote : posixQuote
   const name = launcher.kind === 'dev' ? 'mainbus-dev' : 'mainbus'
   const [program, ...rest] =
-    launcher.kind === 'stable' && win ? ['cmd', '/c', ...launcher.program, 'mcp'] : [...launcher.program, 'mcp']
+    (launcher.kind === 'stable' || launcher.kind === 'npm') && win ? ['cmd', '/c', ...launcher.program, 'mcp'] : [...launcher.program, 'mcp']
   const env = Object.entries(launcher.env)
 
   const claudeEnv = env.map(([k, v]) => `--env ${q(`${k}=${v}`)} `).join('')

@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { AgentLauncher } from '../shared/domain'
+import { NPM_PACKAGE } from '../shared/npmPackage'
 import { bundleOf, commandPath, commandScript, isStableLayout } from './macCommand'
 
 export interface LauncherContext {
@@ -20,6 +21,10 @@ export interface LauncherContext {
   readFile?: (file: string) => string | null
   /** The OS whose path rules apply; the running one by default. */
   platform?: NodeJS.Platform
+  /** The app was unpacked by the npm launcher (see isNpmInstall). */
+  npmInstall?: boolean
+  /** This app's version. */
+  version?: string
 }
 
 function readText(file: string): string | null {
@@ -31,7 +36,8 @@ function readText(file: string): string | null {
 }
 
 /**
- * How agents run this app's `mainbus`. The stable build answers with the launcher that the stable
+ * How agents run this app's `mainbus`. A copy from npm answers with plain `mainbus`, the command a global install
+ * puts on PATH; it counts as there, since the app can't tell what a terminal's PATH holds. The stable build answers with the launcher that the stable
  * build script writes to <data home>/bin: mainbus.cmd on Windows (two folders up from the build's
  * Mainbus.exe), mainbus on macOS (five folders up from the folder holding the executable: Contents, Mainbus.app, the
  * build, app). It always runs the current build, so it stays valid across rebuilds. Any other packaged macOS
@@ -46,6 +52,11 @@ export function agentLauncher(ctx: LauncherContext): AgentLauncher {
   const p = platform === 'win32' ? path.win32 : path.posix
   const home = ctx.home
   const env: Record<string, string> = home ? { MAINBUS_HOME: home } : {}
+
+  if (ctx.npmInstall) {
+    const spec = ctx.version ? `${NPM_PACKAGE}@${ctx.version}` : NPM_PACKAGE
+    return { kind: 'npm', program: ['mainbus'], env, exists: true, install: `npm i -g ${spec}` }
+  }
 
   if (ctx.packaged && platform === 'darwin') {
     const bundle = bundleOf(ctx.execPath)

@@ -115,3 +115,9 @@ describe('on macOS', () => {
     expect(e.stdout).toBe("MAINBUS_HOME=/a b/'c'")
   })
 })
+
+test('an npm install runs mainbus mcp, through cmd on Windows', () => {
+  const npm = { kind: 'npm' as const, program: ['mainbus'], env: {}, exists: true }
+  expect(setupLines(npm, 'win32')[0]!.text).toBe('claude mcp add --scope user mainbus -- cmd /c mainbus mcp')
+  expect(setupLines(npm, 'linux')[0]!.text).toBe('claude mcp add --scope user mainbus -- mainbus mcp')
+})

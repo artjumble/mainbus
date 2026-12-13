@@ -18,6 +18,18 @@ const dragged = (extra: Partial<LauncherContext> = {}) =>
     ...extra
   })
 
+describe('agentLauncher for a copy from npm', () => {
+  it.each(['win32', 'darwin', 'linux'] as const)('answers with the mainbus command on %s', (platform) => {
+    expect(dragged({ platform, npmInstall: true, version: '0.1.0-next.0', home: '/tmp/home' })).toEqual({
+      kind: 'npm',
+      program: ['mainbus'],
+      env: { MAINBUS_HOME: '/tmp/home' },
+      exists: true,
+      install: 'npm i -g @artjumble/mainbus@0.1.0-next.0'
+    })
+  })
+})
+
 describe('agentLauncher for a macOS app outside the stable layout', () => {
   it('answers with ~/.local/bin/mainbus', () => {
     expect(dragged()).toEqual({ kind: 'app', program: [command], env: {}, exists: false, onPath: false })

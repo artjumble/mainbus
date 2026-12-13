@@ -155,7 +155,7 @@ Mainbus is an experiment in building software with AI agents. That includes usin
 
 ## Status
 
-Mainbus is a personal tool: one user, one machine. It runs on your own Claude subscription through the official CLI. Windows is the platform today. macOS and Linux are work in progress: there are build-from-source steps below, but no released packages or installers, and rough edges are expected.
+Mainbus is a personal tool: one user, one machine. It runs on your own Claude subscription through the official CLI. It installs [with npm](#install-with-npm) on Windows, macOS and Linux, or [builds from source](#build-from-source). Windows is where it is used day to day; macOS and Linux are newer, and rough edges are expected.
 
 | Milestone | Scope | Built | State |
 |---|---|---|---|
@@ -172,18 +172,89 @@ Work continues as tickets on Mainbus's own board.
 
 ## Getting started
 
-### Requirements
+### Install with npm
 
-- Windows 11 today. macOS (Apple silicon) and Linux are work in progress; see "macOS and Linux (work in progress)" below. The steps outside that section are the Windows ones.
+**Requirements**
+
+- [Node.js](https://nodejs.org/) 22 or later, with npm.
+- [Claude Code](https://code.claude.com/docs/en/setup) on your PATH and signed in (`claude auth login`). Mainbus never signs in for you.
+- [Git](https://git-scm.com/downloads).
+- Optional: the [GitHub CLI](https://cli.github.com/), signed in, to open pull requests at Review.
+
+**Platforms**
+
+| Platform | Notes |
+|---|---|
+| Windows, x64 | The app isn't code-signed, so antivirus software may flag `Mainbus.exe`. |
+| macOS, Apple silicon (arm64) | Signed and notarized. Intel Macs aren't supported. |
+| Linux, x64 with glibc | Needs a graphical session. musl distributions such as Alpine aren't supported. |
+
+On Ubuntu 23.10 and later, AppArmor keeps the app from starting until you lift its restriction on unprivileged user namespaces, which applies to every program on the machine: `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`. The setting lasts until a restart.
+
+**Install and start**
+
+Until the first full release, install the `next` tag:
+
+```sh
+npx @artjumble/mainbus@next            # try it without installing
+npm i -g @artjumble/mainbus@next       # or install it, then:
+mainbus
+```
+
+The package is `@artjumble/mainbus` and the command it installs is `mainbus`. Until the first full release, the `latest` tag is a 0.0.0 placeholder with no `mainbus` command, so leaving out `@next` doesn't work; from that release on, drop it (`npx @artjumble/mainbus`, `npm i -g @artjumble/mainbus`). If npm says it can't find the package, no release has been published yet.
+
+The first start unpacks the app into the data home and launches it. npm installs the app for your platform along with the package; if it didn't (for example with `--omit=optional`), `mainbus` downloads it from the matching [GitHub release](https://github.com/artjumble/mainbus/releases) and checks its hash. Set `MAINBUS_NO_DOWNLOAD=1` to forbid that.
+
+Install globally if you want other agents to file tickets ([below](#let-other-agents-file-tickets)): `npx` doesn't put `mainbus` on your PATH.
+
+**Update**
+
+Quit Mainbus from its tray icon, then run the command you installed with again:
+
+```sh
+npm i -g @artjumble/mainbus@next       # or: npx @artjumble/mainbus@next
+mainbus
+```
+
+After the first full release use `@latest`. The app shows a notice when a newer version is tagged `latest` (it asks the npm registry at most once a day, and you can turn that off in the Mainbus settings); it downloads nothing. It doesn't watch the `next` tag. `mainbus update` prints the command for `latest` and runs nothing.
+
+**Uninstall**
+
+Quit Mainbus, then:
+
+```sh
+mainbus uninstall                      # removes the unpacked app
+npm uninstall -g @artjumble/mainbus    # removes the package and the command
+```
+
+With `npx`, run `npx @artjumble/mainbus@next uninstall`. Both leave your board, settings and ticket folders in place. `mainbus uninstall --purge-app` also removes the rest of the `app` folder, including any stable builds there. If you added Mainbus to Claude Code, run `claude mcp remove --scope user mainbus`.
+
+**Where your data is**
+
+| OS | Data home |
+|---|---|
+| Windows | `%LOCALAPPDATA%\Mainbus` |
+| macOS | `~/Library/Application Support/Mainbus` |
+| Linux | `$XDG_DATA_HOME/mainbus`, or `~/.local/share/mainbus` |
+
+It holds the database and its backups, attachments, downloaded speech models, ticket folders (unless you moved them in the settings) and the unpacked app, under `app`. `MAINBUS_HOME` names another folder. A stable build made from source uses the same data home, so both show the same board. To delete everything, remove the folder after uninstalling; ticket folders may hold uncommitted work.
+
+### Build from source
+
+To work on Mainbus itself.
+
+#### Requirements
+
+- Windows 11. macOS (Apple silicon) and Linux are work in progress; see "macOS and Linux (work in progress)" below. The steps outside that section are the Windows ones.
 - Node.js 24, [pnpm](https://pnpm.io/) 9 and Git.
 - [Claude Code](https://docs.claude.com/en/docs/claude-code) on your PATH and signed in. Mainbus checks this at startup and never runs the login itself.
 - Optional: the [GitHub CLI](https://cli.github.com/), signed in, to open pull requests at Review.
 
-### Windows path lengths
+#### Windows path lengths
 
 The repo's `.npmrc` shortens pnpm's store folder names (`virtual-store-dir-max-length=40`) so ticket folders stay under Windows' 260-character path limit. If you pulled this change into an existing checkout, run `pnpm install` again so `node_modules` uses the shorter layout. Turning on `git config --global core.longpaths true` is also recommended.
 
-### Run it
+#### Run it
 
 ```bash
 pnpm install
@@ -194,7 +265,7 @@ pnpm dev
 
 **The tray.** Closing the window while agents are open hides Mainbus to the tray, and the first time it says so in a notification. Closing it with no agents open quits. To always quit, set **When I close the window** to **Always quit** in Workspace settings. Quit from the tray icon's menu to stop everything.
 
-**macOS and Linux (work in progress).** Neither has an installer or a released package; you build from source.
+**macOS and Linux (work in progress).** These are the from-source steps; to install a release, see [Install with npm](#install-with-npm).
 
 **macOS (from source).** The build is for Apple silicon (arm64) only and is ad-hoc signed, so it runs on the Mac that built it. `pnpm build:stable` builds and installs it under `~/Library/Application Support/Mainbus`, and `pnpm run run:stable` starts it. The `mainbus` CLI launcher is installed in `bin` there (see "Let other agents file tickets"). Run these from your own terminal, not from an agent. A signed, notarized build is made by the Release workflow; see [docs/release.md](docs/release.md) and [docs/release-macos.md](docs/release-macos.md).
 
@@ -204,7 +275,7 @@ pnpm dev
 
 **Notifications and the Start Menu shortcut.** The packaged build (the stable build) keeps a Start Menu shortcut so Windows will show Mainbus's notifications. Development runs, tests and any run with `MAINBUS_HOME` set don't create one.
 
-### The stable build
+#### The stable build
 
 To work on Mainbus with Mainbus, run a built copy rather than the dev server, so merging a branch doesn't reload the app that is driving the agents:
 
@@ -217,7 +288,17 @@ pnpm run run:stable
 
 ### Let other agents file tickets
 
-With the stable build running, register its MCP server with Claude Code (PowerShell):
+Agents on this machine can file tickets on the running board. **Settings > Agents > Connect agents** shows the lines to copy for Claude Code, Codex and GitHub Copilot.
+
+With Mainbus installed globally from npm, the MCP server is `mainbus mcp`:
+
+```sh
+claude mcp add --scope user mainbus -- cmd /c mainbus mcp    # Windows
+claude mcp add --scope user mainbus -- mainbus mcp           # macOS and Linux
+mainbus ticket list --column review                          # or use the CLI directly
+```
+
+With a stable build from source running, register its MCP server instead (PowerShell):
 
 ```powershell
 claude mcp add --scope user mainbus -- "$env:LOCALAPPDATA\Mainbus\bin\mainbus.cmd" mcp
