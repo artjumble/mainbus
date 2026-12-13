@@ -17,6 +17,7 @@ export function mainWindowOptions(o: {
    * shows it without taking focus (showInactive). `hidden` also puts it far off-screen and off the taskbar. A window that is
    * never shown, or is hidden, paints at about 1.5 frames per second on Windows even with throttling off (measured in #260),
    * which stalls transitions and Playwright's stability checks, so the page needs a shown widget to render at a normal rate.
+   * macOS and some window managers (openbox, on the Linux CI) move the window back onto the screen.
    */
   testMode?: TestWindowMode | null
 }): BrowserWindowConstructorOptions {

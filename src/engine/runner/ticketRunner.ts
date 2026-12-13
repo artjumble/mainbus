@@ -294,6 +294,8 @@ const STOP_DRAIN_MS = 2000
 const SHUTDOWN_SETTLE_MS = 5000
 /** How long shutdown waits for the sweeps of exited agents. */
 const SWEEP_WAIT_MS = 15_000
+/** How long an unattended allow waits for its tool call to reach the thread; a request without one waits this long. */
+const TOOL_CALL_WAIT_MS = 1000
 const SHUTTING_DOWN = 'Mainbus is shutting down'
 /** What a run the usage limit paused starts with when it resumes. */
 export const USAGE_RESUME_TEXT = 'The usage limit has reset; continue where you left off.'
@@ -347,6 +349,9 @@ interface LiveRun extends ThreadTarget {
   inTurn: boolean
   /** Settles when the event pump has finished. */
   done: Promise<void>
+  /** Ids of the tool calls already in the thread, and who is waiting for one that is still queued. */
+  toolCalls: Set<string>
+  toolCallWaiters: Map<string, Array<() => void>>
 }
 
 /** A launch that already has its slot: the queue's turn came, or a failed resume starts afresh. */
@@ -2316,7 +2321,9 @@ export class TicketRunner {
         lastActivityAt: this.deps.now().getTime(),
         turnStartedAt: this.deps.now().getTime(),
         inTurn: true,
-        done: Promise.resolve()
+        done: Promise.resolve(),
+        toolCalls: new Set(),
+        toolCallWaiters: new Map()
       }
       this.live.set(runId, live)
       live.done = this.pump(live)
@@ -2346,6 +2353,9 @@ export class TicketRunner {
       else if (isUsageLimitText(errorText(err))) this.limitHit(live, { resetsAt: null })
       await this.record(live, { kind: 'error', message: errorText(err) }).catch(() => {})
     }
+    // No more events are coming: nobody waits for one.
+    for (const waiters of live.toolCallWaiters.values()) for (const done of waiters) done()
+    live.toolCallWaiters.clear()
     // The agents the usage limit paused are marked before they leave `live`, so they never show as merely paused.
     await this.limitMarking
     try {
@@ -2382,7 +2392,25 @@ export class TicketRunner {
     if (event.kind === 'error' && isLoginFailureText(event.message)) this.loginHit(live)
     else if (event.kind === 'error' && isUsageLimitText(event.message)) this.limitHit(live, { resetsAt: null })
     await this.record(live, event)
+    if (event.kind === 'tool_call') {
+      live.toolCalls.add(event.id)
+      for (const done of live.toolCallWaiters.get(event.id) ?? []) done()
+      live.toolCallWaiters.delete(event.id)
+    }
     if (event.kind === 'turn_end') await this.onTurnEnd(live, event)
+  }
+
+  /**
+   * Waits until the run's tool call is in the thread. The runtime asks for permission directly while its events are
+   * still queued, so a line about the request could otherwise be stored before the call it belongs to.
+   */
+  private async toolCallRecorded(runId: string, toolUseId: string): Promise<void> {
+    const live = this.live.get(runId)
+    if (!live || toolUseId === '' || live.toolCalls.has(toolUseId)) return
+    const recorded = new Promise<void>((resolve) => {
+      live.toolCallWaiters.set(toolUseId, [...(live.toolCallWaiters.get(toolUseId) ?? []), resolve])
+    })
+    await settleWithin(recorded, TOOL_CALL_WAIT_MS)
   }
 
   private async onTurnEnd(live: LiveRun, event: Extract<AgentEvent, { kind: 'turn_end' }>): Promise<void> {
@@ -2843,6 +2871,9 @@ export class TicketRunner {
     // Unattended mode answers every card but the hard stops, and never saves a rule for what it allowed.
     // Force-pushes and credential reads are hard stops whatever the guard made of the command.
     if (this.unattended(target.workspaceId) && guard?.kind !== 'hard_stop' && !forcePush && !secret) {
+      // The thread folds this line into the call's group, which needs the call to come first.
+      await this.toolCallRecorded(target.runId, req.toolUseId)
+      if (!(await this.isOpen(target))) return { allow: false, message: RUN_ENDED }
       await this.record(target, { kind: 'notice', text: `${AUTO_ALLOWED}: ${describeRequest(req, target.role)}` })
       // The log the inbox's "See what was approved" opens. A file's contents are never kept, only its path.
       const parts = requestParts(req, target.role, undefined)

@@ -6,6 +6,7 @@ import { addWorkspace } from './addWorkspace'
 import { makeRepo, useTheme } from './artboardHelpers'
 import { expectNoAxeViolations } from './axe'
 import { chooseFromMore } from './ticketActions'
+import { resizeContent } from './windowSize'
 
 const root = path.resolve(import.meta.dirname, '..')
 const THEMES = ['light', 'night-owl'] as const
@@ -92,14 +93,7 @@ test('cards have a meta line with blocked and human styles; the ticket page has 
       { name: 'large', width: 1920, height: 1080 }
     ]
     for (const size of sizes) {
-      // A large window is capped to the screen's work area.
-      const fit = await app.evaluate(({ BrowserWindow, screen }, [w, h]) => {
-        const area = screen.getPrimaryDisplay().workAreaSize
-        const width = Math.min(w!, area.width)
-        const height = Math.min(h!, area.height)
-        BrowserWindow.getAllWindows()[0]!.setContentSize(width, height)
-        return { width, height }
-      }, [size.width, size.height])
+      const fit = await resizeContent(app, size.width, size.height)
       for (const theme of THEMES) {
         const where = `${size.name} (${fit.width}x${fit.height}), ${theme}`
         await useTheme(page, theme)

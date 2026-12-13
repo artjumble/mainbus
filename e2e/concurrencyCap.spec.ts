@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
-import { openSettings } from './settings'
+import { closeSettings, openSettings } from './settings'
 import { replyBox } from './ticketPage'
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -63,10 +63,10 @@ test('with room for one agent, the second ticket shows Queued and starts when th
     await expect(cap).toHaveValue('1')
     await expect(cap).toBeEnabled()
     await expect(dialog.getByRole('status')).toHaveText('Saved')
-    await page.keyboard.press('Escape')
+    await closeSettings(page)
     await openSettings(page, 'Agents')
     await expect(page.getByRole('textbox', { name: 'Agents running at once' })).toHaveValue('1')
-    await page.keyboard.press('Escape')
+    await closeSettings(page)
 
     // The first ticket's Planner hands off at once; its Implementer then holds the only slot.
     await createTicket(page, 'First ticket')

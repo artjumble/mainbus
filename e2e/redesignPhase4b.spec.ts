@@ -6,6 +6,7 @@ import { addWorkspace } from './addWorkspace'
 import { makeRepo, useTheme } from './artboardHelpers'
 import { expectNoAxeViolations } from './axe'
 import { openTab, replyBox, ticketTab } from './ticketPage'
+import { resizeContent } from './windowSize'
 
 const root = path.resolve(import.meta.dirname, '..')
 const THEMES = ['light', 'night-owl'] as const
@@ -125,14 +126,7 @@ test('the ticket page has Outcome, Conversation, Brief and Usage and time tabs, 
       { name: 'large', width: 1920, height: 1080 }
     ]
     for (const size of sizes) {
-      // A large window is capped to the screen's work area.
-      const fit = await app.evaluate(({ BrowserWindow, screen }, [w, h]) => {
-        const area = screen.getPrimaryDisplay().workAreaSize
-        const width = Math.min(w!, area.width)
-        const height = Math.min(h!, area.height)
-        BrowserWindow.getAllWindows()[0]!.setContentSize(width, height)
-        return { width, height }
-      }, [size.width, size.height])
+      const fit = await resizeContent(app, size.width, size.height)
       for (const theme of THEMES) {
         await useTheme(page, theme)
         for (const name of ['Outcome', 'Conversation', 'Brief', 'Usage and time'] as const) {

@@ -282,6 +282,7 @@ describe('unattended mode per workspace', () => {
   it('auto-allows permission requests only for the workspace whose mode is on', async () => {
     const request: FakeStep[] = [
       { emit: { kind: 'session', sessionId: 's' } },
+      { emit: { kind: 'tool_call', id: 'tool-1', name: 'Bash', input: { command: 'npm install zod' } } },
       { requestPermission: { toolName: 'Bash', input: { command: 'npm install zod' }, toolUseId: 'tool-1' } },
       { waitForSend: true }
     ]

@@ -6,6 +6,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 import { addWorkspace } from './addWorkspace'
 import { useTheme } from './artboardHelpers'
 import { expectNoAxeViolations } from './axe'
+import { resizeContent } from './windowSize'
 
 const root = path.resolve(import.meta.dirname, '..')
 const THEMES = ['light', 'night-owl'] as const
@@ -75,13 +76,7 @@ test('Insights shows usage, cost, where time goes and the longest commands, per 
       { name: 'large', width: 1920, height: 1080 }
     ]
     for (const size of sizes) {
-      const fit = await app.evaluate(({ BrowserWindow, screen }, [w, h]) => {
-        const area = screen.getPrimaryDisplay().workAreaSize
-        const width = Math.min(w!, area.width)
-        const height = Math.min(h!, area.height)
-        BrowserWindow.getAllWindows()[0]!.setContentSize(width, height)
-        return { width, height }
-      }, [size.width, size.height])
+      const fit = await resizeContent(app, size.width, size.height)
       for (const theme of THEMES) {
         await useTheme(page, theme)
         for (const tab of ['repo', 'All workspaces']) {

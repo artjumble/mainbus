@@ -48,6 +48,7 @@ const failing = (error: string): FakeStep[] => [
 ]
 const permission = (command: string, then: FakeStep[]): FakeStep[] => [
   { emit: { kind: 'session', sessionId: 's' } },
+  { emit: { kind: 'tool_call', id: 'tool-1', name: 'Bash', input: { command } } },
   { requestPermission: { toolName: 'Bash', input: { command }, toolUseId: 'tool-1' } },
   ...then
 ]
@@ -217,6 +218,7 @@ describe('unattended mode', () => {
     const handStarted: FakeStep[] = [
       { emit: { kind: 'session', sessionId: 's' } },
       { waitForSend: true },
+      { emit: { kind: 'tool_call', id: 'tool-1', name: 'Bash', input: { command: 'npm install zod' } } },
       { requestPermission: { toolName: 'Bash', input: { command: 'npm install zod' }, toolUseId: 'tool-1' } },
       ...handoff.slice(1)
     ]
@@ -242,6 +244,45 @@ describe('unattended mode', () => {
     await waitForColumn(h, 2, 'in_progress')
     expect(started(h)).toEqual([1, 2])
     expect(await h.engine.invoke('unattended.get')).toEqual({ on: true, status: { kind: 'working', ticketNumbers: [2] } })
+  })
+
+  it('stores the line about an allowed request after the tool call it allowed, though the call was still queued', async () => {
+    // The runtime asks for permission in the same tick as it queues the events before it.
+    const script: FakeStep[] = [
+      { emit: { kind: 'session', sessionId: 's' } },
+      { emit: { kind: 'tool_call', id: 'tool-1', name: 'Read', input: { file_path: 'a.ts' } } },
+      { emit: { kind: 'tool_result', id: 'tool-1', ok: true, summary: 'read' } },
+      { emit: { kind: 'thinking', text: 'Now install.' } },
+      { emit: { kind: 'tool_call', id: 'tool-2', name: 'Bash', input: { command: 'npm install zod' } } },
+      { requestPermission: { toolName: 'Bash', input: { command: 'npm install zod' }, toolUseId: 'tool-2' } },
+      ...handoff.slice(1)
+    ]
+    const h = await harness(runtimeFor({ 1: script }), ['ready'])
+    await h.engine.invoke('unattended.set', true)
+    await waitForColumn(h, 1, 'review')
+
+    const thread = await threadOf(h, 1)
+    const call = thread.findIndex((e) => e.kind === 'tool_call' && e.id === 'tool-2')
+    const notice = thread.findIndex((e) => e.kind === 'notice' && e.text.startsWith('Allowed by unattended mode'))
+    expect(call).toBeGreaterThan(-1)
+    expect(notice).toBeGreaterThan(call)
+  })
+
+  it('still records a request that no tool call comes with, and opens no card', async () => {
+    const script: FakeStep[] = [
+      { emit: { kind: 'session', sessionId: 's' } },
+      { requestPermission: { toolName: 'Bash', input: { command: 'npm install zod' }, toolUseId: 'no-such-call' } },
+      ...handoff.slice(1)
+    ]
+    const h = await harness(runtimeFor({ 1: script }), ['ready'])
+    await h.engine.invoke('unattended.set', true)
+    await waitForColumn(h, 1, 'review')
+
+    expect(await threadOf(h, 1)).toContainEqual({
+      kind: 'notice',
+      text: 'Allowed by unattended mode: Implementer wants to run `npm install zod`'
+    })
+    expect((await h.engine.invoke('thread.get', h.tickets[0]!.id)).decisions).toEqual([])
   })
 
   it('never starts a Ready ticket while any ticket is working, and Stop on a ticket it did not start leaves it on', async () => {
