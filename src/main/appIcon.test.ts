@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { iconDir, TRAY_SIZES, trayIconFile, windowIconFile } from './appIcon'
+import { iconDir, macTrayIconFile, TRAY_SIZES, trayIconFile, windowIconFile } from './appIcon'
 
 const repo = path.resolve(import.meta.dirname, '..', '..')
 
@@ -37,6 +37,13 @@ describe('the icon files the app loads', () => {
 
   test('the window icon is a 256 px PNG', () => {
     expect(pngSize(windowIconFile(dir))).toEqual({ width: 256, height: 256 })
+  })
+
+  test.each([false, true])('the macOS template icon is there at 1x and 2x (needs you: %s)', (needsYou) => {
+    const file = macTrayIconFile(dir, needsYou)
+    expect(file).toMatch(/Template\.png$/)
+    expect(pngSize(file)).toEqual({ width: 16, height: 16 })
+    expect(pngSize(file.replace(/\.png$/, '@2x.png'))).toEqual({ width: 32, height: 32 })
   })
 
   test.each(['orange'] as const)('the %s tray glyph is there at every tray size', (shade) => {

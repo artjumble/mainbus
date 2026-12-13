@@ -121,6 +121,20 @@ function taskbar(c, bg, fg) {
   </div>`
 }
 
+// The macOS template images as the menu bar tints them: each shape in one colour, at 16 px and 32 px (Retina).
+const templates = ['mainbus-tray-template.svg', 'mainbus-tray-template-needs-you.svg'].map(read)
+
+function menuBar(bg, color, opacity) {
+  // The mask's black cuts the gap, so it stays black: only what is painted outside the mask takes the tint.
+  const tinted = (svg, size) =>
+    img(svg.replace(/<mask[\s\S]*?<\/mask>|"#000"/g, (m) => (m === '"#000"' ? `"${color}"` : m)), size)
+  return `<div class="bar" style="background:${bg};justify-content:flex-end;gap:14px;opacity:1">
+    ${[16, 32].flatMap((size) => templates.map((svg) => `<span style="opacity:${opacity}">${tinted(svg, size)}</span>`)).join('')}
+  </div>`
+}
+
+const menuBarRow = `<div class="row"><div class="label">macOS menu bar</div>${menuBar('#F6F6F6', '#000000', 0.85)}${menuBar('#1E1E1E', '#FFFFFF', 1)}</div>`
+
 const taskbarHtml = `<!doctype html><html><head><style>${style}
   .bar { display: flex; justify-content: space-between; align-items: center; width: 520px; height: 40px; padding: 0 12px; border-radius: 6px }
   .apps, .tray { display: flex; gap: 14px; align-items: center }
@@ -136,6 +150,7 @@ const taskbarHtml = `<!doctype html><html><head><style>${style}
       (c) => `<div class="row"><div class="label"><b>${c.num}</b>${c.name}</div>${taskbar(c, LIGHT, '#1F1F1F')}${taskbar(c, DARK, '#F3F3F3')}</div>`
     )
     .join('')}
+  ${menuBarRow}
 </body></html>`
 
 const electronApp = await electron.launch({ args: [join(scripts, 'icons-preview-window.cjs')] })

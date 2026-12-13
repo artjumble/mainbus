@@ -7,12 +7,14 @@ The app's own icon is drawn separately from the concepts below. Its sources are 
 - `mainbus.svg`: the full-colour app icon.
 - `mainbus-tray-orange.svg`: the tray glyph, in the app icon's orange (`#DA3B0C`). It is used on light and dark taskbars alike: it reads on both Windows 11 taskbar colours (`#F3F3F3`, `#202020`), so there is one variant. The old black and white glyphs were removed.
 - The tray's needs-you dot (`src/main/tray/icons.ts`) is white with a ring in the app icon's navy (`#011627`), about 20% radius plus a ring of 1 px at 16 px, in the same position as before. Orange would vanish on the orange glyph; white with a navy ring stands out on both taskbars. [`taskbar.png`](taskbar.png)'s first row shows it.
+- `mainbus-tray-template.svg` and `mainbus-tray-template-needs-you.svg`: the macOS menu bar icon. These are template images, black on transparent, which macOS tints for a light or dark menu bar. A white dot with a ring would not survive the tinting, so the needs-you dot is solid and cut out of the glyph by a thin transparent gap, at the same place and size as on Windows. It takes the place of the glyph's small ring. [`taskbar.png`](taskbar.png)'s menu bar row shows both.
 
 What's built from them:
 
 - `pnpm icons:build` (`scripts/icons-build.mjs`) renders the PNGs the running app loads into `resources/icons/`, and that output is committed:
   - a 256 px window, taskbar and notification icon;
-  - the orange tray glyph at 16, 20, 24, 32, 40 and 48 px.
+  - the orange tray glyph at 16, 20, 24, 32, 40 and 48 px;
+  - the two macOS template images at 16 px and, as `@2x`, at 32 px.
 - electron-builder copies `resources/icons/` into the packaged app.
 - The packager's own files stay in `build/` and are not shipped: `icon.ico` for the exe, `icon.icns` and the 1024 px `icon.png`. Re-export them by hand when the icon changes.
 - The renderer's favicon is `src/renderer/public/favicon.ico`.
