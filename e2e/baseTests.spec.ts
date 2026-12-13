@@ -81,7 +81,8 @@ test('the base branch tests record a failing test, and a started role is told it
     // The list saves when the command field loses focus: there is no Save button.
     await section.getByRole('textbox', { name: 'Test command 1 command' }).fill(`node "${script.replaceAll(path.sep, '/')}" <results>`)
     await section.getByRole('textbox', { name: 'Test command 1 command' }).press('Tab')
-    await expect(dialog.getByRole('status')).toHaveText('Saved')
+    // Saving starts a run, whose "Running on …" line is a status too: pick the one that says Saved.
+    await expect(dialog.getByRole('status').filter({ hasText: 'Saved' })).toHaveText('Saved')
     await expect(section.getByRole('button', { name: /^Save/ })).toHaveCount(0)
 
     await section.getByRole('button', { name: 'Run base tests now' }).click()
