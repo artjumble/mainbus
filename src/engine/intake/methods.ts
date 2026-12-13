@@ -3,6 +3,7 @@ import { z } from 'zod'
 import type { BaseTestsSummary, Column, NewTicketInput, Ticket, TicketOutcome, TicketOwner, TicketState, Workspace } from '../../shared/domain'
 import { nonBlank, singleLine, text, ticketFields } from '../tickets/validate'
 import type {
+  IntakeTicketDetail,
   CreateParams,
   IntakeError,
   IntakeErrorCode,
@@ -45,6 +46,8 @@ export interface IntakeDeps {
   ticket(ws: Workspace, number: number): Promise<(Ticket & { state: TicketState }) | null>
   /** What is known about the workspace's base-branch tests; without it none is shown. */
   baseTests?(ws: Workspace): Promise<BaseTestsSummary | null>
+  /** False while Developer features are off: a ticket's details then have no baseTests field. Defaults to shown. */
+  baseTestsShown?(): Promise<boolean>
 }
 
 const COLUMNS = ['backlog', 'ready', 'in_progress', 'needs_you', 'review', 'done'] as const satisfies readonly Column[]
@@ -172,8 +175,9 @@ export function createIntakeHandler(deps: IntakeDeps): IntakeHandler {
       const p = parse(getSchema, params)
       const ws = await workspaceFor(p.cwd, 'cwd')
       const t = await byNumber(ws, p.number)
+      const shown = (await deps.baseTestsShown?.()) ?? true
       const tests = (await deps.baseTests?.(ws).catch(() => null)) ?? null
-      return {
+      const detail: IntakeTicketDetail = {
         number: t.number,
         title: t.title,
         ...status(t.state, t.owner, t.outcome),
@@ -201,6 +205,8 @@ export function createIntakeHandler(deps: IntakeDeps): IntakeHandler {
         createdAt: t.createdAt,
         updatedAt: t.updatedAt
       }
+      if (!shown) delete detail.baseTests
+      return detail
     }
   }
 

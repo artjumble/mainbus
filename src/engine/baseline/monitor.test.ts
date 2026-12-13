@@ -55,6 +55,7 @@ function setup(opts: { commands?: TestCommand[]; workspaces?: Partial<Workspace>
     remove: vi.fn(async () => {})
   }
   const git = vi.fn(async () => ({ code: 0, stdout: '', stderr: '' }))
+  const newestBase = vi.fn(async () => ({ ref: 'origin/main', sha, notice: null, fetchError: null }))
   const monitor = new BaseTestMonitor({
     repos: {
       workspaces: { get: async (id: string) => workspaces.find((w) => w.id === id) ?? null, list: async () => workspaces },
@@ -68,7 +69,7 @@ function setup(opts: { commands?: TestCommand[]; workspaces?: Partial<Workspace>
         latest: async (id: string) => stored.find((r) => r.workspaceId === id) ?? null
       }
     } as never,
-    checker: { newestBase: vi.fn(async () => ({ ref: 'origin/main', sha, notice: null, fetchError: null })) },
+    checker: { newestBase },
     folders,
     git,
     commands: run,
@@ -82,6 +83,7 @@ function setup(opts: { commands?: TestCommand[]; workspaces?: Partial<Workspace>
   })
   return {
     monitor,
+    newestBase,
     clock,
     emitted,
     stored,
@@ -326,6 +328,35 @@ describe('BaseTestMonitor', () => {
     await done
     expect(signal!.aborted).toBe(true)
     expect(t.stored).toEqual([])
+  })
+
+  it('runs no command when it is paused while still looking up the base', async () => {
+    const t = setup()
+    let answer = (): void => {}
+    t.newestBase.mockImplementationOnce(
+      () => new Promise((resolve) => (answer = () => resolve({ ref: 'origin/main', sha: 'aaa1111', notice: null, fetchError: null })))
+    )
+    const done = t.monitor.runNow('w1')
+    await eventually(() => expect(t.newestBase).toHaveBeenCalled())
+    t.monitor.pause()
+    answer()
+    await done
+    expect(t.folders.ensure).not.toHaveBeenCalled()
+    expect(t.run).not.toHaveBeenCalled()
+    expect(t.stored).toEqual([])
+  })
+
+  it('gives no summary while disabled, and the stored one once enabled again', async () => {
+    const enabled = { on: true }
+    const t = setup({ enabled })
+    await t.monitor.runNow('w1')
+    const summary = await t.monitor.summaryOf('w1')
+    expect(summary).not.toBeNull()
+    enabled.on = false
+    expect(await t.monitor.summaryOf('w1')).toBeNull()
+    expect(t.stored).toHaveLength(1)
+    enabled.on = true
+    expect(await t.monitor.summaryOf('w1')).toEqual(summary)
   })
 
   it('forgets a workspace: ends its run and removes its folder', async () => {

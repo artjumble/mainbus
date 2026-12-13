@@ -40,6 +40,8 @@ export interface ReadToolDeps {
   attachments?: (ticketId: string) => Promise<{ filename: string; path: string }[]>
   /** What is known about the workspace's base-branch tests; null when it has no test commands or no finished run. Without it none is shown. */
   baseTests?: (ws: Workspace) => Promise<BaseTestsSummary | null>
+  /** False while Developer features are off: the workspace list then says nothing about base tests. Defaults to shown. */
+  baseTestsShown?: () => Promise<boolean>
 }
 
 /** Agent messages, handoffs and the like are cut to this many characters. */
@@ -404,7 +406,7 @@ export function createReadTools(deps: ReadToolDeps): OrchestratorReadToolHandler
   }
 
   async function baseTestsSuffix(ws: Workspace): Promise<string> {
-    if (!deps.baseTests) return ''
+    if (!deps.baseTests || (deps.baseTestsShown && !(await deps.baseTestsShown()))) return ''
     if (ws.testCommands.length === 0) return ' · base tests: off'
     const summary = await deps.baseTests(ws).catch(() => null)
     if (summary === null) return ' · base tests: not run yet'

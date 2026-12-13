@@ -1622,7 +1622,8 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
         },
         usage: () => gate.state(),
         attachments: (ticketId) => attachments.list(ticketId),
-        baseTests: (ws) => baseTests.summaryOf(ws.id)
+        baseTests: (ws) => baseTests.summaryOf(ws.id),
+        baseTestsShown: async () => (await repos.settings.get()).developerFeatures
       }),
       proposals,
       images: orchestratorImages,
@@ -2389,7 +2390,8 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       createTicket: (ws, input) => createTicket(ws, { ...input, blockedBy: undefined }),
       tickets: boardTickets,
       ticket: boardTicket,
-      baseTests: (ws) => baseTests.summaryOf(ws.id)
+      baseTests: (ws) => baseTests.summaryOf(ws.id),
+      baseTestsShown: async () => (await repos.settings.get()).developerFeatures
     })
 
     let disposal: Promise<void> | null = null

@@ -49,9 +49,9 @@ async function fakeCommand(req: SetupCommandRequest): Promise<SetupCommandResult
 
 async function makeEngine(
   script: FakeStep[],
-  opts: { developer?: boolean; commands?: (req: SetupCommandRequest) => Promise<SetupCommandResult> } = {}
+  opts: { developer?: boolean; commands?: (req: SetupCommandRequest) => Promise<SetupCommandResult>; orchestrator?: FakeStep[] } = {}
 ): Promise<{ engine: Engine; runtime: FakeRuntime; events: EngineEvent[]; clock: FakeClock }> {
-  const runtime = new FakeRuntime(script)
+  const runtime = new FakeRuntime(script, opts.orchestrator ? { orchestrator: opts.orchestrator } : {})
   const clock = new FakeClock(new Date())
   const engine = await createEngine({
     paths,
@@ -115,6 +115,48 @@ describe('base branch tests', () => {
     const t = await newTicket(engine, 'Do it')
     const got = await engine.intake('get', { cwd: repoPath, number: t.number })
     expect(got.baseTests).toMatchObject({ base: expect.any(String), error: null, knownFailures: [{ command: 'Unit', test: 'math > divides', intermittent: false }] })
+  })
+
+  test('with Developer features off, briefs, the orchestrator and the intake say nothing about base tests; on again, all of it is back', async () => {
+    const { engine, runtime } = await makeEngine([{ emit: { kind: 'session', sessionId: 's' } }, { waitForSend: true }], {
+      developer: false,
+      orchestrator: [{ emit: { kind: 'session', sessionId: 'orch' } }, { waitForSend: true }]
+    })
+    await engine.invoke('settings.setDeveloperFeatures', true)
+    await recordRun(engine)
+    const first = await newTicket(engine, 'One')
+    const second = await newTicket(engine, 'Two')
+    await engine.invoke('orchestrator.send', 'Hello')
+    await eventually(() => expect(runtime.orchestratorSpecs).toHaveLength(1))
+    const tools = runtime.orchestratorSpecs[0]!.tools
+    const read = async () => ({
+      list: await tools.listWorkspaces(),
+      ticket: await tools.getTicket({ number: first.number }),
+      intake: await engine.intake('get', { cwd: repoPath, number: first.number })
+    })
+    const on = await read()
+    expect(on.list).toContain(' · base tests: 1 known failures')
+    expect(on.ticket).toContain('## Known test results on')
+    expect(on.intake.baseTests).toMatchObject({ knownFailures: [{ test: 'math > divides' }] })
+
+    await engine.invoke('settings.setDeveloperFeatures', false)
+    const off = await read()
+    expect(off.list).not.toContain('base tests')
+    expect(off.ticket).not.toContain('Known test results')
+    expect(off.ticket).not.toContain('math > divides')
+    expect(off.intake).not.toHaveProperty('baseTests')
+    await engine.invoke('agent.start', first.id)
+    await eventually(() => expect(runtime.specs).toHaveLength(1), { timeout: 15_000 })
+    expect(runtime.specs[0]!.appendSystemPrompt).not.toContain('Known test results')
+    expect((await engine.invoke('workspace.baseTests')).runs).toBe(1)
+
+    await engine.invoke('settings.setDeveloperFeatures', true)
+    const again = await read()
+    expect(again.list).toContain(' · base tests: 1 known failures')
+    expect(again.intake.baseTests).toEqual(on.intake.baseTests)
+    await engine.invoke('agent.start', second.id)
+    await eventually(() => expect(runtime.specs).toHaveLength(2), { timeout: 15_000 })
+    expect(runtime.specs[1]!.appendSystemPrompt).toContain('## Known test results on the base branch')
   })
 
   test('removing the workspace removes its baseline worktree', async () => {
