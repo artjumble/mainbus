@@ -2,7 +2,7 @@ import { Anchor, Box, Button, Code, Group, Modal, Table, Text, Typography } from
 import { createContext, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import Markdown, { defaultUrlTransform, type Components } from 'react-markdown'
 import classes from '../thread/Thread.module.css'
-import type { FileInfo, TicketLookup } from '../../../shared/api'
+import { TICKET_LOOKUP_MAX, type FileInfo, type TicketLookup } from '../../../shared/api'
 import { invoke } from '../api'
 import { navigateTo } from '../navigation'
 import { showError } from '../notify'
@@ -20,11 +20,20 @@ export interface TurnContext {
 const NO_CONTEXT: TurnContext = { workspaceId: null, tickets: {} }
 export const TurnTextContext = createContext<TurnContext>(NO_CONTEXT)
 
-// ---- ticket lookup: batched in a microtask, positive answers kept, a miss only for a few seconds ----
+// ---- ticket lookup: batched in a microtask, each ref once, positive answers kept, a miss only for a few seconds ----
 
 type Wanted = { workspaceId: string; number: number; resolve: (found: TicketLookup | null) => void }
 const known = new Map<string, Promise<TicketLookup | null>>()
 let queue: Wanted[] = []
+
+function sendLookup(batch: Wanted[]): void {
+  invoke('ticket.lookup', batch.map(({ workspaceId, number }) => ({ workspaceId, number }))).then(
+    (found) => {
+      for (const b of batch) b.resolve(found.find((f) => f.workspaceId === b.workspaceId && f.number === b.number) ?? null)
+    },
+    () => batch.forEach((b) => b.resolve(null))
+  )
+}
 
 export function resetLookupCache(): void {
   known.clear()
@@ -41,12 +50,7 @@ export function lookupTicket(workspaceId: string, number: number): Promise<Ticke
       queueMicrotask(() => {
         const batch = queue
         queue = []
-        invoke('ticket.lookup', batch.map(({ workspaceId: w, number: n }) => ({ workspaceId: w, number: n }))).then(
-          (found) => {
-            for (const b of batch) b.resolve(found.find((f) => f.workspaceId === b.workspaceId && f.number === b.number) ?? null)
-          },
-          () => batch.forEach((b) => b.resolve(null))
-        )
+        for (let i = 0; i < batch.length; i += TICKET_LOOKUP_MAX) sendLookup(batch.slice(i, i + TICKET_LOOKUP_MAX))
       })
     }
   })

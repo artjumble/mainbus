@@ -87,6 +87,9 @@ export interface BaseBranchChoice {
   removed: { baseBranch: string; exists: boolean } | null
 }
 
+/** The most refs one `ticket.lookup` call takes; the engine rejects more. */
+export const TICKET_LOOKUP_MAX = 60
+
 export interface TicketLookup {
   workspaceId: string
   number: number

@@ -1,7 +1,7 @@
-import { act, fireEvent, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState, type ReactElement } from 'react'
-import type { EngineEvent } from '../../../shared/api'
+import { TICKET_LOOKUP_MAX, type EngineEvent } from '../../../shared/api'
 import type { OrchestratorThread, StoredEvent, ThreadEvent } from '../../../shared/events'
 import { latestOfEachFamily, orchestratorModelState } from '../../../shared/orchestratorModel'
 import type { Proposal } from '../../../shared/proposals'
@@ -739,6 +739,30 @@ test('a #number in an answer links to the ticket in its workspace, and a PR numb
   expect(screen.getByText(/PR #217/)).toBeInTheDocument()
   await userEvent.click(link)
   expect(mockInvoke).toHaveBeenCalledWith('ticket.lookup', [{ workspaceId: workspace.id, number: 12 }])
+})
+
+test('more #numbers than one lookup takes all become links, each looked up once', async () => {
+  type Ref = { workspaceId: string; number: number }
+  const numbers = Array.from({ length: 130 }, (_, i) => i + 1)
+  const text = numbers.map((n) => `#${n}`).join(', ')
+  mockInvoke.mockImplementation(async (command: string, ...args: unknown[]) => {
+    if (command === 'ticket.lookup') {
+      const refs = args[0] as Ref[]
+      // As the engine does: a call over the cap fails as a whole.
+      if (refs.length > TICKET_LOOKUP_MAX) throw new Error('too_big')
+      return refs.map((r) => ({ ...r, id: `t${r.number}`, title: `Ticket ${r.number}` }))
+    }
+    if (command === 'orchestrator.get') {
+      return { status: 'idle', runs: [], events: [ev({ kind: 'user_message', text: 'x' }), ev({ kind: 'message', text }), ev({ kind: 'message', text: `Again: ${text}` }), ev({ kind: 'turn_end', ok: true })], proposals: [], edits: [], reorders: [], queue: NO_QUEUE }
+    }
+    return undefined
+  })
+  useMainbus.setState({ workspace })
+  const { container } = renderWithMantine(<Panel />)
+  await waitFor(() => expect(container.ownerDocument.querySelectorAll('[data-ticket-ref]')).toHaveLength(2 * numbers.length))
+  const calls = mockInvoke.mock.calls.filter(([command]) => command === 'ticket.lookup').map((c) => c[1] as Ref[])
+  expect(calls.every((refs) => refs.length <= TICKET_LOOKUP_MAX)).toBe(true)
+  expect(calls.flat().map((r) => r.number).sort((a, b) => a - b)).toEqual(numbers)
 })
 
 test('a file path in code becomes a chip that opens it, or shows it in its folder', async () => {
