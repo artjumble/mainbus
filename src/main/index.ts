@@ -34,7 +34,7 @@ import { electronNotifier, electronTrayView, electronWindowPort, ensureStartMenu
 import { recordingNotifier, recordTrayView, type TrayTestHook } from './tray/recording'
 import { MODEL_SCHEME, modelFilePath } from './modelProtocol'
 import { allowPermission } from './permissions'
-import { launchMaximizedFromEnv, testClockStartFromEnv, testReposFromEnv, testWindowModeFromEnv, testWindowSizeFromEnv, trayTestHookFromEnv, voiceFakeFromEnv } from './testHooks'
+import { launchMaximizedFromEnv, testClockStartFromEnv, testQuitGraceFromEnv, testReposFromEnv, testWindowModeFromEnv, testWindowSizeFromEnv, trayTestHookFromEnv, voiceFakeFromEnv } from './testHooks'
 import { bringBack, openOnLaunch } from './windowMode'
 import { mainWindowOptions, minimumWindowSize } from './windowOptions'
 import { WindowTheme } from './windowTheme'
@@ -87,6 +87,7 @@ function startTray(running: Engine): void {
       quit: () => app.quit(),
       platform: process.platform,
       timer: realTimer,
+      quitGraceMs: testQuitGraceFromEnv(process.env) ?? undefined,
       onError: (err) => console.error('Mainbus tray:', err)
     })
     tray = controller
@@ -177,13 +178,16 @@ function createWindow(): BrowserWindow {
   }
   openOnLaunch(win, { mode: windowMode, maximize })
 
-  // With agents open, closing the window hides it to the tray instead. Electron can't wait for an async answer,
-  // so the close is always held back and the tray controller then hides the window or quits.
+  // Closing the window may keep Mainbus running instead (the When I close the window setting). Electron can't wait for
+  // an async answer, so the close is always held back and the tray controller then hides the window or quits.
   win.on('close', (event) => {
     if (quitting || !tray) return
     event.preventDefault()
     void tray.handleClose()
   })
+  // Back on screen, however it got there (the Dock, a second launch, the taskbar): a pending quit is off.
+  win.on('show', () => tray?.windowShown())
+  win.on('restore', () => tray?.windowShown())
 
   // Keep the title fixed rather than letting the page title replace it.
   win.on('page-title-updated', (event) => event.preventDefault())

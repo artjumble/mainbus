@@ -19,18 +19,18 @@ const ORCHESTRATOR = { orchestratorModel: 'opus', orchestratorEffort: 'medium', 
 
 describe('settings repo', () => {
   it('allows three agents at once until the user says otherwise', async () => {
-    expect(await createSettingsRepo(db).get()).toEqual({ maxAgents: 3, whenClosed: 'tray', orchestratorWebAccess: true, ...ORCHESTRATOR, theme: LIGHT, voice: VOICE_DEFAULTS })
+    expect(await createSettingsRepo(db).get()).toEqual({ maxAgents: 3, whenClosed: 'untilAgentsFinish', orchestratorWebAccess: true, ...ORCHESTRATOR, theme: LIGHT, voice: VOICE_DEFAULTS })
   })
 
   it('stores the number of agents, and a second repo over the same database reads it', async () => {
-    expect(await createSettingsRepo(db).setMaxAgents(5)).toEqual({ maxAgents: 5, whenClosed: 'tray', orchestratorWebAccess: true, ...ORCHESTRATOR, theme: LIGHT, voice: VOICE_DEFAULTS })
+    expect(await createSettingsRepo(db).setMaxAgents(5)).toEqual({ maxAgents: 5, whenClosed: 'untilAgentsFinish', orchestratorWebAccess: true, ...ORCHESTRATOR, theme: LIGHT, voice: VOICE_DEFAULTS })
     await createSettingsRepo(db).setMaxAgents(1)
-    expect(await createSettingsRepo(db).get()).toEqual({ maxAgents: 1, whenClosed: 'tray', orchestratorWebAccess: true, ...ORCHESTRATOR, theme: LIGHT, voice: VOICE_DEFAULTS })
+    expect(await createSettingsRepo(db).get()).toEqual({ maxAgents: 1, whenClosed: 'untilAgentsFinish', orchestratorWebAccess: true, ...ORCHESTRATOR, theme: LIGHT, voice: VOICE_DEFAULTS })
   })
 
   it.each([0, 11, 2.5, -1, Number.NaN, '3' as unknown as number])('refuses %s', async (n) => {
     await expect(createSettingsRepo(db).setMaxAgents(n)).rejects.toThrow('from 1 to 10')
-    expect(await createSettingsRepo(db).get()).toEqual({ maxAgents: 3, whenClosed: 'tray', orchestratorWebAccess: true, ...ORCHESTRATOR, theme: LIGHT, voice: VOICE_DEFAULTS })
+    expect(await createSettingsRepo(db).get()).toEqual({ maxAgents: 3, whenClosed: 'untilAgentsFinish', orchestratorWebAccess: true, ...ORCHESTRATOR, theme: LIGHT, voice: VOICE_DEFAULTS })
   })
 
   it('keeps the usage limit across a second repo, and clears it', async () => {
@@ -42,21 +42,26 @@ describe('settings repo', () => {
     await createSettingsRepo(db).setUsageLimit(null)
     expect(await createSettingsRepo(db).usageLimit()).toBeNull()
     // The agent cap is untouched.
-    expect(await createSettingsRepo(db).get()).toEqual({ maxAgents: 3, whenClosed: 'tray', orchestratorWebAccess: true, ...ORCHESTRATOR, theme: LIGHT, voice: VOICE_DEFAULTS })
+    expect(await createSettingsRepo(db).get()).toEqual({ maxAgents: 3, whenClosed: 'untilAgentsFinish', orchestratorWebAccess: true, ...ORCHESTRATOR, theme: LIGHT, voice: VOICE_DEFAULTS })
   })
 
-  it('keeps running in the tray when the window closes until the user says otherwise, and remembers the choice', async () => {
-    expect((await createSettingsRepo(db).get()).whenClosed).toBe('tray')
-    expect(await createSettingsRepo(db).setWhenClosed('quit')).toEqual({ maxAgents: 3, whenClosed: 'quit', orchestratorWebAccess: true, ...ORCHESTRATOR, theme: LIGHT, voice: VOICE_DEFAULTS })
-    expect((await createSettingsRepo(db).get()).whenClosed).toBe('quit')
-    await createSettingsRepo(db).setWhenClosed('tray')
-    expect((await createSettingsRepo(db).get()).whenClosed).toBe('tray')
+  it('keeps running until agents finish until the user says otherwise, and remembers each choice', async () => {
+    expect((await createSettingsRepo(db).get()).whenClosed).toBe('untilAgentsFinish')
+    for (const choice of ['keep', 'quit', 'untilAgentsFinish'] as const) {
+      expect((await createSettingsRepo(db).setWhenClosed(choice)).whenClosed).toBe(choice)
+      expect((await createSettingsRepo(db).get()).whenClosed).toBe(choice)
+    }
   })
 
-  it.each(['never', '', null, 1])('refuses %s as what to do on close, and an unknown stored value reads as the tray', async (v) => {
-    await expect(createSettingsRepo(db).setWhenClosed(v as unknown as 'tray')).rejects.toThrow("'tray' or 'quit'")
+  it('reads a saved tray setting as keep running until agents finish', async () => {
+    await db.insert(appSettings).values({ key: 'when_closed', value: 'tray' })
+    expect((await createSettingsRepo(db).get()).whenClosed).toBe('untilAgentsFinish')
+  })
+
+  it.each(['tray', 'never', '', null, 1])('refuses %s as what to do on close, and an unknown stored value reads as the default', async (v) => {
+    await expect(createSettingsRepo(db).setWhenClosed(v as unknown as 'keep')).rejects.toThrow("'keep', 'untilAgentsFinish' or 'quit'")
     await db.insert(appSettings).values({ key: 'when_closed', value: 'bogus' })
-    expect((await createSettingsRepo(db).get()).whenClosed).toBe('tray')
+    expect((await createSettingsRepo(db).get()).whenClosed).toBe('untilAgentsFinish')
   })
 
   it('lets the orchestrator read web pages until the user says otherwise, and remembers the choice', async () => {
@@ -97,7 +102,7 @@ describe('settings repo', () => {
 
   it('draws the app in Light until the user picks, and remembers each theme', async () => {
     expect((await createSettingsRepo(db).get()).theme).toBe(LIGHT)
-    expect(await createSettingsRepo(db).setTheme('dark')).toEqual({ maxAgents: 3, whenClosed: 'tray', orchestratorWebAccess: true, ...ORCHESTRATOR, theme: 'dark', voice: VOICE_DEFAULTS })
+    expect(await createSettingsRepo(db).setTheme('dark')).toEqual({ maxAgents: 3, whenClosed: 'untilAgentsFinish', orchestratorWebAccess: true, ...ORCHESTRATOR, theme: 'dark', voice: VOICE_DEFAULTS })
     for (const theme of ['night-owl', 'light-owl', 'dark', 'light'] as const) {
       await createSettingsRepo(db).setTheme(theme)
       expect((await createSettingsRepo(db).get()).theme).toBe(theme)

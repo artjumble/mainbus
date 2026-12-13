@@ -14,7 +14,7 @@ let stored: number
 beforeEach(() => {
   mockInvoke.mockReset()
   stored = 3
-  const settings = () => ({ maxAgents: stored, whenClosed: 'tray', orchestratorWebAccess: true, theme: 'light' })
+  const settings = () => ({ maxAgents: stored, whenClosed: 'untilAgentsFinish', orchestratorWebAccess: true, theme: 'light' })
   mockInvoke.mockImplementation(async (command: string, ...args: unknown[]) => {
     if (command === 'settings.get') return settings()
     if (command === 'settings.setMaxAgents') {

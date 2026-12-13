@@ -16,7 +16,7 @@ let storedTheme: ThemeId
 beforeEach(() => {
   mockInvoke.mockReset()
   storedTheme = 'light'
-  const settings = () => ({ maxAgents: 3, whenClosed: 'tray', orchestratorWebAccess: true, theme: storedTheme })
+  const settings = () => ({ maxAgents: 3, whenClosed: 'untilAgentsFinish', orchestratorWebAccess: true, theme: storedTheme })
   mockInvoke.mockImplementation(async (command: string, ...args: unknown[]) => {
     if (command === 'settings.get') return settings()
     if (command === 'settings.setTheme') {

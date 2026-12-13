@@ -11,12 +11,12 @@ vi.mock('../notify', () => ({ showError: vi.fn() }))
 const mockInvoke = invoke as unknown as ReturnType<typeof vi.fn>
 
 let stored: number
-let storedClose: 'tray' | 'quit'
+let storedClose: 'untilAgentsFinish' | 'quit'
 
 beforeEach(() => {
   mockInvoke.mockReset()
   stored = 3
-  storedClose = 'tray'
+  storedClose = 'untilAgentsFinish'
   useMainbus.setState({ workspace })
   const settings = () => ({ maxAgents: stored, whenClosed: storedClose, orchestratorWebAccess: true, theme: 'light' })
   mockInvoke.mockImplementation(async (command: string, ...args: unknown[]) => {
@@ -27,7 +27,7 @@ beforeEach(() => {
     }
     if (command === 'workspace.setUnattendedAtOnce') return { ...workspace, unattendedAtOnce: args[0] as number }
     if (command === 'settings.setWhenClosed') {
-      storedClose = args[0] as 'tray' | 'quit'
+      storedClose = args[0] as 'untilAgentsFinish' | 'quit'
       return settings()
     }
     return undefined
@@ -43,7 +43,7 @@ test('the theme, the agent limit and the close behavior are not here: they are M
   renderWithMantine(<GeneralSettings opened />)
   await atOnceField()
   expect(screen.queryByRole('textbox', { name: 'Agents running at once' })).not.toBeInTheDocument()
-  expect(screen.queryByRole('radio', { name: 'Always quit' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('radio', { name: 'Quit Mainbus' })).not.toBeInTheDocument()
   expect(screen.queryByRole('combobox', { name: 'Theme' })).not.toBeInTheDocument()
   expect(screen.queryByRole('radiogroup', { name: 'Theme' })).not.toBeInTheDocument()
   expect(screen.queryByText(/Sarah Drasner/)).not.toBeInTheDocument()
@@ -87,7 +87,7 @@ test('"tickets at once" cannot go above the agents-at-once limit', async () => {
 test('"Archive Done tickets after" is Off by default; choosing 14 days saves it and updates the workspace', async () => {
   mockInvoke.mockImplementation(async (command: string, ...args: unknown[]) => {
     if (command === 'workspace.setAutoArchiveDays') return { ...workspace, autoArchiveDays: args[0] as 14 | null }
-    if (command === 'settings.get') return { maxAgents: 3, whenClosed: 'tray', orchestratorWebAccess: true, theme: 'light' }
+    if (command === 'settings.get') return { maxAgents: 3, whenClosed: 'untilAgentsFinish', orchestratorWebAccess: true, theme: 'light' }
     return undefined
   })
   renderWithMantine(<GeneralSettings opened />)

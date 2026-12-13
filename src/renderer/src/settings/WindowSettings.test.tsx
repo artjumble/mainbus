@@ -1,5 +1,6 @@
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { WhenClosed } from '../../../shared/domain'
 import { invoke } from '../api'
 import { expectNoAxeViolations, renderWithMantine } from '../test-utils'
 import { WindowSettings } from './WindowSettings'
@@ -9,49 +10,52 @@ vi.mock('../notify', () => ({ showError: vi.fn() }))
 
 const mockInvoke = invoke as unknown as ReturnType<typeof vi.fn>
 
-let storedClose: 'tray' | 'quit'
+let storedClose: WhenClosed
 
 beforeEach(() => {
   mockInvoke.mockReset()
-  storedClose = 'tray'
+  storedClose = 'untilAgentsFinish'
   const settings = () => ({ maxAgents: 3, whenClosed: storedClose, orchestratorWebAccess: true, theme: 'light' })
   mockInvoke.mockImplementation(async (command: string, ...args: unknown[]) => {
     if (command === 'settings.get') return settings()
     if (command === 'settings.setWhenClosed') {
-      storedClose = args[0] as 'tray' | 'quit'
+      storedClose = args[0] as WhenClosed
       return settings()
     }
     return undefined
   })
 })
 
-test('closing the window keeps running in the tray by default, and Always quit saves', async () => {
-  renderWithMantine(<WindowSettings opened />)
-  const tray = await screen.findByRole('radio', { name: 'Keep running in the tray while agents work' })
-  await vi.waitFor(() => expect(tray).toBeChecked())
-  await userEvent.click(screen.getByRole('radio', { name: 'Always quit' }))
-  await vi.waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('settings.setWhenClosed', 'quit'))
-  expect(storedClose).toBe('quit')
-  expect(screen.getByRole('radio', { name: 'Always quit' })).toBeChecked()
-})
+const UNTIL = 'Keep running until agents finish, then quit'
 
-test('on Linux the keep-running choice says the window is minimized', async () => {
-  const win = window as unknown as { mainbus?: { platform: string } }
-  win.mainbus = { platform: 'linux' }
-  try {
-    renderWithMantine(<WindowSettings opened />)
-    expect(await screen.findByRole('radio', { name: 'Keep running, minimized, while agents work' })).toBeInTheDocument()
-  } finally {
-    delete win.mainbus
+test('offers three choices with a description each, keep running until agents finish by default, and each saves', async () => {
+  renderWithMantine(<WindowSettings opened />)
+  const until = await screen.findByRole('radio', { name: UNTIL })
+  await vi.waitFor(() => expect(until).toBeChecked())
+  expect(screen.getAllByRole('radio')).toHaveLength(3)
+  expect(until).toHaveAccessibleDescription(/once no agent is working/)
+  const keep = screen.getByRole('radio', { name: 'Keep Mainbus running in the tray' })
+  const quit = screen.getByRole('radio', { name: 'Quit Mainbus' })
+  expect(keep).toHaveAccessibleDescription('Agents and unattended mode carry on. Quit from the tray icon.')
+  expect(quit).toHaveAccessibleDescription(/pick up again/)
+
+  for (const [radio, value] of [[keep, 'keep'], [quit, 'quit'], [until, 'untilAgentsFinish']] as const) {
+    await userEvent.click(radio)
+    await vi.waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('settings.setWhenClosed', value))
+    await vi.waitFor(() => expect(radio).toBeChecked())
+    expect(storedClose).toBe(value)
   }
 })
 
-test('on macOS the keep-running choice says the Dock', async () => {
+test.each([
+  ['linux', 'Keep Mainbus running, minimized'],
+  ['darwin', 'Keep Mainbus running in the Dock']
+])('on %s the keep-running choice reads "%s"', async (os, label) => {
   const win = window as unknown as { mainbus?: { platform: string } }
-  win.mainbus = { platform: 'darwin' }
+  win.mainbus = { platform: os }
   try {
     renderWithMantine(<WindowSettings opened />)
-    expect(await screen.findByRole('radio', { name: 'Keep running in the Dock' })).toBeInTheDocument()
+    expect(await screen.findByRole('radio', { name: label })).toBeInTheDocument()
   } finally {
     delete win.mainbus
   }
@@ -59,6 +63,6 @@ test('on macOS the keep-running choice says the Dock', async () => {
 
 test('has no axe violations', async () => {
   renderWithMantine(<WindowSettings opened />)
-  await screen.findByRole('radio', { name: 'Always quit' })
+  await screen.findByRole('radio', { name: 'Quit Mainbus' })
   await expectNoAxeViolations()
 })

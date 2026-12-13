@@ -1,5 +1,5 @@
 import type { AppNavigation, BoardTicket, CommandArgs, CommandName, CommandResult, EngineEvent } from '../../shared/api'
-import type { Workspace } from '../../shared/domain'
+import type { WhenClosed, Workspace } from '../../shared/domain'
 import { LOGIN_EXPIRED_NOTIFICATION } from '../../shared/login'
 import { arrivals, countActivity, snapshotOf, type Activity, type Arrival, type ColumnSnapshot } from './activity'
 import { closeAction } from './closePolicy'
@@ -62,17 +62,21 @@ export interface TrayDeps {
   timer: Timer
   /** How often the counts are read at most. */
   refreshMs?: number
+  /** How long no agent may work before "keep running until agents finish" quits. */
+  quitGraceMs?: number
   onError?: (err: unknown) => void
 }
 
 const REFRESH_MS = 250
+/** Long enough for unattended mode to start its next ticket after one finishes. */
+export const QUIT_GRACE_MS = 30_000
 
 /**
  * Keeps the tray icon, its menu, the taskbar badge and the toasts in step with the boards of every workspace, and
  * decides what closing the window does. Everything outside this class is behind the small interfaces above.
  */
 export class TrayController {
-  private activity: Activity = { working: 0, needsYou: 0, openAgents: 0 }
+  private activity: Activity = { working: 0, needsYou: 0, busy: 0 }
   private snapshots = new Map<string, ColumnSnapshot>()
   private workspaces: Workspace[] = []
   private needsYouByWorkspace = new Map<string, number>()
@@ -83,6 +87,10 @@ export class TrayController {
   private disposed = false
   /** The expired-login episode already announced (its `since`): one notification per episode. */
   private loginAnnounced: string | null = null
+  /** The window was closed with "keep running until agents finish": quit once none is working. */
+  private quitWhenIdle = false
+  /** Cancels the pending quit's grace timer. */
+  private cancelGrace: (() => void) | null = null
   private readonly batcher: ToastBatcher
 
   constructor(private readonly d: TrayDeps) {
@@ -96,14 +104,14 @@ export class TrayController {
 
   /** Reads the boards once (seeding, so nothing is announced) and follows the engine's events from then on. */
   async start(): Promise<void> {
-    this.d.view.onClick(() => this.d.window.show())
+    this.d.view.onClick(() => this.show())
     this.off = this.d.source.on((e) => {
       if (e.type === 'login.changed') {
         if (e.state.kind !== 'expired') this.loginAnnounced = null
         else if (this.loginAnnounced !== e.state.since) {
           this.loginAnnounced = e.state.since
           // Whether or not the window is focused: nothing runs until the user signs in.
-          this.d.notifier.show({ ...LOGIN_EXPIRED_NOTIFICATION, onClick: () => this.d.window.show() })
+          this.d.notifier.show({ ...LOGIN_EXPIRED_NOTIFICATION, onClick: () => this.show() })
         }
         return
       }
@@ -120,6 +128,7 @@ export class TrayController {
 
   dispose(): void {
     this.disposed = true
+    this.stopWaiting()
     this.off?.()
     this.batcher.dispose()
     this.d.view.destroy()
@@ -171,6 +180,56 @@ export class TrayController {
     this.activity = { ...countActivity(boards), needsYou: needsYou.reduce((a, b) => a + b, 0) }
     this.render()
     this.batcher.add(found)
+    this.checkIdle()
+  }
+
+  /** The window is on screen again (tray, Dock, taskbar, a notification): nothing quits until it is closed again. */
+  windowShown(): void {
+    this.stopWaiting()
+  }
+
+  private show(): void {
+    this.windowShown()
+    this.d.window.show()
+  }
+
+  private stopWaiting(): void {
+    this.quitWhenIdle = false
+    this.stopGrace()
+  }
+
+  private stopGrace(): void {
+    this.cancelGrace?.()
+    this.cancelGrace = null
+  }
+
+  /** Starts the grace period when the last agent has finished, and drops it when one starts. */
+  private checkIdle(): void {
+    if (!this.quitWhenIdle || this.disposed) return
+    if (this.activity.busy > 0) this.stopGrace()
+    else this.cancelGrace ??= this.d.timer(() => void this.graceOver(), this.d.quitGraceMs ?? QUIT_GRACE_MS)
+  }
+
+  /** The grace period passed: reads everything again, and quits only if all of it still holds. */
+  private async graceOver(): Promise<void> {
+    this.cancelGrace = null
+    try {
+      const { whenClosed, busy } = await this.closeState()
+      // A run that started meanwhile keeps the wait going: the next idle read starts another grace period.
+      if (!this.quitWhenIdle || this.disposed || busy > 0) return
+      const away = !this.d.window.isVisible() || this.d.window.isMinimized()
+      this.stopWaiting()
+      if (away && whenClosed === 'untilAgentsFinish') this.d.quit()
+    } catch (err) {
+      this.d.onError?.(err)
+    }
+  }
+
+  /** The setting and the working agents as they are now, not as last drawn. */
+  private async closeState(): Promise<{ whenClosed: WhenClosed; busy: number }> {
+    const workspaces = await this.d.source.invoke('workspace.list')
+    const [{ whenClosed }, boards] = await Promise.all([this.d.source.invoke('settings.get'), this.boardsOf(workspaces)])
+    return { whenClosed, busy: countActivity(boards).busy }
   }
 
   private boardsOf(workspaces: Workspace[]): Promise<BoardTicket[][]> {
@@ -183,7 +242,7 @@ export class TrayController {
     this.d.view.setToolTip(tooltipText(working, needsYou))
     this.d.window.setBadge({ count: needsYou, text: badgeText(needsYou), description: badgeDescription(needsYou) })
     this.d.view.setMenu([
-      { label: 'Open Mainbus', enabled: true, action: () => this.d.window.show() },
+      { label: 'Open Mainbus', enabled: true, action: () => this.show() },
       { label: needsYouLabel(needsYou), enabled: needsYou > 0, action: () => this.openNeedsYou(null) },
       null,
       { label: 'Quit', enabled: true, action: () => this.d.quit() }
@@ -194,7 +253,7 @@ export class TrayController {
   private openNeedsYou(preferred: string | null): void {
     const has = (id: string): boolean => (this.needsYouByWorkspace.get(id) ?? 0) > 0
     const target = preferred && has(preferred) ? preferred : (this.workspaces.find((w) => has(w.id))?.id ?? preferred)
-    this.d.window.show()
+    this.show()
     this.d.window.navigate({ to: 'needsYou', workspaceId: target })
   }
 
@@ -206,7 +265,7 @@ export class TrayController {
       ...text,
       onClick: () => {
         if (only) {
-          this.d.window.show()
+          this.show()
           this.d.window.navigate({ to: 'ticket', workspaceId: only.workspaceId, ticketId: only.ticketId })
         } else {
           this.openNeedsYou((batch.find((a) => a.column === 'needs_you') ?? batch[0]!).workspaceId)
@@ -215,31 +274,35 @@ export class TrayController {
     })
   }
 
-  /** The window was asked to close: keep running (hidden, or minimized on Linux) while agents are open and the setting allows, otherwise quit. */
+  /**
+   * The window was asked to close: quit, or keep running (hidden, or minimized on Linux), as the setting says. With
+   * "keep running until agents finish" it quits later, once none has worked for the grace period.
+   */
   async handleClose(): Promise<void> {
+    let choice: WhenClosed = 'quit'
     let action: 'hide' | 'minimize' | 'quit' = 'quit'
     try {
-      const workspaces = await this.d.source.invoke('workspace.list')
-      const [{ whenClosed }, boards] = await Promise.all([this.d.source.invoke('settings.get'), this.boardsOf(workspaces)])
-      action = closeAction({
-        whenClosed,
-        openAgents: countActivity(boards).openAgents,
-        platform: this.d.platform,
-        minimized: this.d.window.isMinimized()
-      })
+      const { whenClosed, busy } = await this.closeState()
+      choice = whenClosed
+      action = closeAction({ whenClosed, busyAgents: busy, platform: this.d.platform, minimized: this.d.window.isMinimized() })
     } catch (err) {
       this.d.onError?.(err)
     }
-    if (action === 'quit') {
+    this.stopWaiting()
+    // A `quit` choice never gets past closeAction; testing it here narrows the type for the notice.
+    if (action === 'quit' || choice === 'quit') {
       this.d.quit()
       return
     }
     if (action === 'minimize') this.d.window.minimize()
     else this.d.window.hide()
+    this.quitWhenIdle = choice === 'untilAgentsFinish'
     // On macOS hiding on close is the convention, and the notice would raise the notification permission prompt.
     if (this.d.platform !== 'darwin' && !this.d.prefs.noticeShown()) {
       this.d.prefs.markNoticeShown()
-      this.d.notifier.show({ ...stillRunningText(this.d.platform), onClick: () => this.d.window.show() })
+      this.d.notifier.show({ ...stillRunningText(this.d.platform, choice), onClick: () => this.show() })
     }
+    // The agents may have finished while the window was closing.
+    if (this.quitWhenIdle) await this.refresh()
   }
 }

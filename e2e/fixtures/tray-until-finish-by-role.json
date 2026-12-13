@@ -1,0 +1,19 @@
+{
+  "Planner": [
+    { "emit": { "kind": "session", "sessionId": "e2e-tray-finish-planner" } },
+    { "emit": { "kind": "message", "text": "Planner: on it." } },
+    { "waitForFile": "release-planner" },
+    { "callTool": "handoff", "args": { "summary": "Planned", "notesForNext": "none" } },
+    { "emit": { "kind": "turn_end", "ok": true } }
+  ],
+  "Implementer": [
+    { "emit": { "kind": "session", "sessionId": "e2e-tray-finish-implementer" } },
+    { "callTool": "handoff", "args": { "summary": "Done", "notesForNext": "none" } },
+    { "emit": { "kind": "turn_end", "ok": true } }
+  ],
+  "Reviewer": [
+    { "emit": { "kind": "session", "sessionId": "e2e-tray-finish-reviewer" } },
+    { "callTool": "handoff", "args": { "summary": "Reviewed", "notesForNext": "none" } },
+    { "emit": { "kind": "turn_end", "ok": true } }
+  ]
+}

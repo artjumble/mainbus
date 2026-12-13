@@ -3,10 +3,10 @@ import { arrivals, countActivity, snapshotOf } from './activity'
 import { ticket } from './fixtures'
 
 describe('countActivity', () => {
-  test('counts working agents, tickets in Needs you, and every open agent across workspaces', () => {
+  test('counts working agents, tickets in Needs you, and every working or queued agent across workspaces', () => {
     const a = [ticket('t1', 'in_progress', 'working'), ticket('t2', 'in_progress', 'queued'), ticket('t3', 'needs_you', 'waiting_on_you')]
     const b = [ticket('t4', 'in_progress', 'working'), ticket('t5', 'review', 'handed_off'), ticket('t6', 'done', null)]
-    expect(countActivity([a, b])).toEqual({ working: 2, needsYou: 1, openAgents: 4 })
+    expect(countActivity([a, b])).toEqual({ working: 2, needsYou: 1, busy: 3 })
   })
 
   test('a human ticket is not agent work, whatever its state says', () => {
@@ -14,16 +14,16 @@ describe('countActivity', () => {
       ticket('t1', 'needs_you', 'waiting_on_you', { owner: 'human' }),
       ticket('t2', 'in_progress', 'working', { owner: 'human' })
     ]
-    expect(countActivity([mine])).toEqual({ working: 0, needsYou: 0, openAgents: 0 })
+    expect(countActivity([mine])).toEqual({ working: 0, needsYou: 0, busy: 0 })
   })
 
-  test('a paused or failed agent is not open, and an empty board is all zeros', () => {
+  test('a paused or failed agent is not busy, and an empty board is all zeros', () => {
     expect(countActivity([[ticket('t1', 'needs_you', 'failed'), ticket('t2', 'in_progress', 'paused')]])).toEqual({
       working: 0,
       needsYou: 1,
-      openAgents: 0
+      busy: 0
     })
-    expect(countActivity([])).toEqual({ working: 0, needsYou: 0, openAgents: 0 })
+    expect(countActivity([])).toEqual({ working: 0, needsYou: 0, busy: 0 })
   })
 })
 

@@ -105,8 +105,11 @@ export const ORCHESTRATOR_WEB_ACCESS_DEFAULT = true
 /** The model families the orchestrator may run (see orchestratorModel.ts). */
 export type OrchestratorFamily = 'fable' | 'opus' | 'sonnet'
 
-export type WhenClosed = 'tray' | 'quit'
-export const WHEN_CLOSED_DEFAULT: WhenClosed = 'tray'
+/** What closing the window does: keep Mainbus running; keep it running while agents work and quit once none does; or quit. */
+export const WHEN_CLOSED_CHOICES = ['keep', 'untilAgentsFinish', 'quit'] as const
+export type WhenClosed = (typeof WHEN_CLOSED_CHOICES)[number]
+export const WHEN_CLOSED_DEFAULT: WhenClosed = 'untilAgentsFinish'
+export const isWhenClosed = (v: unknown): v is WhenClosed => (WHEN_CLOSED_CHOICES as readonly unknown[]).includes(v)
 
 export type ThemeScheme = 'light' | 'dark'
 

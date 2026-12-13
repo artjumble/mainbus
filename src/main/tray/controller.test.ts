@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'vitest'
 import type { AppNavigation, BoardTicket, EngineEvent } from '../../shared/api'
 import type { WhenClosed, Workspace } from '../../shared/domain'
-import { TrayController, type MenuEntry } from './controller'
+import { QUIT_GRACE_MS, TrayController, type MenuEntry } from './controller'
 import { ticket } from './fixtures'
 import { recordingNotifier, recordTrayView } from './recording'
 
@@ -11,9 +11,9 @@ class Fixture {
   minimized = false
   badgeCount = 0
   boards = new Map<string, BoardTicket[]>([['w1', []]])
-  whenClosed: WhenClosed = 'tray'
+  whenClosed: WhenClosed = 'untilAgentsFinish'
   listener: ((e: EngineEvent) => void) | null = null
-  timers: (() => void)[] = []
+  timers: { fn: () => void; ms: number }[] = []
   dot = false
   tooltip = ''
   menu: MenuEntry[] = []
@@ -81,18 +81,35 @@ class Fixture {
       prefs: { noticeShown: () => this.noticeShown, markNoticeShown: () => (this.noticeShown = true) },
       quit: () => this.quits++,
       platform,
-      timer: (fn) => {
-        this.timers.push(fn)
-        return () => {}
+      timer: (fn, ms) => {
+        const entry = { fn, ms }
+        this.timers.push(entry)
+        return () => {
+          const i = this.timers.indexOf(entry)
+          if (i >= 0) this.timers.splice(i, 1)
+        }
       }
     })
   }
 
-  /** Runs the timers that are due, the way the clock would. */
+  /** Runs the timers that are due, the way the clock would. The quit's grace period is longer than a tick. */
   async tick(): Promise<void> {
-    const due = this.timers.splice(0)
-    for (const fn of due) fn()
+    const due = this.timers.filter((t) => t.ms !== QUIT_GRACE_MS)
+    this.timers = this.timers.filter((t) => t.ms === QUIT_GRACE_MS)
+    for (const t of due) t.fn()
     await this.controller.refresh()
+  }
+
+  get graceTimers(): number {
+    return this.timers.filter((t) => t.ms === QUIT_GRACE_MS).length
+  }
+
+  /** Lets the grace period pass. */
+  async graceOver(): Promise<void> {
+    const due = this.timers.filter((t) => t.ms === QUIT_GRACE_MS)
+    this.timers = this.timers.filter((t) => t.ms !== QUIT_GRACE_MS)
+    for (const t of due) t.fn()
+    await new Promise((resolve) => setTimeout(resolve, 0))
   }
 
   async change(workspaceId: string, tickets: BoardTicket[]): Promise<void> {
@@ -172,7 +189,8 @@ describe('closing the window on macOS', () => {
     f = new Fixture('darwin')
   })
 
-  test('hides with no agents open, keeps running, and shows no notice', async () => {
+  test('keep running hides with no agents working, and shows no notice', async () => {
+    f.whenClosed = 'keep'
     await started([])
     await f.controller.handleClose()
     expect(f.calls).toContain('hide')
@@ -180,7 +198,14 @@ describe('closing the window on macOS', () => {
     expect(f.toasts.hook.notifications()).toHaveLength(0)
   })
 
-  test('quits when the setting is Always quit', async () => {
+  test('keep running until agents finish quits at once with none working', async () => {
+    await started([])
+    await f.controller.handleClose()
+    expect(f.quits).toBe(1)
+    expect(f.calls).not.toContain('hide')
+  })
+
+  test('quits when the setting is Quit Mainbus', async () => {
     f.whenClosed = 'quit'
     await started([])
     await f.controller.handleClose()
@@ -194,7 +219,7 @@ describe('closing the window', () => {
     await f.controller.handleClose()
     expect(f.calls).toContain('hide')
     expect(f.quits).toBe(0)
-    expect(f.toasts.hook.notifications()).toEqual([{ title: 'Mainbus is still running', body: 'Agents keep working. Quit from the tray icon.' }])
+    expect(f.toasts.hook.notifications()).toEqual([{ title: 'Mainbus is still running', body: 'Agents keep working, and Mainbus quits once they finish. Quit sooner from the tray icon.' }])
 
     f.visible = true
     await f.controller.handleClose()
@@ -202,16 +227,22 @@ describe('closing the window', () => {
     expect(f.noticeShown).toBe(true)
   })
 
-  test('a queued agent, or one waiting on the user, keeps it running too', async () => {
+  test('a queued agent keeps it running too', async () => {
     await started([ticket('t1', 'in_progress', 'queued')])
-    await f.controller.handleClose()
-    expect(f.quits).toBe(0)
-    await f.change('w1', [ticket('t1', 'needs_you', 'waiting_on_you')])
     await f.controller.handleClose()
     expect(f.quits).toBe(0)
   })
 
-  test('quits when no agent is open', async () => {
+  test.each([
+    ['waiting on the user', ticket('t1', 'needs_you', 'waiting_on_you')],
+    ['paused', ticket('t1', 'in_progress', 'paused')]
+  ])('an agent %s does not count as working: it quits at once', async (_, t) => {
+    await started([t])
+    await f.controller.handleClose()
+    expect(f.quits).toBe(1)
+  })
+
+  test('quits when no agent is working', async () => {
     await started([ticket('t1', 'review', 'handed_off'), ticket('t2', 'done')])
     await f.controller.handleClose()
     expect(f.quits).toBe(1)
@@ -219,7 +250,7 @@ describe('closing the window', () => {
     expect(f.toasts.hook.notifications()).toEqual([])
   })
 
-  test('quits with agents open when the setting is Always quit', async () => {
+  test('quits with agents working when the setting is Quit Mainbus', async () => {
     f.whenClosed = 'quit'
     await started([ticket('t1', 'in_progress', 'working')])
     await f.controller.handleClose()
@@ -232,6 +263,127 @@ describe('closing the window', () => {
     await started([])
     await f.controller.handleClose()
     expect(f.quits).toBe(0)
+  })
+})
+
+describe('keep running until agents finish', () => {
+  const working = ticket('t1', 'in_progress', 'working')
+  const finished = ticket('t1', 'review', 'handed_off')
+
+  async function closedWhileWorking(): Promise<void> {
+    await started([working])
+    await f.controller.handleClose()
+    expect(f.graceTimers).toBe(0)
+  }
+
+  test('quits once the last agent has finished and the grace period has passed', async () => {
+    await closedWhileWorking()
+    await f.change('w1', [finished])
+    expect(f.graceTimers).toBe(1)
+    expect(f.quits).toBe(0)
+    await f.graceOver()
+    expect(f.quits).toBe(1)
+  })
+
+  test.each([
+    ['waiting on the user', ticket('t1', 'needs_you', 'waiting_on_you')],
+    ['paused', ticket('t1', 'in_progress', 'paused')]
+  ])('an agent that is now %s has finished', async (_, t) => {
+    await closedWhileWorking()
+    await f.change('w1', [t])
+    await f.graceOver()
+    expect(f.quits).toBe(1)
+  })
+
+  test.each(['working', 'queued'] as const)('a run that is %s during the grace period stops the quit, until it finishes too', async (status) => {
+    await closedWhileWorking()
+    await f.change('w1', [finished])
+    await f.change('w1', [finished, ticket('t2', 'in_progress', status)])
+    expect(f.graceTimers).toBe(0)
+    expect(f.quits).toBe(0)
+
+    await f.change('w1', [finished])
+    await f.graceOver()
+    expect(f.quits).toBe(1)
+  })
+
+  test('a run that started unannounced is seen when the grace period ends', async () => {
+    await closedWhileWorking()
+    await f.change('w1', [finished])
+    f.boards.set('w1', [working])
+    await f.graceOver()
+    expect(f.quits).toBe(0)
+  })
+
+  test.each([
+    ['a tray click', () => f.clickTray()],
+    ['the window events', () => ((f.visible = true), f.controller.windowShown())]
+  ])('reopening by %s during the grace period stops the quit for good', async (_, reopen) => {
+    await closedWhileWorking()
+    await f.change('w1', [finished])
+    reopen()
+    expect(f.graceTimers).toBe(0)
+    await f.change('w1', [working])
+    await f.change('w1', [finished])
+    expect(f.graceTimers).toBe(0)
+    expect(f.quits).toBe(0)
+  })
+
+  test('never quits with the window shown, even unannounced', async () => {
+    await closedWhileWorking()
+    await f.change('w1', [finished])
+    f.visible = true
+    await f.graceOver()
+    expect(f.quits).toBe(0)
+  })
+
+  test('agents that finished while the window was closing still lead to the quit', async () => {
+    await started([working])
+    const push = f.calls.push.bind(f.calls)
+    f.calls.push = (...calls: string[]) => {
+      if (calls.includes('hide')) f.boards.set('w1', [finished])
+      return push(...calls)
+    }
+    await f.controller.handleClose()
+    expect(f.graceTimers).toBe(1)
+  })
+
+  test('on Linux it minimizes and quits after the last agent', async () => {
+    f = new Fixture('linux')
+    await closedWhileWorking()
+    expect(f.calls).toContain('minimize')
+    await f.change('w1', [finished])
+    await f.graceOver()
+    expect(f.quits).toBe(1)
+  })
+
+  test('on Linux a restored window is not quit', async () => {
+    f = new Fixture('linux')
+    await closedWhileWorking()
+    await f.change('w1', [finished])
+    f.minimized = false
+    f.controller.windowShown()
+    await f.graceOver()
+    expect(f.quits).toBe(0)
+  })
+
+  test('keep running never quits on its own, and its notice does not promise to', async () => {
+    f.whenClosed = 'keep'
+    await started([])
+    await f.controller.handleClose()
+    expect(f.calls).toContain('hide')
+    expect(f.toasts.hook.notifications()[0]!.body).toBe('Mainbus keeps running in the tray. Quit from the tray icon.')
+    await f.change('w1', [working])
+    await f.change('w1', [finished])
+    expect(f.graceTimers).toBe(0)
+    expect(f.quits).toBe(0)
+  })
+
+  test('dispose drops a pending quit', async () => {
+    await closedWhileWorking()
+    await f.change('w1', [finished])
+    f.controller.dispose()
+    expect(f.graceTimers).toBe(0)
   })
 })
 

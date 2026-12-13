@@ -4,6 +4,7 @@ import {
   launchMaximizedFromEnv,
   testClockStartFromEnv,
   testReposFromEnv as testRepoFromEnv,
+  testQuitGraceFromEnv,
   testWindowModeFromEnv,
   testWindowSizeFromEnv,
   trayTestHookFromEnv,
@@ -112,6 +113,15 @@ describe('testWindowSizeFromEnv', () => {
   test('is null outside a test run', () => {
     expect(testWindowSizeFromEnv({ MAINBUS_TEST_WINDOW_SIZE: '1024x649' })).toBeNull()
     expect(testWindowSizeFromEnv({ ...test_env, MAINBUS_HOME: undefined })).toBeNull()
+  })
+})
+
+describe('testQuitGraceFromEnv', () => {
+  test('a whole number of milliseconds, only in a scripted test run', () => {
+    expect(testQuitGraceFromEnv({ ...test_env, MAINBUS_TEST_QUIT_GRACE_MS: '500' })).toBe(500)
+    for (const bad of ['', '0', '-1', '1.5', 'soon']) expect(testQuitGraceFromEnv({ ...test_env, MAINBUS_TEST_QUIT_GRACE_MS: bad })).toBeNull()
+    expect(testQuitGraceFromEnv(test_env)).toBeNull()
+    expect(testQuitGraceFromEnv({ ...test_env, MAINBUS_HOME: undefined, MAINBUS_TEST_QUIT_GRACE_MS: '500' })).toBeNull()
   })
 })
 

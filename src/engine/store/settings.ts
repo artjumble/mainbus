@@ -16,6 +16,7 @@ import {
   THEME_IDS,
   themeOf,
   WHEN_CLOSED_DEFAULT,
+  isWhenClosed,
   type AppSettings,
   type Effort,
   type ThemeId,
@@ -141,6 +142,12 @@ export interface SettingsRepo {
   setLoginExpired(state: StoredLoginExpired | null): Promise<void>
 }
 
+/** The saved choice. `tray`, saved before there were three choices, kept running for agents: the closest is `untilAgentsFinish`. */
+function whenClosedOf(stored: string | undefined): WhenClosed {
+  if (stored === 'tray') return 'untilAgentsFinish'
+  return isWhenClosed(stored) ? stored : WHEN_CLOSED_DEFAULT
+}
+
 export function createSettingsRepo(db: Db, opts: { developerFromEnv?: boolean } = {}): SettingsRepo {
   const fromEnv = opts.developerFromEnv === true
   async function get(): Promise<AppSettings> {
@@ -161,7 +168,7 @@ export function createSettingsRepo(db: Db, opts: { developerFromEnv?: boolean } 
     const developerStored = value(DEVELOPER_FEATURES) === 'on' ? true : value(DEVELOPER_FEATURES) === 'off' ? false : DEVELOPER_FEATURES_DEFAULT
     return {
       maxAgents: validAgentCap(stored) ? stored : AGENT_CAP_DEFAULT,
-      whenClosed: value(WHEN_CLOSED) === 'quit' ? 'quit' : WHEN_CLOSED_DEFAULT,
+      whenClosed: whenClosedOf(value(WHEN_CLOSED)),
       orchestratorWebAccess: value(ORCHESTRATOR_WEB) === 'off' ? false : ORCHESTRATOR_WEB_ACCESS_DEFAULT,
       orchestratorModel: isOrchestratorFamily(model) ? model : ORCHESTRATOR_MODEL_DEFAULT,
       orchestratorEffort: isEffort(effort) ? effort : ORCHESTRATOR_EFFORT_DEFAULT,
@@ -234,7 +241,7 @@ export function createSettingsRepo(db: Db, opts: { developerFromEnv?: boolean } 
       return get()
     },
     async setWhenClosed(v) {
-      if (v !== 'tray' && v !== 'quit') throw new Error("When I close the window must be 'tray' or 'quit'")
+      if (!isWhenClosed(v)) throw new Error("When I close the window must be 'keep', 'untilAgentsFinish' or 'quit'")
       await db
         .insert(appSettings)
         .values({ key: WHEN_CLOSED, value: v })
