@@ -3,6 +3,7 @@ import path from 'node:path'
 import { z } from 'zod'
 import {
   SETUP_REQUIRED,
+  TICKET_LOOKUP_MAX,
   type BaseBranchChoice,
   type BoardTicket,
   type CommandArgs,
@@ -2341,7 +2342,7 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
       'orchestrator.get': () => orchestrator.get(),
       'ticket.lookup': async (refs) => {
         const found: TicketLookup[] = []
-        for (const ref of z.array(z.object({ workspaceId: z.string().min(1), number: z.number().int() })).max(60).parse(refs)) {
+        for (const ref of z.array(z.object({ workspaceId: z.string().min(1), number: z.number().int() })).max(TICKET_LOOKUP_MAX).parse(refs)) {
           const ticket = await repos.tickets.byNumber(ref.workspaceId, ref.number)
           if (ticket) found.push({ workspaceId: ref.workspaceId, number: ticket.number, id: ticket.id, title: ticket.title })
         }
