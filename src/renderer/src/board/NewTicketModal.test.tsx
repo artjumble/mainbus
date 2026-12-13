@@ -241,20 +241,26 @@ function endMoreTransition(): void {
   fireEvent(more, ev)
 }
 
+// Puts back the spies on Element.prototype.scrollIntoView.
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
 test('when More options finishes opening, a focused field inside it is scrolled into view', async () => {
-  const scrollIntoView = vi.fn()
-  Element.prototype.scrollIntoView = scrollIntoView
+  const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
   renderWithMantine(<NewTicketModal opened onClose={() => {}} />)
   await userEvent.click(screen.getByRole('button', { name: 'Labels' }))
   await vi.waitFor(() => expect(screen.getByLabelText('Labels')).toHaveFocus())
+  // jsdom measures every height as 0, so Mantine's Collapse also reports the end of the opening by itself, a couple of
+  // frames after the click. On a loaded machine that lands before this point, so only count the event fired below.
+  scrollIntoView.mockClear()
   endMoreTransition()
   expect(scrollIntoView).toHaveBeenCalledTimes(1)
   expect(scrollIntoView.mock.contexts[0]).toBe(screen.getByLabelText('Labels'))
 })
 
 test('when More options finishes opening, a focused field outside it is left alone', async () => {
-  const scrollIntoView = vi.fn()
-  Element.prototype.scrollIntoView = scrollIntoView
+  const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
   renderWithMantine(<NewTicketModal opened onClose={() => {}} />)
   await openMore()
   screen.getByLabelText(/Title/).focus()
