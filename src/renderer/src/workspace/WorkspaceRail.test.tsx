@@ -96,7 +96,7 @@ test('each workspace has an entry with its activity dot and needs-you count', ()
   const rail = screen.getByRole('navigation', { name: 'Workspaces' })
   const a = within(rail).getByRole('button', { name: /^alpha-repo/ })
   expect(a).toHaveAttribute('aria-current', 'true')
-  expect(a).toHaveAccessibleName(/agents working/)
+  expect(a).toHaveAccessibleName('alpha-repo Waiting on you 1')
   expect(within(a).getByLabelText('1 need you')).toHaveTextContent('1')
   const b = within(rail).getByRole('button', { name: /^bravo/ })
   expect(b).not.toHaveAttribute('aria-current')
@@ -389,9 +389,9 @@ describe('collapsed and expanded', () => {
     // The initials are drawn from an attribute, so they aren't text the label must contain.
     expect(a.querySelector('[data-initials]')).toHaveAttribute('data-initials', 'AR')
     expect(a).not.toHaveTextContent('alpha-repo')
-    // Needing you takes the corner over working; the button's name still says both.
+    // Needing you takes the corner over working.
     expect(within(a).getByLabelText('1 need you')).toBeInTheDocument()
-    expect(a).toHaveAccessibleName(/agents working/)
+    expect(a).toHaveAccessibleName('alpha-repo Waiting on you 1')
     expect(screen.queryByRole('button', { name: /^Options for/ })).not.toBeInTheDocument()
     expect(navOf().querySelector('[data-rail-status]')).toBeNull()
   })
@@ -499,10 +499,26 @@ describe('collapsed and expanded', () => {
   test('accessible names are the same in both states', async () => {
     engine()
     renderWithMantine(<WorkspaceRail />)
-    const name = /^alpha-repo Waiting on you 1 need you · agents working$/
+    const name = 'alpha-repo Waiting on you 1'
     expect(screen.getByRole('button', { name })).toBeInTheDocument()
     await expand()
     expect(screen.getByRole('button', { name })).toBeInTheDocument()
+  })
+
+  test.each([
+    ['idle', {}, 'bravo Idle'],
+    ['queued', { active: true, idle: 1 }, 'bravo Idle'],
+    ['working', { active: true, working: 1 }, 'bravo 1 working'],
+    ['waiting with nothing to answer', { waiting: 1 }, 'bravo Waiting on you'],
+    ['needs you', { waiting: 2, needsYou: 2 }, 'bravo Waiting on you 2'],
+    ['working and needs you', { active: true, working: 2, needsYou: 1 }, 'bravo 2 working 1 need you']
+  ])('the accessible name says each fact once: %s', async (_, over, name) => {
+    useMainbus.setState({ workspaces: [{ ...bravo, ...over }] })
+    engine()
+    renderWithMantine(<WorkspaceRail />)
+    expect(screen.getByRole('button', { name: /^bravo/ })).toHaveAccessibleName(name)
+    await expand()
+    expect(screen.getByRole('button', { name: /^bravo/ })).toHaveAccessibleName(name)
   })
 
   test('is laid out over the board and animates its width, unless motion is reduced', () => {
@@ -581,11 +597,11 @@ test('in the expanded rail, the needs-you count sits on the tile, not beside the
   const badge = nav.querySelector<HTMLElement>('[data-needs-you]')!
   expect(badge).toHaveTextContent('1')
   expect(badge.parentElement).toBe(tileOf(/^alpha-repo/).parentElement)
-  // The visible text starts as the accessible name does: the name first; then the status, hidden from it, and the count.
+  // The visible text reads as the accessible name does: the name first, then the status and the count.
   expect(screen.getByRole('button', { name: /^alpha-repo/ })).toHaveTextContent(/^alpha-repo\s*◆ Waiting on you\s*1$/)
 })
 
-test('in the expanded rail, the status is under the name, beside the tile, in the button and hidden from its name', async () => {
+test("in the expanded rail, the status is under the name, beside the tile, and said by the button's label", async () => {
   engine()
   renderWithMantine(<WorkspaceRail />)
   await expand()

@@ -86,12 +86,13 @@ function activityCircle(w: WorkspaceSummary): ReactElement {
 }
 
 function describe(w: WorkspaceSummary): string {
-  // The name, the status and the count come first and unpunctuated, as they read on screen ("repo Idle",
-  // "repo Waiting on you 1"), so the label contains the button's visible text. The status's symbol is left out:
-  // label-in-name ignores symbols, and a screen reader would read it out.
-  const status = `${w.name} ${railStatus(w).slice(2)}`
-  const named = w.needsYou > 0 ? `${status} ${w.needsYou} need you` : status
-  return w.active ? `${named} · agents working` : named
+  // What reads on screen, unpunctuated and in order ("repo Idle", "repo Waiting on you 1"), so the label contains
+  // the button's visible text and says each fact once. The status's symbol is left out: label-in-name ignores
+  // symbols, and a screen reader would read it out.
+  const shown = `${w.name} ${railStatus(w).slice(2)}`
+  if (w.needsYou === 0) return shown
+  // Beside "working", a bare count would not say what it counts; "Waiting on you" already does.
+  return w.working > 0 ? `${shown} ${w.needsYou} need you` : `${shown} ${w.needsYou}`
 }
 
 /** A 20 px stroke icon on a 16 px grid; they take the button's colour. */
@@ -294,11 +295,12 @@ export function WorkspaceRail(): ReactElement {
                     the tile's wrapper is ordered before it on screen. The two lines are no taller than the tile. */}
                 {expanded && (
                   <Box style={{ flex: 1, minWidth: 0 }} aria-hidden>
-                    <Text size="sm" fw={w.id === focusedId ? 700 : 500} truncate>
+                    {/* At 1.5 the two lines are 39 px, so the row stays the tile's height; the theme's 1.55 is over it. */}
+                    <Text size="sm" lh={1.5} fw={w.id === focusedId ? 700 : 500} truncate>
                       {w.name}
                     </Text>
                     {/* Hidden like the name: the button's label says both. */}
-                    <Text size="xs" c="dimmed" truncate data-rail-status>
+                    <Text size="xs" lh={1.5} c="dimmed" truncate data-rail-status>
                       {railStatus(w)}
                     </Text>
                   </Box>

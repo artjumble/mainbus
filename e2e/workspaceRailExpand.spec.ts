@@ -149,11 +149,17 @@ test('the tiles stay where they are when the rail expands, left-aligned, with th
     for (const name of [/^alpha-repo/, /^bravo-repo/]) at.push((await rail.getByRole('button', { name }).locator('[data-initials]').boundingBox())!)
     return at
   }
+  const rowHeights = async (): Promise<number[]> => {
+    const heights: number[] = []
+    for (const name of [/^alpha-repo/, /^bravo-repo/]) heights.push((await rail.getByRole('button', { name }).boundingBox())!.height)
+    return heights
+  }
   let collapsed: { x: number; y: number }[] = []
   await expect(async () => {
     collapsed = await tiles()
     expect(Math.abs(collapsed[0]!.x - collapsed[1]!.x)).toBeLessThanOrEqual(1)
   }).toPass()
+  const collapsedHeights = await rowHeights()
   const button = rail.getByRole('button', { name: /^alpha-repo/ })
   const row = await button.boundingBox()
   const narrow = (await rail.boundingBox())!
@@ -167,11 +173,12 @@ test('the tiles stay where they are when the rail expands, left-aligned, with th
       expect(Math.abs(expanded[i]!.x - collapsed[i]!.x)).toBeLessThanOrEqual(1)
       expect(Math.abs(expanded[i]!.y - collapsed[i]!.y)).toBeLessThanOrEqual(1)
     }
+    expect(await rowHeights()).toEqual(collapsedHeights)
     // The status is beside the tile, within its height.
     const tile = (await button.locator('[data-initials]').boundingBox())!
     const status = (await button.locator('[data-rail-status]').boundingBox())!
     expect(status.x).toBeGreaterThanOrEqual(tile.x + tile.width)
-    expect(status.y + status.height).toBeLessThanOrEqual(tile.y + tile.height + 1)
+    expect(status.y + status.height).toBeLessThanOrEqual(tile.y + tile.height)
   }).toPass()
 })
 
