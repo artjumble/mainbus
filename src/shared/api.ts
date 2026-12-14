@@ -57,7 +57,7 @@ import type {
   WhenClosed,
   Workspace
 } from './domain'
-import type { TicketTime, WorkspaceTimeReport } from './timeBreakdown'
+import type { TicketTime, TimedTicket } from './timeBreakdown'
 import type { UsageTotals } from './usageTotals'
 import type { MergeMethod, MergeOptions, MergeOutcome, MergePlan, MergePreview } from './merge'
 import type { OrchestratorQueue, OrchestratorStatus, OrchestratorThread, StoredEvent, ThreadRun } from './events'
@@ -544,10 +544,15 @@ export interface EngineCommands {
   /** Where the ticket's time went, per run and role, from its stored events. */
   'ticket.time'(ticketId: string): TicketTime
   /**
-   * Where time went over the workspace's tickets that reached Review: the newest `last` (10, 25 or 50), or those between
-   * the days `since` and `until` (YYYY-MM-DD).
+   * The ids of the workspace's tickets that reached Review, newest first: the newest `last` (10 by default, at most 50), or
+   * all of those between the days `since` and `until` (YYYY-MM-DD), with no maximum.
    */
-  'workspace.timeReport'(opts: { last?: number; since?: string; until?: string }, workspaceId?: string): WorkspaceTimeReport
+  'workspace.timeReportTickets'(opts: { last?: number; since?: string; until?: string }, workspaceId?: string): string[]
+  /**
+   * Where each ticket's time went, in the order given, so a long time report can be loaded in batches. At most 50 ids;
+   * tickets of other workspaces are left out.
+   */
+  'workspace.ticketTimes'(ticketIds: string[], workspaceId?: string): TimedTicket[]
   /** Every run of the ticket, oldest first: their events, and the runs themselves (for each event's role). */
   'thread.get'(ticketId: string): { events: StoredEvent[]; decisions: Decision[]; runs: ThreadRun[] }
   /**

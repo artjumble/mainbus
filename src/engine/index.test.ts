@@ -181,8 +181,9 @@ describe('createEngine', () => {
     expect(time.runCount).toBe(1)
     expect(time.toReviewMs).toBeNull()
     expect(Object.values(time.byCategory).reduce((a, b) => a + b, 0)).toBe(time.totalMs)
-    const report = await engine.invoke('workspace.timeReport', { last: 10 })
-    expect(report.ticketCount).toBe(0)
+    expect(await engine.invoke('workspace.timeReportTickets', { last: 10 })).toEqual([])
+    expect((await engine.invoke('workspace.ticketTimes', [t.id])).map((timed) => timed.ticketId)).toEqual([t.id])
+    await expect(engine.invoke('workspace.ticketTimes', Array<string>(51).fill(t.id))).rejects.toThrow()
   })
 
   it('thread.get is empty for a ticket that never ran', async () => {

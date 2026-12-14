@@ -66,7 +66,7 @@ import { Attachments, type AttachmentWithPath } from './attachments/attachments'
 import { createIntakeHandler, type IntakeHandler } from './intake/methods'
 import { BOARD_COLUMNS, blockPlacement, compareRank, isRanked, placement, type BlockPlace } from '../shared/boardOrder'
 import { COLUMNS, createReadTools } from './orchestrator/readTools'
-import { ticketTimeFor, workspaceTimeFor } from './time/report'
+import { reachedTicketIds, ticketTimeFor, timedTickets, TIME_REPORT_BATCH_MAX } from './time/report'
 import type { AnsweredDecision } from './orchestrator/answeredBlock'
 import type { ReleasedHold } from './orchestrator/releasedHoldsBlock'
 import type { ResurfacedDecision } from './orchestrator/resurfacedBlock'
@@ -1899,7 +1899,11 @@ export async function createEngine(cfg: EngineConfig): Promise<Engine> {
         baseTests.poke()
         return ws
       },
-      'workspace.timeReport': async (opts, workspaceId) => workspaceTimeFor(repos, (await requireWorkspace(workspaceId)).id, opts),
+      'workspace.timeReportTickets': async (opts, workspaceId) => reachedTicketIds(repos, (await requireWorkspace(workspaceId)).id, opts),
+      'workspace.ticketTimes': async (ticketIds, workspaceId) => {
+        const input = z.array(z.string().max(100)).max(TIME_REPORT_BATCH_MAX).parse(ticketIds)
+        return timedTickets(repos, (await requireWorkspace(workspaceId)).id, input)
+      },
       'ticket.time': (ticketId) => ticketTimeFor(repos, ticketId),
       'workspace.baseTests': async (workspaceId) => baseTests.viewOf((await requireWorkspace(workspaceId)).id),
       'workspace.runBaseTests': async (workspaceId) => {
