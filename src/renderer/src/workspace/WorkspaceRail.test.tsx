@@ -71,7 +71,7 @@ describe('rail tiles', () => {
     const anything = { ...bravo, id: 'm2', name: 'mainbus-anything' }
     useMainbus.setState({ workspace: mainbus, workspaces: [mainbus, anything] })
     renderWithMantine(<WorkspaceRail />)
-    const labels = [tileOf(/^mainbus$/).dataset.initials, tileOf(/^mainbus-anything$/).dataset.initials]
+    const labels = [tileOf(/^mainbus Idle$/).dataset.initials, tileOf(/^mainbus-anything Idle$/).dataset.initials]
     expect(labels[0]).not.toBe(labels[1])
     expect(labels).not.toEqual(['MA', 'MA'])
   })
@@ -499,9 +499,10 @@ describe('collapsed and expanded', () => {
   test('accessible names are the same in both states', async () => {
     engine()
     renderWithMantine(<WorkspaceRail />)
-    expect(screen.getByRole('button', { name: /^alpha-repo 1 need you · agents working$/ })).toBeInTheDocument()
+    const name = /^alpha-repo Waiting on you 1 need you · agents working$/
+    expect(screen.getByRole('button', { name })).toBeInTheDocument()
     await expand()
-    expect(screen.getByRole('button', { name: /^alpha-repo 1 need you · agents working$/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name })).toBeInTheDocument()
   })
 
   test('is laid out over the board and animates its width, unless motion is reduced', () => {
@@ -580,8 +581,21 @@ test('in the expanded rail, the needs-you count sits on the tile, not beside the
   const badge = nav.querySelector<HTMLElement>('[data-needs-you]')!
   expect(badge).toHaveTextContent('1')
   expect(badge.parentElement).toBe(tileOf(/^alpha-repo/).parentElement)
-  // The visible text must stay inside the accessible name: the name first, then the count.
-  expect(screen.getByRole('button', { name: /^alpha-repo/ })).toHaveTextContent(/^alpha-repo\s*1$/)
+  // The visible text starts as the accessible name does: the name first; then the status, hidden from it, and the count.
+  expect(screen.getByRole('button', { name: /^alpha-repo/ })).toHaveTextContent(/^alpha-repo\s*◆ Waiting on you\s*1$/)
+})
+
+test('in the expanded rail, the status is under the name, beside the tile, in the button and hidden from its name', async () => {
+  engine()
+  renderWithMantine(<WorkspaceRail />)
+  await expand()
+  const button = screen.getByRole('button', { name: /^bravo/ })
+  const status = button.querySelector<HTMLElement>('[data-rail-status]')!
+  expect(status).toHaveTextContent('○ Idle')
+  expect(status.previousElementSibling).toHaveTextContent('bravo')
+  expect(status.parentElement).toHaveAttribute('aria-hidden', 'true')
+  // Label in name: the visible words, without the status's symbol.
+  expect(button).toHaveAccessibleName('bravo Idle')
 })
 
 test('the Insights button opens Insights and shows as current, and is hidden with no workspace', async () => {

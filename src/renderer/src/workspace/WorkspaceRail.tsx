@@ -31,7 +31,7 @@ export const RAIL_WIDTH = 64
 /** The width it opens to, over the board. */
 export const RAIL_EXPANDED_WIDTH = 200
 
-/** The status line under a workspace's name; the symbol keeps the state from resting on colour alone. */
+/** The status line under a workspace's name, beside its tile; the symbol keeps the state from resting on colour alone. */
 export function railStatus(w: WorkspaceSummary): string {
   if (w.working > 0) return `• ${w.working} working`
   if (w.needsYou > 0 || w.waiting > 0) return '◆ Waiting on you'
@@ -86,9 +86,11 @@ function activityCircle(w: WorkspaceSummary): ReactElement {
 }
 
 function describe(w: WorkspaceSummary): string {
-  // The name and the count come first and unpunctuated, as they read on screen ("repo 1"), so the label contains
-  // the button's visible text.
-  const named = w.needsYou > 0 ? `${w.name} ${w.needsYou} need you` : w.name
+  // The name, the status and the count come first and unpunctuated, as they read on screen ("repo Idle",
+  // "repo Waiting on you 1"), so the label contains the button's visible text. The status's symbol is left out:
+  // label-in-name ignores symbols, and a screen reader would read it out.
+  const status = `${w.name} ${railStatus(w).slice(2)}`
+  const named = w.needsYou > 0 ? `${status} ${w.needsYou} need you` : status
   return w.active ? `${named} · agents working` : named
 }
 
@@ -270,71 +272,70 @@ export function WorkspaceRail(): ReactElement {
     >
       <Stack gap={4}>
         {workspaces.map((w) => (
-          <Box key={w.id}>
-            <Group gap={2} wrap="nowrap" justify="space-between">
-              <UnstyledButton
-                onClick={() => void focus(w)}
-                aria-current={w.id === focusedId ? 'true' : undefined}
-                aria-label={describe(w)}
-                // 8 px in, so the tile (40 px) is centred in the 64 px rail and stays where it is when the rail opens.
-                px={8}
-                py={expanded ? 6 : 4}
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  borderRadius: 'var(--mantine-radius-sm)',
-                  // Expanded, the current workspace's row is filled; collapsed, its tile has the ring.
-                  background: expanded && w.id === focusedId ? 'var(--mantine-color-default-hover)' : undefined
-                }}
-              >
-                <Group gap={6} wrap="nowrap">
-                  {/* The name comes first in the DOM, so the button's visible text reads "repo 1" as its label does;
-                      the tile's wrapper is ordered before it on screen. */}
-                  {expanded && (
-                    <Text size="sm" fw={w.id === focusedId ? 700 : 500} truncate aria-hidden>
+          <Group key={w.id} gap={2} wrap="nowrap" justify="space-between">
+            <UnstyledButton
+              onClick={() => void focus(w)}
+              aria-current={w.id === focusedId ? 'true' : undefined}
+              aria-label={describe(w)}
+              // 8 px in, so the tile (40 px) is centred in the 64 px rail. The padding is the same collapsed and
+              // expanded, so the tile stays where it is when the rail opens.
+              px={8}
+              py={4}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                borderRadius: 'var(--mantine-radius-sm)',
+                // Expanded, the current workspace's row is filled; collapsed, its tile has the ring.
+                background: expanded && w.id === focusedId ? 'var(--mantine-color-default-hover)' : undefined
+              }}
+            >
+              <Group gap={6} wrap="nowrap">
+                {/* The name comes first in the DOM, so the button's visible text starts with it, as its label does;
+                    the tile's wrapper is ordered before it on screen. The two lines are no taller than the tile. */}
+                {expanded && (
+                  <Box style={{ flex: 1, minWidth: 0 }} aria-hidden>
+                    <Text size="sm" fw={w.id === focusedId ? 700 : 500} truncate>
                       {w.name}
                     </Text>
-                  )}
-                  {expanded && ' '}
-                  {/* One indicator over the tile's top-right corner: the needs-you count, else a filled circle while
-                      working, else an empty one. They share one centre, so a change of state moves nothing. */}
-                  <Box pos="relative" style={{ flexShrink: 0, display: 'flex', order: -1 }}>
-                    <RailTile label={badges.get(w.id)!.label} color={badges.get(w.id)!.color} selected={w.id === focusedId} />
-                    {w.needsYou > 0 ? needsBadge(w) : activityCircle(w)}
+                    {/* Hidden like the name: the button's label says both. */}
+                    <Text size="xs" c="dimmed" truncate data-rail-status>
+                      {railStatus(w)}
+                    </Text>
                   </Box>
-                </Group>
-              </UnstyledButton>
-              {expanded && (
-                <Menu
-                  position="right-start"
-                  withinPortal
-                  onOpen={() => setMenuFor(w.id)}
-                  onClose={() => setMenuFor(null)}
-                >
-                  <Menu.Target>
-                    <ActionIcon variant="subtle" color="gray" size="sm" aria-label={`Options for ${w.name}`}>
-                      <span aria-hidden>⋯</span>
-                    </ActionIcon>
-                  </Menu.Target>
-                  <Menu.Dropdown>
-                    <Menu.Label ff="monospace" maw={280} style={{ wordBreak: 'break-all', textTransform: 'none' }}>
-                      {w.repoPath}
-                    </Menu.Label>
-                    <Menu.Item onClick={() => void settings(w)}>Settings</Menu.Item>
-                    <Menu.Item color="red" onClick={() => setRemoving(w)}>
-                      Remove…
-                    </Menu.Item>
-                  </Menu.Dropdown>
-                </Menu>
-              )}
-            </Group>
-            {/* Under the button, not in it: the button's label says all this, and must contain the button's own visible text. */}
+                )}
+                {expanded && ' '}
+                {/* One indicator over the tile's top-right corner: the needs-you count, else a filled circle while
+                    working, else an empty one. They share one centre, so a change of state moves nothing. */}
+                <Box pos="relative" style={{ flexShrink: 0, display: 'flex', order: -1 }}>
+                  <RailTile label={badges.get(w.id)!.label} color={badges.get(w.id)!.color} selected={w.id === focusedId} />
+                  {w.needsYou > 0 ? needsBadge(w) : activityCircle(w)}
+                </Box>
+              </Group>
+            </UnstyledButton>
             {expanded && (
-              <Text size="xs" c="dimmed" pl={20} aria-hidden data-rail-status>
-                {railStatus(w)}
-              </Text>
+              <Menu
+                position="right-start"
+                withinPortal
+                onOpen={() => setMenuFor(w.id)}
+                onClose={() => setMenuFor(null)}
+              >
+                <Menu.Target>
+                  <ActionIcon variant="subtle" color="gray" size="sm" aria-label={`Options for ${w.name}`}>
+                    <span aria-hidden>⋯</span>
+                  </ActionIcon>
+                </Menu.Target>
+                <Menu.Dropdown>
+                  <Menu.Label ff="monospace" maw={280} style={{ wordBreak: 'break-all', textTransform: 'none' }}>
+                    {w.repoPath}
+                  </Menu.Label>
+                  <Menu.Item onClick={() => void settings(w)}>Settings</Menu.Item>
+                  <Menu.Item color="red" onClick={() => setRemoving(w)}>
+                    Remove…
+                  </Menu.Item>
+                </Menu.Dropdown>
+              </Menu>
             )}
-          </Box>
+          </Group>
         ))}
       </Stack>
       {/* Apart enough that the two buttons' 44 px hit areas don't overlap. */}
