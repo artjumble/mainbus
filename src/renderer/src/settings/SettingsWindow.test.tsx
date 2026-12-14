@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event'
 import { invoke } from '../api'
 import { useMainbus } from '../store'
 import { expectNoAxeViolations, makeLineup, renderWithMantine, workspace } from '../test-utils'
-import { workspaceTimeReport } from '../../../shared/timeBreakdown'
 import { SettingsWindow } from './SettingsWindow'
 
 vi.mock('../api', () => ({ invoke: vi.fn(), onEngineEvent: vi.fn(() => () => {}), openFolder: vi.fn(), isSetupRequired: () => false }))
@@ -34,8 +33,9 @@ beforeEach(() => {
         return { baseBranch: 'main', branches: [{ name: 'main', onRemote: true }], defaultBranch: 'main', hasRemote: true, baseOnRemote: true }
       case 'orchestrator.usage':
         return null
-      case 'workspace.timeReport':
-        return workspaceTimeReport([])
+      case 'workspace.timeReportTickets':
+      case 'workspace.ticketTimes':
+        return []
       default:
         return undefined
     }

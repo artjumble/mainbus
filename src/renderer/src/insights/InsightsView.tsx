@@ -1,7 +1,7 @@
 import { Anchor, Box, Button, Group, NativeSelect, ScrollArea, Stack, Tabs, Text, TextInput, Title } from '@mantine/core'
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { type UsageTotals } from '../../../shared/usageTotals'
-import { timeReportCsv, workspaceTimeReport, type WorkspaceTimeReport } from '../../../shared/timeBreakdown'
+import { timeReportCsv, workspaceTimeReport, type TimedTicket, type WorkspaceTimeReport } from '../../../shared/timeBreakdown'
 import { invoke } from '../api'
 import { showError } from '../notify'
 import { useMainbus } from '../store'
@@ -10,6 +10,8 @@ import { LongestCommandsSection, SummarySection, UsageCostSection, WhereTimeGoes
 
 type Range = '10' | '25' | '50' | 'dates'
 const ALL = 'all'
+/** Tickets timed per call: the progress text moves once per batch. */
+const BATCH = 10
 
 function slug(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'workspace'
@@ -39,6 +41,7 @@ export function InsightsView(): ReactElement {
   const [since, setSince] = useState('')
   const [until, setUntil] = useState('')
   const [reports, setReports] = useState<NamedReport[] | null>(null)
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [orchestrator, setOrchestrator] = useState<UsageTotals | null>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
 
@@ -56,9 +59,31 @@ export function InsightsView(): ReactElement {
     let live = true
     const opts = range === 'dates' ? { ...(since ? { since } : {}), ...(until ? { until } : {}) } : { last: Number(range) }
     setReports(null)
-    Promise.all(targets.map(async (w) => ({ id: w.id, name: w.name, report: await invoke('workspace.timeReport', opts, w.id) })))
-      .then((r) => live && setReports(r))
-      .catch((err) => showError(err, 'Could not work out the insights'))
+    setProgress(null)
+    // Loaded in batches, for the progress text. A newer choice ends `live`, which stops the old load asking for more.
+    async function load(): Promise<void> {
+      const lists = await Promise.all(targets.map(async (w) => ({ w, ids: await invoke('workspace.timeReportTickets', opts, w.id) })))
+      if (!live) return
+      const total = lists.reduce((sum, l) => sum + l.ids.length, 0)
+      let done = 0
+      setProgress({ done, total })
+      const all: NamedReport[] = []
+      for (const { w, ids } of lists) {
+        const timed: TimedTicket[] = []
+        for (let i = 0; i < ids.length; i += BATCH) {
+          const batch = ids.slice(i, i + BATCH)
+          timed.push(...(await invoke('workspace.ticketTimes', batch, w.id)))
+          if (!live) return
+          done += batch.length
+          setProgress({ done, total })
+        }
+        all.push({ id: w.id, name: w.name, report: workspaceTimeReport(timed) })
+      }
+      setReports(all)
+    }
+    load().catch((err) => {
+      if (live) showError(err, 'Could not work out the insights')
+    })
     return () => {
       live = false
     }
@@ -162,8 +187,12 @@ export function InsightsView(): ReactElement {
       </Group>
 
       {report === null ? (
-        <Text size="sm" c="dimmed">
-          {range === 'dates' ? 'Pick a first or last day.' : 'Working it out…'}
+        <Text size="sm" c="dimmed" role="status">
+          {range === 'dates' && !since && !until
+            ? 'Pick a first or last day.'
+            : progress && progress.total > 0
+              ? `Working it out… ${progress.done} of ${progress.total} ${progress.total === 1 ? 'ticket' : 'tickets'}`
+              : 'Working it out…'}
         </Text>
       ) : (
         <Stack gap="xl">
