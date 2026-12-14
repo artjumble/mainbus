@@ -44,6 +44,19 @@ describe('time report range', () => {
     expect(await reachedTicketIds(repos, workspaceId)).toHaveLength(10)
   })
 
+  it('lets other work run between tickets, so a long range does not freeze the app', async () => {
+    let turns = 0
+    let timing = true
+    const tick = (): void => {
+      turns++
+      if (timing) setImmediate(tick)
+    }
+    setImmediate(tick)
+    await timedTickets(repos, workspaceId, ticketIds)
+    timing = false
+    expect(turns).toBeGreaterThanOrEqual(ticketIds.length - 1)
+  })
+
   it("times the given tickets in order, leaving out unknown ones and another workspace's", async () => {
     const other = (await repos.workspaces.create('/s', 'main', 's', 's')).id
     const elsewhere = await reviewedTicket(other, 'Elsewhere')
