@@ -738,6 +738,8 @@ export type CommandResult<K extends CommandName> = ReturnType<EngineCommands[K]>
 export interface MainbusApi {
   /** The OS the app runs on (`process.platform`), for wording that differs by platform. */
   platform: string
+  /** The OS display language ("de-DE"), which dates are formatted in; Chromium's own locale is always en-US when packaged. */
+  systemLanguage?: string
   invoke<K extends CommandName>(command: K, ...args: CommandArgs<K>): Promise<CommandResult<K>>
   /** Subscribes to engine events; returns the unsubscribe function. */
   on(listener: (e: EngineEvent) => void): () => void
@@ -746,6 +748,9 @@ export interface MainbusApi {
   /** Subscribes to the main process asking the app to show a ticket or the Needs you column; returns the unsubscribe function. */
   onNavigate(listener: (nav: AppNavigation) => void): () => void
 }
+
+/** The window's process argument that carries `MainbusApi.systemLanguage` to the preload, followed by the language. */
+export const SYSTEM_LANGUAGE_ARG = '--mainbus-system-language='
 
 /** The IPC channels between the preload and the main process. */
 export const INVOKE_CHANNEL = 'engine:invoke'

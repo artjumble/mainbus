@@ -19,6 +19,11 @@ test('the page stays sandboxed behind the preload', () => {
   })
 })
 
+test("the system language goes to the preload as a process argument", () => {
+  const o = mainWindowOptions({ preload: 'p.cjs', icon: 'i.png', background: null, systemLanguage: 'de-DE' })
+  expect(o.webPreferences?.additionalArguments).toEqual(['--mainbus-system-language=de-DE'])
+})
+
 test('with no test mode the options are exactly the normal ones', () => {
   const normal = {
     width: 1280,

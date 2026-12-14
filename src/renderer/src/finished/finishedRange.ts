@@ -1,4 +1,5 @@
 import type { TicketKind } from '../../../shared/domain'
+import { systemLocale } from '../systemLocale'
 
 /** How far back the Finished view looks: any time, the last 7 or 30 days, or picked dates ("YYYY-MM-DD", both inclusive). */
 export type FinishedDates = 'any' | '7d' | '30d' | { from: string; to: string }
@@ -45,7 +46,7 @@ export function finishedRange(dates: FinishedDates, now: Date = new Date()): { f
 
 const short = (date: string): string => {
   const d = localMidnight(date)
-  return d ? d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : date
+  return d ? d.toLocaleDateString(systemLocale(),{ month: 'short', day: 'numeric' }) : date
 }
 
 /** What the Finished chip says: "any time", "last 7 days", "Nov 1 – Nov 30". */

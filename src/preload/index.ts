@@ -4,6 +4,7 @@ import {
   INVOKE_CHANNEL,
   NAVIGATE_CHANNEL,
   OPEN_FOLDER_CHANNEL,
+  SYSTEM_LANGUAGE_ARG,
   type AppNavigation,
   type EngineEvent,
   type MainbusApi
@@ -11,6 +12,7 @@ import {
 
 const api: MainbusApi = {
   platform: process.platform,
+  systemLanguage: process.argv.find((a) => a.startsWith(SYSTEM_LANGUAGE_ARG))?.slice(SYSTEM_LANGUAGE_ARG.length),
   invoke: (command, ...args) => ipcRenderer.invoke(INVOKE_CHANNEL, command, args),
   on: (listener) => {
     // The IpcRendererEvent is not passed on: it would expose the sender to the page.

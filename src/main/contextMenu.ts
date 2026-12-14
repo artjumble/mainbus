@@ -46,11 +46,26 @@ export function buildContextMenu(params: MenuParams, actions: MenuActions): Menu
   return items
 }
 
-/** The spellchecker languages to use: none when Chromium already has some, else the system locale, else en-US. */
+/**
+ * The dictionary for a system language: its own, else one of the same language (British English for an English we
+ * have none for, as Chromium does). Undefined when there is none.
+ */
+function dictionaryFor(available: string[], locale: string): string | undefined {
+  const wanted = locale.toLowerCase()
+  const base = wanted.split('-')[0]!
+  const find = (name: string): string | undefined => available.find((l) => l.toLowerCase() === name)
+  return find(wanted) ?? (base === 'en' ? find('en-gb') : find(base)) ?? available.find((l) => l.toLowerCase().split('-')[0] === base)
+}
+
+/**
+ * The spellchecker languages to set for the system language, or null to leave them: its dictionary, whatever Chromium
+ * picked (the packaged app has only the en-US locale pack, so Chromium always picks en-US). With no dictionary for it,
+ * Chromium's choice stays, or en-US when it made none.
+ */
 export function spellCheckLanguages(current: string[], available: string[], locale: string): string[] | null {
-  if (current.length > 0) return null
-  const match = available.find((l) => l.toLowerCase() === locale.toLowerCase()) ?? available.find((l) => l.toLowerCase().startsWith(locale.split('-')[0]!.toLowerCase()))
-  return [match ?? 'en-US']
+  const match = dictionaryFor(available, locale)
+  if (match) return current.length === 1 && current[0] === match ? null : [match]
+  return current.length > 0 ? null : ['en-US']
 }
 
 /**
@@ -72,8 +87,8 @@ export function attachContextMenu(contents: WebContents, session: Session, onTem
 }
 
 /**
- * Sets the spellchecker's language from the system locale when Chromium has picked none. On macOS the OS spellchecker
- * is used and the language list is not applicable, so nothing is set.
+ * Sets the spellchecker's language from the system language. On macOS the OS spellchecker is used and the language list
+ * is not applicable, so nothing is set.
  */
 export function ensureSpellCheckLanguages(session: Session, locale: string, platform: NodeJS.Platform = process.platform): void {
   if (platform === 'darwin') return

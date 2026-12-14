@@ -154,8 +154,11 @@ function openSettings(): void {
 }
 
 function createWindow(): BrowserWindow {
+  // Not app.getLocale(): the packaged app has only the en-US locale pack, so Chromium's locale is always en-US.
+  const systemLanguage = app.getPreferredSystemLanguages()[0] ?? app.getLocale()
   const win = new BrowserWindow(
     mainWindowOptions({
+      systemLanguage,
       preload: path.join(import.meta.dirname, '../preload/index.cjs'),
       icon: windowIcon,
       background: windowTheme?.background() ?? null,
@@ -217,7 +220,7 @@ function createWindow(): BrowserWindow {
   })
 
   // Spelling fixes and the edit actions in text fields. A test run records the menu instead of showing it.
-  ensureSpellCheckLanguages(win.webContents.session, app.getLocale())
+  ensureSpellCheckLanguages(win.webContents.session, systemLanguage)
   const menuHook = trayTestHookFromEnv(process.env) ? { last: [] as unknown[] } : null
   if (menuHook) (globalThis as { __mainbusContextMenu?: unknown }).__mainbusContextMenu = menuHook
   attachContextMenu(win.webContents, win.webContents.session, menuHook ? (items) => (menuHook.last = items) : undefined)
