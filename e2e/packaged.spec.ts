@@ -5,6 +5,7 @@ import path from 'node:path'
 import { _electron as electron, expect, test } from '@playwright/test'
 import { addWorkspace } from './addWorkspace'
 import { killApp } from './killApp'
+import { openTab } from './ticketPage'
 
 // Runs against a packaged build, not out/. Set MAINBUS_E2E_PACKAGED to the packaged executable
 // (dist/win-unpacked/Mainbus.exe, dist/mac-arm64/Mainbus.app/Contents/MacOS/Mainbus, the deb's /opt/Mainbus/mainbus-app,
@@ -119,8 +120,12 @@ test('the packaged app runs a scripted agent through a ticket', async () => {
     await page.getByRole('button', { name: /Add hello file/ }).click()
     await page.getByRole('button', { name: 'Start', exact: true }).click()
 
-    // The scripted Planner hands off, and the Implementer starts.
-    await expect(page.getByText('Planner → Implementer', { exact: true })).toBeVisible({ timeout: 30_000 })
+    // Each scripted role hands off at once, so the lineup can finish between two of Playwright's polls, and the page then
+    // shows the Outcome tab, not the thread. So wait for the end state, then read the handoffs in the Conversation tab.
+    await expect(page.getByText('Ready for review', { exact: true })).toBeVisible({ timeout: 30_000 })
+    await openTab(page, 'Conversation')
+    await expect(page.getByText('Planner → Implementer', { exact: true })).toBeVisible()
+    await expect(page.getByText('Implementer → Reviewer', { exact: true })).toBeVisible()
   })
 })
 

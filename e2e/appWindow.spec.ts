@@ -31,14 +31,20 @@ test('the main window opens maximized, and the window and the tray use the app i
     await expect(page.getByRole('button', { name: 'Add workspace' })).toBeVisible()
     await expect.poll(() => app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isMaximized())).toBe(true)
     // The window can't be made smaller than 1280×800, or than the screen's usable area where that is smaller (the macOS runner).
-    const minimum = await app.evaluate(({ BrowserWindow, screen }) => {
-      const win = BrowserWindow.getAllWindows()[0]!
-      const work = screen.getDisplayMatching(win.getBounds()).workAreaSize
-      const [width, height] = win.getMinimumSize()
-      return { width, height, expectedWidth: Math.min(1280, work.width), expectedHeight: Math.min(800, work.height) }
-    })
-    expect(minimum.width).toBe(minimum.expectedWidth)
-    expect(minimum.height).toBe(minimum.expectedHeight)
+    // Polled: the macOS runner's usable area can change by a few pixels just after launch, and the app follows it.
+    let minimum = { width: 0, height: 0 }
+    await expect
+      .poll(async () => {
+        const read = await app!.evaluate(({ BrowserWindow, screen }) => {
+          const win = BrowserWindow.getAllWindows()[0]!
+          const work = screen.getDisplayMatching(win.getBounds()).workAreaSize
+          const [width, height] = win.getMinimumSize()
+          return { width: width!, height: height!, work }
+        })
+        minimum = { width: read.width, height: read.height }
+        return { width: read.width - Math.min(1280, read.work.width), height: read.height - Math.min(800, read.work.height) }
+      })
+      .toEqual({ width: 0, height: 0 })
     const shrunk = await app.evaluate(async ({ BrowserWindow }) => {
       const win = BrowserWindow.getAllWindows()[0]!
       win.unmaximize()
