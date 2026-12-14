@@ -61,7 +61,7 @@ test('the rail, the board, the tray and the orchestrator all count the same item
   tray = new TrayController({
     source: e,
     view: view.view,
-    window: { isVisible: () => true, isFocused: () => true, show() {}, hide() {}, minimize() {}, isMinimized: () => false, setBadge: (b) => badges.push(b), navigate() {} },
+    window: { isVisible: () => true, isFocused: () => true, show() {}, hide() {}, minimize() {}, isMinimized: () => false, setBadge: (b) => badges.push(b), requestAttention() {}, navigate() {} },
     notifier: recordingNotifier().notifier,
     prefs: { noticeShown: () => true, markNoticeShown() {} },
     quit() {},

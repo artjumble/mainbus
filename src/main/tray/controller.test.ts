@@ -10,6 +10,7 @@ const ws = (id: string): Workspace => ({ id, name: `repo-${id}`, repoPath: `/r/$
 class Fixture {
   minimized = false
   badgeCount = 0
+  attention = 0
   boards = new Map<string, BoardTicket[]>([['w1', []]])
   whenClosed: WhenClosed = 'untilAgentsFinish'
   listener: ((e: EngineEvent) => void) | null = null
@@ -75,6 +76,7 @@ class Fixture {
         },
         isMinimized: () => this.minimized,
         setBadge: (b) => ((this.badge = [b.text, b.description]), (this.badgeCount = b.count)),
+        requestAttention: () => this.attention++,
         navigate: (n) => this.navigations.push(n)
       },
       notifier: this.toasts.notifier,
@@ -461,6 +463,36 @@ describe('toasts', () => {
     f.toasts.hook.clickNotification(0)
     expect(f.calls).toEqual(['show'])
     expect(f.navigations).toEqual([{ to: 'ticket', workspaceId: 'w1', ticketId: 't1' }])
+  })
+
+  test('on macOS, clicking the toast shows the window and opens the ticket', async () => {
+    f = new Fixture('darwin')
+    await started([ticket('t1', 'in_progress', 'working')])
+    f.visible = false
+    await f.change('w1', [ticket('t1', 'needs_you')])
+    await fire()
+    expect(f.toasts.hook.notifications()).toHaveLength(1)
+    f.toasts.hook.clickNotification(0)
+    expect(f.calls).toEqual(['show'])
+    expect(f.navigations).toEqual([{ to: 'ticket', workspaceId: 'w1', ticketId: 't1' }])
+  })
+
+  test('a batch with something new in Needs you asks for attention once', async () => {
+    await started([ticket('t1', 'in_progress', 'working'), ticket('t2', 'in_progress', 'working')])
+    f.visible = false
+    await f.change('w1', [ticket('t1', 'needs_you'), ticket('t2', 'needs_you')])
+    await fire()
+    expect(f.attention).toBe(1)
+  })
+
+  test('no request for attention for tickets already there at launch, or only ready for review', async () => {
+    f.visible = false
+    await started([ticket('t1', 'needs_you'), ticket('t2', 'in_progress', 'working')])
+    await fire()
+    await f.change('w1', [ticket('t1', 'needs_you'), ticket('t2', 'review', null)])
+    await fire()
+    expect(f.toasts.hook.notifications()).toHaveLength(1)
+    expect(f.attention).toBe(0)
   })
 
   test('arrivals together are one batched toast, and its click opens the Needs you board', async () => {

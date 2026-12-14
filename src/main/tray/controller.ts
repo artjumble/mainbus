@@ -31,8 +31,13 @@ export interface WindowPort {
   hide(): void
   minimize(): void
   isMinimized(): boolean
-  /** The taskbar badge: `text` is the drawn overlay (Windows), `count` the launcher count (Linux). Null text and 0 clear it. */
+  /**
+   * The needs-you badge: `text` is the drawn taskbar overlay (Windows), `count` the Dock badge (macOS) and the launcher
+   * count (Linux). Null text and 0 clear it.
+   */
   setBadge(badge: { count: number; text: string | null; description: string }): void
+  /** Something new needs the user: bounces the Dock icon once (macOS). Does nothing elsewhere. */
+  requestAttention(): void
   navigate(nav: AppNavigation): void
 }
 
@@ -261,6 +266,8 @@ export class TrayController {
     const names = this.workspaces.length > 1 ? new Map(this.workspaces.map((w) => [w.id, w.name])) : null
     const text: ToastText = toastText(batch, names)
     const only = batch.length === 1 ? batch[0]! : null
+    // Once per batch, and not for a ticket that is only ready for review.
+    if (batch.some((a) => a.column === 'needs_you')) this.d.window.requestAttention()
     this.d.notifier.show({
       ...text,
       onClick: () => {
