@@ -54,6 +54,20 @@ test('the package leaves out the SDK platform binaries but keeps the SDK', () =>
   expect(fs.existsSync(path.join(resourcesDir(executablePath!), 'app.asar.unpacked', 'node_modules', '@anthropic-ai'))).toBe(false)
 })
 
+test('the package leaves out what only the renderer imports', () => {
+  test.skip(executablePath!.endsWith('.AppImage'), "an AppImage's resources are inside its mount")
+  const asar = path.join(resourcesDir(executablePath!), 'app.asar')
+  const script = `console.log(JSON.stringify(require('node:fs').readdirSync(process.argv[1] + '/node_modules')))`
+  const out = execFileSync(executablePath!, ['--input-type=commonjs', '-e', script, asar], {
+    env: { ...cleanEnv(), ELECTRON_RUN_AS_NODE: '1' },
+    encoding: 'utf8',
+    windowsHide: true
+  })
+  const packed: string[] = JSON.parse(out.trim().split('\n').pop()!)
+  const rendererOnly = ['@dnd-kit', '@mantine', 'highlight.js', 'react', 'react-dom', 'react-markdown', 'remark-gfm', 'zustand']
+  expect(packed.filter((n) => rendererOnly.includes(n))).toEqual([])
+})
+
 test('the package has only the English (US) locale pack', () => {
   test.skip(executablePath!.endsWith('.AppImage'), "an AppImage's locales are inside its mount")
   const dir = path.dirname(executablePath!)
