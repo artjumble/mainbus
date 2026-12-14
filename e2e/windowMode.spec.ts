@@ -35,7 +35,10 @@ test('a parallel launch is off-screen without focus, and still renders at a norm
       })
       return { focused: win.isFocused(), throttling: win.webContents.getBackgroundThrottling(), onScreen, skipTaskbar: true }
     })
-    expect(state).toEqual({ focused: false, throttling: false, onScreen: false, skipTaskbar: true })
+    // Only Windows is sure to leave the window off-screen: macOS keeps a titled window on the screen, and so does the window
+    // manager on the Linux CI (openbox). Off-screen is for Windows' sake anyway, where a never-shown window barely renders.
+    const offScreen = process.platform === 'win32' ? { onScreen: false } : {}
+    expect(state).toMatchObject({ focused: false, throttling: false, skipTaskbar: true, ...offScreen })
     // A real frame rate: a window that was never shown renders about 1.5 frames per second on Windows.
     const result = await page.evaluate(
       () =>

@@ -117,7 +117,10 @@ test('Board: workspaces with counts, a card in every lane, the fleet text, a sta
     await expect(page.getByRole('region', { name: 'Needs you', exact: true })).toContainText('Exponential or fixed backoff')
     await expect(panel.getByRole('region', { name: 'Waiting on you' })).toHaveCount(0)
     await expect(panel.getByText('PROPOSED ACTION', { exact: false })).toBeVisible()
-    await expect(panel.getByLabel('Message the orchestrator')).toHaveAttribute('placeholder', 'Ask for status, create tickets, start or stop agents (Ctrl+J)')
+    await expect(panel.getByLabel('Message the orchestrator')).toHaveAttribute(
+      'placeholder',
+      `Ask for status, create tickets, start or stop agents (${process.platform === 'darwin' ? '⌘J' : 'Ctrl+J'})`
+    )
     await shot(page, 'board')
   })
 })

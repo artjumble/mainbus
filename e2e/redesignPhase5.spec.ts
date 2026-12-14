@@ -5,6 +5,7 @@ import { _electron as electron, expect, test, type ElectronApplication } from '@
 import { addWorkspace } from './addWorkspace'
 import { createTicket, makeRepo, useTheme } from './artboardHelpers'
 import { expectNoAxeViolations } from './axe'
+import { resizeContent } from './windowSize'
 
 const root = path.resolve(import.meta.dirname, '..')
 const THEMES = ['light', 'night-owl'] as const
@@ -61,13 +62,7 @@ test('the orchestrator chat: folded work, summarized history, links, chips, wide
       { name: 'large', width: 1920, height: 1080 }
     ]
     for (const size of sizes) {
-      const fit = await app.evaluate(({ BrowserWindow, screen }, [w, h]) => {
-        const area = screen.getPrimaryDisplay().workAreaSize
-        const width = Math.min(w!, area.width)
-        const height = Math.min(h!, area.height)
-        BrowserWindow.getAllWindows()[0]!.setContentSize(width, height)
-        return { width, height }
-      }, [size.width, size.height])
+      const fit = await resizeContent(app, size.width, size.height)
       for (const theme of THEMES) {
         await useTheme(page, theme)
         const where = `${size.name} (${fit.width}x${fit.height}), ${theme}`
@@ -97,11 +92,11 @@ test('the orchestrator chat: folded work, summarized history, links, chips, wide
     await page.getByRole('main').getByRole('button', { name: /^← .* board$/ }).click()
     const search = page.getByRole('searchbox').first()
     if ((await search.count()) > 0) await search.focus()
-    await page.keyboard.press('Control+j')
+    await page.keyboard.press('ControlOrMeta+j')
     await expect(box).toBeFocused()
     await panel.getByRole('button', { name: 'Collapse orchestrator panel' }).click()
     await expect(box).toHaveCount(0)
-    await page.keyboard.press('Control+j')
+    await page.keyboard.press('ControlOrMeta+j')
     await expect(box).toBeFocused()
   } finally {
     await app?.close()

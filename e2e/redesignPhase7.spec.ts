@@ -6,6 +6,7 @@ import { addWorkspace } from './addWorkspace'
 import { makeRepo, useTheme } from './artboardHelpers'
 import { expectNoAxeViolations } from './axe'
 import { doneLink } from './doneHelpers'
+import { resizeContent } from './windowSize'
 
 const root = path.resolve(import.meta.dirname, '..')
 const THEMES = ['light', 'night-owl'] as const
@@ -58,13 +59,7 @@ test('Finished tickets: tabs, filters, the note, month groups, Restore on hover 
       { name: 'large', width: 1920, height: 1080 }
     ]
     for (const size of sizes) {
-      const fit = await app.evaluate(({ BrowserWindow, screen }, [w, h]) => {
-        const area = screen.getPrimaryDisplay().workAreaSize
-        const width = Math.min(w!, area.width)
-        const height = Math.min(h!, area.height)
-        BrowserWindow.getAllWindows()[0]!.setContentSize(width, height)
-        return { width, height }
-      }, [size.width, size.height])
+      const fit = await resizeContent(app, size.width, size.height)
       for (const theme of THEMES) {
         await useTheme(page, theme)
         const where = `${size.name} (${fit.width}x${fit.height}), ${theme}`
