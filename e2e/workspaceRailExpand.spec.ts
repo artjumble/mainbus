@@ -142,17 +142,17 @@ test('Options → Settings works from the expanded rail, which stays open while 
   await expect(rail.getByRole('button', { name: /^bravo-repo/ })).toHaveAttribute('aria-current', 'true')
 })
 
-test('the collapsed rail left-aligns its tiles where the expanded rail has them, and the highlight spans the row', async () => {
+test('the tiles stay where they are when the rail expands, left-aligned, with the status beside them, and the highlight spans the row', async () => {
   const rail = page.getByRole('navigation', { name: 'Workspaces' })
-  const lefts = async (): Promise<number[]> => {
-    const xs: number[] = []
-    for (const name of [/^alpha-repo/, /^bravo-repo/]) xs.push((await rail.getByRole('button', { name }).locator('[data-initials]').boundingBox())!.x)
-    return xs
+  const tiles = async (): Promise<{ x: number; y: number }[]> => {
+    const at: { x: number; y: number }[] = []
+    for (const name of [/^alpha-repo/, /^bravo-repo/]) at.push((await rail.getByRole('button', { name }).locator('[data-initials]').boundingBox())!)
+    return at
   }
-  let collapsed: number[] = []
+  let collapsed: { x: number; y: number }[] = []
   await expect(async () => {
-    collapsed = await lefts()
-    expect(Math.abs(collapsed[0]! - collapsed[1]!)).toBeLessThanOrEqual(1)
+    collapsed = await tiles()
+    expect(Math.abs(collapsed[0]!.x - collapsed[1]!.x)).toBeLessThanOrEqual(1)
   }).toPass()
   const button = rail.getByRole('button', { name: /^alpha-repo/ })
   const row = await button.boundingBox()
@@ -160,10 +160,18 @@ test('the collapsed rail left-aligns its tiles where the expanded rail has them,
   expect(row!.x + row!.width).toBeGreaterThan(narrow.x + narrow.width - 12)
   await button.hover()
   await expect(rail).toHaveAttribute('data-expanded', 'true')
+  await expect.poll(async () => (await rail.boundingBox())!.width).toBeGreaterThan(150)
   await expect(async () => {
-    const expanded = await lefts()
-    expect(Math.abs(expanded[0]! - collapsed[0]!)).toBeLessThanOrEqual(1)
-    expect(Math.abs(expanded[1]! - collapsed[0]!)).toBeLessThanOrEqual(1)
+    const expanded = await tiles()
+    for (const i of [0, 1]) {
+      expect(Math.abs(expanded[i]!.x - collapsed[i]!.x)).toBeLessThanOrEqual(1)
+      expect(Math.abs(expanded[i]!.y - collapsed[i]!.y)).toBeLessThanOrEqual(1)
+    }
+    // The status is beside the tile, within its height.
+    const tile = (await button.locator('[data-initials]').boundingBox())!
+    const status = (await button.locator('[data-rail-status]').boundingBox())!
+    expect(status.x).toBeGreaterThanOrEqual(tile.x + tile.width)
+    expect(status.y + status.height).toBeLessThanOrEqual(tile.y + tile.height + 1)
   }).toPass()
 })
 
