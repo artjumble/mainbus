@@ -56,13 +56,19 @@ async function switchPrsOn(page: Page): Promise<void> {
   await page.keyboard.press('Escape')
 }
 
-async function createReadyTicket(page: Page, title: string): Promise<void> {
+/** Creates a ticket in the Ready column through the New ticket dialog. */
+async function submitReadyTicket(page: Page, title: string): Promise<void> {
   await page.getByRole('button', { name: 'New ticket' }).click()
   await page.getByLabel('Title').fill(title)
   await page.getByLabel('In your words').fill(title)
   await page.getByRole('button', { name: 'More options', exact: true }).click()
   await page.getByLabel('Column').selectOption('ready')
   await page.getByRole('button', { name: 'Create', exact: true }).click()
+}
+
+/** {@link submitReadyTicket}, then waits for its card in Ready. Only with Unattended off, which would move it on. */
+async function createReadyTicket(page: Page, title: string): Promise<void> {
+  await submitReadyTicket(page, title)
   await expect(page.getByRole('region', { name: 'Ready' }).getByText(title)).toBeVisible()
 }
 
@@ -141,7 +147,9 @@ test('unattended mode opens PRs for queue tickets, and a PR failure does not sto
 
     // With origin there, the next queue ticket gets its PR. The mode is still on and starts it from Ready.
     git(made.repo, 'remote', 'add', 'origin', made.origin)
-    await createReadyTicket(page, 'Third queued ticket')
+    // Unattended starts a Ready ticket as soon as it lands, and the scripted lineup can take it to Review at once, so
+    // its card may never be seen in Ready.
+    await submitReadyTicket(page, 'Third queued ticket')
     await expect(review.getByText('Third queued ticket')).toBeVisible()
     await expect(review.getByRole('link', { name: 'PR #1' })).toBeVisible()
     expect(git(made.origin, 'rev-parse', 'refs/heads/mainbus/3-third-queued-ticket').trim()).toMatch(/^[0-9a-f]{40}$/)

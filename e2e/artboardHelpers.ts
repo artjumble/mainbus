@@ -99,6 +99,11 @@ async function withArtboardIn(theme: ThemeId, options: Options, body: (board: Ar
       await addWorkspace(page)
     }
     await body({ app, page, repo, tmp })
+  } catch (error) {
+    // The app is closed below, before Playwright could take its own picture of the failure.
+    const picture = await app?.windows()[0]?.screenshot({ timeout: 5_000 }).catch(() => undefined)
+    if (picture) await test.info().attach('failure', { body: picture, contentType: 'image/png' })
+    throw error
   } finally {
     await app?.close().catch(() => {})
     try {
@@ -140,6 +145,8 @@ export async function createTicket(page: Page, ticket: NewTicket): Promise<void>
   if (ticket.labels) await page.getByLabel('Labels').fill(ticket.labels)
   if (ticket.column) await page.getByLabel('Column').selectOption(ticket.column)
   await page.getByRole('button', { name: 'Create', exact: true }).click()
+  // The dialog closes once the ticket is made: a failure here is the create, one below is the board not showing the card.
+  await expect(page.getByRole('dialog', { name: /^New ticket/ })).toBeHidden()
   const card = page.getByRole('button', { name: new RegExp(ticket.title) })
   // Backlog shows five cards: a sixth is behind "Show N more", which opens it.
   await expect(card.or(page.getByRole('button', { name: /^Show \d+ more$/ }))).not.toHaveCount(0)

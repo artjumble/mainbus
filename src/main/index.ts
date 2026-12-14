@@ -153,6 +153,24 @@ function openSettings(): void {
   else win.webContents.send(NAVIGATE_CHANNEL, nav)
 }
 
+/**
+ * Gives the window its minimum size, and again whenever a display's usable area changes (the Dock or the taskbar
+ * resized or moved), which can happen just after launch.
+ */
+function keepMinimumSize(win: BrowserWindow): void {
+  const apply = (): void => {
+    if (win.isDestroyed()) return
+    const { width, height } = minimumWindowSize(screen.getDisplayMatching(win.getBounds()).workAreaSize)
+    win.setMinimumSize(width, height)
+  }
+  const changed = (_event: unknown, _display: unknown, metrics: string[]): void => {
+    if (metrics.includes('workArea')) apply()
+  }
+  apply()
+  screen.on('display-metrics-changed', changed)
+  win.once('closed', () => screen.removeListener('display-metrics-changed', changed))
+}
+
 function createWindow(): BrowserWindow {
   // Not app.getLocale(): the packaged app has only the en-US locale pack, so Chromium's locale is always en-US.
   const systemLanguage = app.getPreferredSystemLanguages()[0] ?? app.getLocale()
@@ -175,10 +193,7 @@ function createWindow(): BrowserWindow {
   // A scripted run keeps its fixed size and no minimum (its specs use smaller windows) unless it asks for the normal launch.
   // setMinimumSize, not minWidth in the options: with useContentSize (test runs) those would limit the content size.
   const maximize = launchMaximizedFromEnv(process.env)
-  if (maximize) {
-    const { width, height } = minimumWindowSize(screen.getDisplayMatching(win.getBounds()).workAreaSize)
-    win.setMinimumSize(width, height)
-  }
+  if (maximize) keepMinimumSize(win)
   openOnLaunch(win, { mode: windowMode, maximize })
 
   // Closing the window may keep Mainbus running instead (the When I close the window setting). Electron can't wait for
