@@ -4,6 +4,8 @@ directories:
   buildResources: build
   output: dist
 files:
+  # Of node_modules, only package.json's `dependencies` are packed: what main loads at runtime. What only the renderer
+  # imports belongs in devDependencies, because Vite bundles it into out/renderer.
   - out/**
   # The CLI runs outside the asar, from resources/cli (below).
   - "!out/cli/**"
