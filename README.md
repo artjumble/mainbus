@@ -353,14 +353,22 @@ src/
     runtime/      AgentRuntime: the Agent SDK adapter and the scripted fake
     runner/       runs tickets through their lineup, handoffs, decisions, unattended mode, the concurrency queue, usage limits and restart recovery
     orchestrator/ the orchestrator session, its read-only tools, prompt and wake queue
-    proposals/    proposal kinds the user confirms: create, start, stop, pause, skip, hold, answer, redirect, replace, promote
+    proposals/    proposal kinds the user confirms: create, start, stop, pause, skip, hold, set owner, answer, redirect, replace, promote, update from main, merge
     attachments/  images on tickets and in the orchestrator, stored in the data folder
     holds/        holds, deferred decisions and the clock that releases them
     stuck/        the stuck detector, its rules and the recovery ladder
     processes/    ends the processes an agent leaves running
     permissions/  the guard, shell parsing and allow-rule policy
     roles/        role prompts, the role protocol and launch hardening
-    git/          worktrees, branches and pull requests
+    git/          worktrees, branches, pull requests and merging
+    freshness/    how far a ticket's branch is behind the base, and updating it from main
+    baseline/     test health of the base branch (Developer features)
+    archive/      archiving old Done tickets
+    time/         where a ticket's time went, for Insights and the orchestrator
+    updates/      the check for a newer release
+    voice/        the speech models for dictation
+    setup/        a workspace's setup command
+    ticketFolders/ where ticket folders live
     intake/       the named-pipe server behind the CLI and MCP server
     state/        what each ticket is doing now, the lineup strip and the rail's counts
     tickets/      ticket validation, edits, run settings and making a ticket from a report
@@ -368,7 +376,7 @@ src/
   main/           Electron main process
     tray/         the tray, its close behaviour, notifications and the Start Menu shortcut
   preload/        the bridge between the renderer and the engine
-  renderer/       React UI built from Mantine components: board, ticket, thread, orchestrator, workspace, settings (Mainbus settings and themes), setup and attachments
+  renderer/       React UI built from Mantine components: board, ticket, thread, orchestrator, workspace, settings (Mainbus settings and themes), Insights, Finished tickets, setup and attachments
   shared/         types and pure rules shared by the engine and the renderer
   cli/            the mainbus CLI and MCP server
 e2e/              Playwright end-to-end tests and fake-runtime scripts
