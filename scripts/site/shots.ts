@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { useTheme, type ThemeId } from '../../e2e/artboardHelpers'
+import { useTheme } from '../../e2e/artboardHelpers'
 import { DEMO_HOME, DEMO_PROJECTS } from './demoSeed'
 
 export const root = path.resolve(import.meta.dirname, '..', '..')
@@ -160,33 +160,29 @@ async function scan(page: Page, needles: { text: string[]; words: string[] }, sl
 }
 
 export interface Capturer {
-  /** Captures the window in each theme (Light, then Dark, by default), masked and scanned, then goes back to Light. */
-  (slug: string, themes?: ThemeId[]): Promise<void>
-  /** Every slug captured, with its themes. */
-  readonly taken: { slug: string; themes: ThemeId[] }[]
-  /** Run before each theme's capture, after the theme is drawn: to scroll something into view, say. */
+  /** Captures the window in the Light theme, masked and scanned. */
+  (slug: string): Promise<void>
+  /** Every slug captured. */
+  readonly taken: string[]
+  /** Run before each capture, after the theme is drawn: to scroll or hover something, say. */
   prepare: (() => Promise<void>) | null
 }
 
-export function capturer(page: Page, tmp: string): Capturer {
+export async function capturer(page: Page, tmp: string): Promise<Capturer> {
   const pairs = maskPairs(tmp)
   const needles = privateNeedles(tmp)
-  const taken: { slug: string; themes: ThemeId[] }[] = []
+  const taken: string[] = []
   fs.mkdirSync(RAW, { recursive: true })
-  const capture = async (slug: string, themes: ThemeId[] = ['light', 'dark']): Promise<void> => {
-    for (const theme of themes) {
-      const current = (await page.locator('html').getAttribute('data-mainbus-theme')) ?? 'light'
-      if (current !== theme) await useTheme(page, theme)
-      await shot.prepare?.()
-      // Let the recently-changed outline, the theme's transition and any toast settle.
-      await page.waitForTimeout(theme === themes[0] ? 1500 : 500)
-      await mask(page, pairs)
-      await scan(page, needles, slug)
-      const file = path.join(RAW, `${slug}-${theme}.png`)
-      await page.screenshot({ path: file })
-    }
-    if (((await page.locator('html').getAttribute('data-mainbus-theme')) ?? 'light') !== 'light') await useTheme(page, 'light')
-    taken.push({ slug, themes })
+  // The site is light only: the app is set to Light once, so the system's setting can't change what is captured.
+  await useTheme(page, 'light')
+  const capture = async (slug: string): Promise<void> => {
+    await shot.prepare?.()
+    // Let the recently-changed outline and any toast settle.
+    await page.waitForTimeout(1500)
+    await mask(page, pairs)
+    await scan(page, needles, slug)
+    await page.screenshot({ path: path.join(RAW, `${slug}.png`) })
+    taken.push(slug)
   }
   const shot: Capturer = Object.assign(capture, { taken, prepare: null })
   return shot
@@ -217,10 +213,10 @@ export const MAX_TOTAL_BYTES = 12 * 1024 * 1024
 
 /**
  * Encodes the raw captures into site/img in a hidden window (Chromium's own encoders, so no new dependency): for each
- * slug and theme a 2× and a 1× WebP, a 1× PNG fallback in the first theme, and og.png from the hero. Clears each
- * slug's old files first, so a re-run leaves exactly what it made.
+ * slug a 2× and a 1× WebP and a 1× PNG fallback, and og.png from the hero. Afterwards it deletes every other image in
+ * site/img, so a re-run leaves exactly what it made.
  */
-export async function encode(taken: { slug: string; themes: ThemeId[] }[], og: { slug: string; theme: ThemeId }): Promise<string[]> {
+export async function encode(taken: string[], og: string): Promise<string[]> {
   fs.mkdirSync(IMG, { recursive: true })
   const env: Record<string, string> = {}
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v
@@ -253,26 +249,26 @@ export async function encode(taken: { slug: string; themes: ThemeId[] }[], og: {
       fs.writeFileSync(path.join(IMG, name), data)
       written.push(name)
     }
-    for (const { slug, themes } of taken) {
-      for (const old of fs.readdirSync(IMG).filter((f) => f === `${slug}.png` || f.startsWith(`${slug}-`))) fs.rmSync(path.join(IMG, old))
-      for (const theme of themes) {
-        const raw = fs.readFileSync(path.join(RAW, `${slug}-${theme}.png`))
-        const { width, height } = pngSize(path.join(RAW, `${slug}-${theme}.png`))
-        const full = await run(raw, { width, height, type: 'image/webp', quality: 0.82 })
-        const half = await run(raw, { width: width / 2, height: height / 2, type: 'image/webp', quality: 0.85 })
-        for (const b of [full, half]) if (!isWebp(b)) throw new Error(`This Electron can't encode WebP: ${slug}-${theme} came back as something else`)
-        save(`${slug}-${theme}.webp`, full)
-        save(`${slug}-${theme}-${width / 2}.webp`, half)
-        if (theme === themes[0]) save(`${slug}.png`, await run(raw, { width: width / 2, height: height / 2, type: 'image/png' }))
-      }
+    for (const slug of taken) {
+      const file = path.join(RAW, `${slug}.png`)
+      const raw = fs.readFileSync(file)
+      const { width, height } = pngSize(file)
+      const full = await run(raw, { width, height, type: 'image/webp', quality: 0.82 })
+      const half = await run(raw, { width: width / 2, height: height / 2, type: 'image/webp', quality: 0.85 })
+      for (const b of [full, half]) if (!isWebp(b)) throw new Error(`This Electron can't encode WebP: ${slug} came back as something else`)
+      save(`${slug}.webp`, full)
+      save(`${slug}-${width / 2}.webp`, half)
+      save(`${slug}.png`, await run(raw, { width: width / 2, height: height / 2, type: 'image/png' }))
     }
     // The social card: the top of the hero at 1200×630.
-    const hero = fs.readFileSync(path.join(RAW, `${og.slug}-${og.theme}.png`))
-    const { width } = pngSize(path.join(RAW, `${og.slug}-${og.theme}.png`))
-    save('og.png', await run(hero, { width: 1200, height: 630, type: 'image/png', crop: { width, height: Math.round((width * 630) / 1200) } }))
+    const heroFile = path.join(RAW, `${og}.png`)
+    const { width } = pngSize(heroFile)
+    save('og.png', await run(fs.readFileSync(heroFile), { width: 1200, height: 630, type: 'image/png', crop: { width, height: Math.round((width * 630) / 1200) } }))
   } finally {
     await viewer.close().catch(() => {})
   }
+  // Whatever this run didn't write is old: other themes, scenes that are gone.
+  for (const f of fs.readdirSync(IMG)) if (/\.(webp|png)$/.test(f) && !written.includes(f)) fs.rmSync(path.join(IMG, f))
   return written
 }
 
