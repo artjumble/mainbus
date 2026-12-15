@@ -10,7 +10,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 /**
  * `pnpm site:check`: opens the marketing site in a hidden window of the repo's own Electron, from a small local
  * server that answers unknown paths with 404.html as the hosts do, and from file:// as someone opening index.html
- * would. Checks accessibility (axe, every rule, in light and dark), reduced motion, sideways overflow from phone to
+ * would. Checks accessibility (axe, every rule, with the site's light colors), that the site stays light when the visitor's system is dark, reduced motion, sideways overflow from phone to
  * wide screens, that every image loads, keyboard focus, and the page's metadata and host files.
  */
 
@@ -67,7 +67,7 @@ async function size(width: number, height = 900): Promise<void> {
   await cdp.detach()
 }
 
-/** Every image loads, the lazy ones too, from the source the colour scheme picks. */
+/** Every image loads, the lazy ones too, from their one source. */
 async function expectImagesLoad(what: string): Promise<void> {
   await page.evaluate(() => document.querySelectorAll('img').forEach((img) => (img.loading = 'eager')))
   await expect
@@ -95,26 +95,46 @@ async function expectNoAxeViolations(what: string): Promise<void> {
   expect(violations, `axe violations on ${what}`).toEqual([])
 }
 
-for (const scheme of ['light', 'dark'] as const) {
-  test(`index and 404 pass axe, with every image loaded, in ${scheme}`, async () => {
-    await size(1440)
-    await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'no-preference' })
-    await page.goto(`${base}/`)
-    await expectImagesLoad(`index (${scheme})`)
-    // The scheme's own screenshots.
-    const sources = await page.evaluate(() => Array.from(document.images).map((img) => img.currentSrc))
-    expect(sources.filter((s) => /img\/(board|worktree)-/.test(s)).every((s) => s.includes(`-${scheme}`))).toBe(true)
-    await expectNoAxeViolations(`index (${scheme})`)
+test('index and 404 pass axe, with every image loaded', async () => {
+  await size(1440)
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' })
+  await page.goto(`${base}/`)
+  await expectImagesLoad('index')
+  await expectNoAxeViolations('index')
 
-    const missing = await page.goto(`${base}/no/such/page`)
-    expect(missing!.status()).toBe(404)
-    await expect(page.getByRole('heading', { name: 'Page not found', level: 1 })).toBeVisible()
-    await expectImagesLoad(`404 (${scheme})`)
-    // Its styles came through from a nested path.
-    expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toContain('system-ui')
-    await expectNoAxeViolations(`404 (${scheme})`)
-  })
-}
+  const missing = await page.goto(`${base}/no/such/page`)
+  expect(missing!.status()).toBe(404)
+  await expect(page.getByRole('heading', { name: 'Page not found', level: 1 })).toBeVisible()
+  await expectImagesLoad('404')
+  // Its styles came through from a nested path.
+  expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toContain('system-ui')
+  await expectNoAxeViolations('404')
+})
+
+test('the site is light only: a dark system setting changes nothing', async () => {
+  await size(1440)
+  for (const url of [`${base}/`, `${base}/no/such/page`]) {
+    const look = async (scheme: 'light' | 'dark'): Promise<{ colorScheme: string; background: string; sources: string[]; media: (string | null)[] }> => {
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'no-preference' })
+      await page.goto(url)
+      await expectImagesLoad(`${url} (${scheme})`)
+      return page.evaluate(() => ({
+        colorScheme: getComputedStyle(document.documentElement).colorScheme,
+        background: getComputedStyle(document.body).backgroundColor,
+        sources: Array.from(document.images).map((img) => img.currentSrc),
+        media: Array.from(document.querySelectorAll('picture source')).map((s) => s.getAttribute('media'))
+      }))
+    }
+    const light = await look('light')
+    const dark = await look('dark')
+    expect(light.colorScheme, url).toBe('light')
+    expect(dark.colorScheme, url).toBe('light')
+    expect(dark.background, url).toBe(light.background)
+    expect(dark.sources, url).toEqual(light.sources)
+    expect(dark.media.filter((m) => m !== null), `${url}: no picture source depends on a media query`).toEqual([])
+    expect(dark.sources.filter((s) => s.includes('-dark')), url).toEqual([])
+  }
+})
 
 test('opens straight from the file, with no build: styles, images and icons', async () => {
   await size(1440)

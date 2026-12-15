@@ -191,19 +191,19 @@ export const TICKETS: Record<WorkspaceKey, DemoTicket[]> = {
       n: 11,
       title: 'Add an order history page',
       intent: 'Signed-in customers should see their past orders.',
-      spec: '',
-      criteria: [],
+      spec: 'A page at /account/orders that lists the signed-in customer’s orders, newest first, with the date, the total and the status.',
+      criteria: ['Orders are listed newest first', 'Someone else’s orders are never shown'],
       labels: ['account'],
-      column: 'backlog'
+      column: 'ready'
     },
     {
       n: 12,
       title: 'Tidy up the README',
       intent: 'The README still describes the old deploy script.',
-      spec: '',
-      criteria: [],
+      spec: 'Replace the old deploy section with the current `pnpm build` and `pnpm deploy` steps.',
+      criteria: ['The README names the current deploy steps'],
       labels: ['docs'],
-      column: 'backlog'
+      column: 'ready'
     },
     {
       n: 13,
@@ -274,9 +274,23 @@ const session = (id: string): FakeStep => ({ emit: { kind: 'session', sessionId:
 const turnEnd: FakeStep = { emit: { kind: 'turn_end', ok: true } }
 const wait: FakeStep = { waitForSend: true }
 const later = (minutes: number): FakeStep => ({ advanceClock: Math.round(minutes * MIN) })
-const usage = (seconds: number, input = 18_000, output = 2_400): FakeStep => ({
-  emit: { kind: 'usage', inputTokens: input, outputTokens: output, cacheReadTokens: input * 4, cacheWriteTokens: 0, models: {}, durationMs: seconds * 1000 }
-})
+const usage = (seconds: number, input = 18_000, output = 2_400): FakeStep => {
+  const cacheRead = input * 4
+  // About what the tokens would cost at API prices.
+  const costUsd = Math.round((input * 3 + output * 15 + cacheRead * 0.3) / 10_000) / 100
+  return {
+    emit: {
+      kind: 'usage',
+      inputTokens: input,
+      outputTokens: output,
+      cacheReadTokens: cacheRead,
+      cacheWriteTokens: 0,
+      models: { 'claude-sonnet-5-5': { inputTokens: input, outputTokens: output, cacheReadTokens: cacheRead, cacheWriteTokens: 0, costUsd } },
+      costUsd,
+      durationMs: seconds * 1000
+    }
+  }
+}
 
 /** A tool call and its result; with `minutes`, the fake clock moves on while it runs. */
 function tool(name: string, input: unknown, summary: string, opts: { ok?: boolean; minutes?: number } = {}): FakeStep[] {
@@ -416,6 +430,70 @@ export function demoScript(resetsAt: number): FakeScriptFile {
         later(1),
         usage(5 * 60),
         handoff('Reviewed: all three criteria hold, tests pass.', 'none'),
+        turnEnd
+      ]
+    },
+    'acme-web#11': {
+      Planner: [
+        session('a11-planner'),
+        ...read(wt('acme-web', 11, 'src/cart/checkout.ts'), '11 lines', 1),
+        ...grep('orders', '2 files'),
+        later(3),
+        usage(5 * 60, 14_000, 1_800),
+        handoff('Plan: an /account/orders route that lists the signed-in customer’s orders, newest first.', 'Filter by the session’s customer id on the server.'),
+        turnEnd
+      ],
+      Implementer: [
+        session('a11-implementer'),
+        { writeFile: { path: 'src/account/orders.ts', content: 'export const ORDERS_PATH = "/account/orders"\n' } },
+        ...edit(wt('acme-web', 11, 'src/account/orders.ts'), 3),
+        ...bash('pnpm test src/account', '7 passed', { minutes: 4 }),
+        ...bash('pnpm build', 'built in 21 s', { minutes: 2 }),
+        ...commit('Add an order history page', {}),
+        tick(0),
+        tick(1),
+        later(2),
+        usage(12 * 60, 26_000, 3_400),
+        handoff('Added the order history page.', 'Only the signed-in customer’s orders are queried.'),
+        turnEnd
+      ],
+      Reviewer: [
+        session('a11-reviewer'),
+        ...bash('git diff main...HEAD --stat', '2 files changed, 38 insertions(+)', { minutes: 1 }),
+        ...bash('pnpm test', '21 passed', { minutes: 3 }),
+        later(1),
+        usage(6 * 60, 20_000, 1_500),
+        handoff('Reviewed: both criteria hold, tests pass.', 'none'),
+        turnEnd
+      ]
+    },
+    'acme-web#12': {
+      Planner: [
+        session('a12-planner'),
+        ...read(wt('acme-web', 12, 'README.md'), '8 lines'),
+        later(1),
+        usage(2 * 60, 8_000, 900),
+        handoff('Plan: replace the deploy section with the current steps.', 'none'),
+        turnEnd
+      ],
+      Implementer: [
+        session('a12-implementer'),
+        ...read(wt('acme-web', 12, 'README.md'), '8 lines', 1),
+        ...edit(wt('acme-web', 12, 'README.md'), 2),
+        ...commit('Tidy up the README', { 'README.md': '# acme-web\n\nThe Acme storefront: product pages, the cart and checkout.\n\n```\npnpm install\npnpm build\npnpm deploy\n```\n' }),
+        tick(0),
+        later(1),
+        usage(5 * 60, 9_000, 1_200),
+        handoff('Rewrote the deploy section.', 'none'),
+        turnEnd
+      ],
+      Reviewer: [
+        session('a12-reviewer'),
+        ...bash('git diff main...HEAD --stat', '1 file changed, 6 insertions(+), 9 deletions(-)'),
+        tick(0),
+        later(1),
+        usage(3 * 60, 7_000, 700),
+        handoff('Reviewed: the criterion holds.', 'none'),
         turnEnd
       ]
     },

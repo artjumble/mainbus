@@ -10,8 +10,8 @@ import { advance, capturer, checkSizes, encode, invoke, launchDemo, type Capture
 
 /**
  * `pnpm site:screenshots`: builds the fictional demo board with FakeRuntime, a temporary data home and two throwaway
- * repositories, tells its story once, and captures each scene for the marketing site in Light and Dark (and Night Owl
- * for the themes section), then encodes them into site/img. Never touches the user's data home, board or repositories.
+ * repositories, tells its story once, and captures each scene for the marketing site in the Light theme, then
+ * encodes them into site/img (and deletes the images it didn't make). Never touches the user's data home, board or repositories.
  */
 
 const MIN = 60_000
@@ -25,12 +25,12 @@ test('the marketing site screenshots, from the demo board', async () => {
     const script = path.join(tmp, 'demo-script.json')
     // The usage limit at the end resets two hours from now, as the banner will say.
     fs.writeFileSync(script, JSON.stringify(demoScript(Math.floor(Date.now() / 1000) + 2 * 60 * 60), null, 2))
-    // The engine's clock starts a little back: the time ticket's script moves it on about 18 minutes, and at the stuck
+    // The engine's clock starts a little back: the scripts of #1, #11 and #12 move it on about 45 minutes (the clock ends 3 ahead of real time), and at the stuck
     // check it must be a few minutes past the real time #5's folder was made, or the detector takes its files for still changing.
-    const launched = await launchDemo({ tmp, script, repos: [repos['acme-web'], repos['field-notes']], clockStart: new Date(Date.now() - 15 * MIN) })
+    const launched = await launchDemo({ tmp, script, repos: [repos['acme-web'], repos['field-notes']], clockStart: new Date(Date.now() - 42 * MIN) })
     app = launched.app
     const page = launched.page
-    shot = capturer(page, tmp)
+    shot = await capturer(page, tmp)
 
     // Both workspaces, acme-web in front.
     // Opened through the bridge, as the Add workspace dialog would once the folder is picked.
@@ -39,6 +39,8 @@ test('the marketing site screenshots, from the demo board', async () => {
     await invoke(page, 'workspace.open', repos['acme-web'])
     await page.getByRole('navigation', { name: 'Workspaces' }).waitFor()
     await invoke(page, 'settings.setMaxAgents', 10)
+    // A ticket reaching Done wakes the orchestrator for a review: the demo's orchestrator only plays its two scripted turns.
+    await invoke(page, 'settings.setReviewDone', { on: false })
     const workspaces = await invoke<Workspace[]>(page, 'workspace.list')
     expect(workspaces.map((w) => w.name).sort()).toEqual(['acme-web', 'field-notes'])
     const wsId = (key: WorkspaceKey): string => workspaces.find((w) => w.name === key)!.id
@@ -68,9 +70,11 @@ test('the marketing site screenshots, from the demo board', async () => {
       JSON.stringify((await invoke<{ events: unknown[] }>(page, 'thread.get', id(key))).events).includes(text)
     const until = (what: string, check: () => Promise<boolean>, timeout = 60_000) => expect.poll(check, { message: what, timeout }).toBe(true)
 
-    // 1. The time ticket runs alone, while its script moves the clock on, so its breakdown has real minutes in it.
-    await invoke(page, 'agent.start', id('acme-web#1'))
-    await until('#1 reaches Review', async () => (await ticketOf('acme-web#1')).state.column === 'review', 120_000)
+    // 1. The time tickets run alone, one after another, while their scripts move the clock on, so Insights has real minutes in it.
+    for (const key of ['acme-web#1', 'acme-web#11', 'acme-web#12']) {
+      await invoke(page, 'agent.start', id(key))
+      await until(`${key} reaches Review`, async () => (await ticketOf(key)).state.column === 'review', 120_000)
+    }
 
     // 2. The rest of the board: Done, a hold with a date.
     for (const key of ['acme-web#11', 'acme-web#12', 'field-notes#4']) await invoke(page, 'ticket.move', id(key), 'done')
@@ -104,8 +108,8 @@ test('the marketing site screenshots, from the demo board', async () => {
 
     // 5. The stuck agent: the detector's next checks find the same command failing, and the orchestrator is woken.
     await advance(app, 3 * MIN)
-    const redirect = panel.getByRole('group', { name: /^Proposal: Redirect the Implementer on #5/ })
-    await expect(redirect).toBeVisible({ timeout: 30_000 })
+    // The redirect is a card in the board's Needs you inbox; the panel points to it.
+    await expect(page.getByText('The orchestrator suggests telling it:')).toBeVisible({ timeout: 30_000 })
     // From here on the panel shows its latest: the redirect, not the drafts further up.
     const latest = panel.getByText('I’ve proposed one corrective message', { exact: false })
     shot.prepare = () => latest.evaluate((el) => el.scrollIntoView({ block: 'end' }))
@@ -114,25 +118,14 @@ test('the marketing site screenshots, from the demo board', async () => {
     await expect(page.locator('[data-stuck-evidence]').first()).toBeVisible()
     await shot('stuck-redirect')
 
-    // 6. The lineup: the Reviewer handed #2 back once, and is checking it again.
+    // 6. The lineup: the Reviewer handed #2 back once, and is checking it again. Its criteria are in the context pane.
     await openTicket(page, 'Retry failed payment webhooks')
     await expect(page.locator('[data-event="handoff"]').first()).toBeVisible()
     await shot('ticket-lineup')
 
-    // 7. A decision in the thread, and the panel's pointer to the board's Needs you inbox.
-    await openTicket(page, 'Format prices for each currency')
-    await expect(page.locator('[data-event="decision"]')).toBeVisible()
-    await expect(panel.getByText(/waiting in Needs you/)).toBeVisible()
-    await shot('decisions')
-
-    // 8. A permission card for the push, a hard stop.
-    await openTicket(page, 'Upgrade the payments SDK to v5')
-    await expect(page.getByRole('button', { name: /Allow once/ }).first()).toBeVisible()
-    await shot('permission-card')
-
-    // 9. Merge…: what it will do, shown on #1 in Review. Never confirmed: Cancel closes it.
+    // 7. Merge…: what it will do, shown on #1 in Review. Never confirmed: Cancel closes it.
     await openTicket(page, 'Show delivery estimates at checkout')
-    await page.getByRole('button', { name: 'Merge…' }).first().click()
+    await page.getByRole('button', { name: 'Merge into main' }).first().click()
     const mergeDialog = page.getByRole('dialog')
     await expect(mergeDialog).toBeVisible()
     await expect(mergeDialog.getByRole('button', { name: /^Merge/ }).first()).toBeEnabled({ timeout: 30_000 })
@@ -140,18 +133,51 @@ test('the marketing site screenshots, from the demo board', async () => {
     await mergeDialog.getByRole('button', { name: 'Cancel' }).click()
     await expect(mergeDialog).toBeHidden()
 
-    // 10. The investigation in field-notes.
+    // 8. The investigation in field-notes.
     await focus(page, 'field-notes')
     await openTicket(page, 'Why do offline edits go missing after sync?')
-    await expect(page.getByRole('button', { name: /Promote/ }).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Make a ticket from this report' }).first()).toBeVisible()
     await shot('investigate')
 
     await backToBoard(page)
     await focus(page, 'acme-web')
 
-    // 12. The hero: the whole board. And the same board in Night Owl for the themes section.
+    // 9. The hero: the whole board, with the Needs you inbox above its lanes.
+    // The suggested redirect is set aside, so the inbox holds the question and the push and the lanes show under it.
+    await page.getByRole('button', { name: 'Ignore' }).click()
+    await expect(page.getByText('The orchestrator suggests telling it:')).toBeHidden()
     await shot('board')
-    await shot('themes', ['night-owl'])
+    // The Needs you showcase crops this same shot: a question, and a push waiting for a yes.
+    await expect(page.getByRole('button', { name: /Allow once/ }).first()).toBeVisible()
+
+    // 10. The rail open with what each workspace is doing beside its tile: the pointer is on the rail while it is captured.
+    const rail = page.getByRole('navigation', { name: 'Workspaces' })
+    const scrollPanel = shot.prepare
+    shot.prepare = async () => {
+      await rail.getByRole('button', { name: /^field-notes/ }).hover()
+      await expect(rail).toHaveAttribute('data-expanded', 'true')
+      await expect(rail.locator('[data-rail-status]').first()).toBeVisible()
+      await scrollPanel?.()
+    }
+    await shot('workspaces')
+    shot.prepare = scrollPanel
+    await page.mouse.move(720, 4)
+    await expect(rail).toHaveAttribute('data-expanded', 'false')
+
+    // 11. Insights: the last week, for every workspace.
+    await rail.getByRole('button', { name: 'Insights' }).click()
+    await expect(page.getByRole('heading', { name: 'Insights', level: 2 })).toBeVisible()
+    await page.getByRole('tab', { name: 'acme-web' }).click()
+    await page.getByLabel('Tickets', { exact: true }).selectOption('dates')
+    await page.getByLabel('From', { exact: true }).fill(isoDay(-7))
+    await page.getByLabel('To', { exact: true }).fill(isoDay(0))
+    await expect(page.getByRole('region', { name: 'Where time goes' })).toBeVisible({ timeout: 60_000 })
+    await expect(page.getByRole('region', { name: 'Usage and cost' })).toBeVisible()
+    await page.mouse.move(720, 4)
+    await expect(rail).toHaveAttribute('data-expanded', 'false')
+    await shot('insights')
+    await page.getByRole('button', { name: '← Back to the board' }).click()
+    await expect(page.locator('[data-lane]').first()).toBeVisible()
 
     // 13. Last, the fleet's limits on the smaller board: room for one agent, so a new start is Queued, then the usage limit.
     await focus(page, 'field-notes')
@@ -171,7 +197,7 @@ test('the marketing site screenshots, from the demo board', async () => {
   }
 
   // Encoded only once the app is closed, from what was captured.
-  await encode(shot!.taken, { slug: 'board', theme: 'light' })
+  await encode(shot!.taken, 'board')
   checkSizes()
 })
 
@@ -199,6 +225,13 @@ async function backToBoard(page: Page): Promise<void> {
 
 function escape(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/** The date `days` from today, as the date inputs write it (YYYY-MM-DD, local). */
+function isoDay(days: number): string {
+  const d = new Date()
+  d.setDate(d.getDate() + days)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 /** `days` from today at `hour` o'clock, as ISO. */
