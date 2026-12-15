@@ -171,6 +171,9 @@ test('the marketing site screenshots, from the demo board', async () => {
     await page.getByLabel('Tickets', { exact: true }).selectOption('dates')
     await page.getByLabel('From', { exact: true }).fill(isoDay(-7))
     await page.getByLabel('To', { exact: true }).fill(isoDay(0))
+    // Filling leaves the field focused with a part of the date highlighted.
+    await page.getByLabel('To', { exact: true }).blur()
+    await expect(page.getByLabel('To', { exact: true })).not.toBeFocused()
     await expect(page.getByRole('region', { name: 'Where time goes' })).toBeVisible({ timeout: 60_000 })
     await expect(page.getByRole('region', { name: 'Usage and cost' })).toBeVisible()
     await page.mouse.move(720, 4)
