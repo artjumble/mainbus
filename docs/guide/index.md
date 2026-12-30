@@ -4,4 +4,37 @@ description: Mainbus is a local desktop app that runs Claude Code agents against
 
 # What Mainbus is
 
-Mainbus is a local desktop app for running AI coding agents against a ticket board. You write a ticket, and a lineup of Claude Code agents takes it from plan to reviewed branch. Mainbus records the work in a thread you can read, asks you before an agent does anything outside its lane, notices when an agent gets stuck, and stops at Review, where you can merge the branch yourself or have Mainbus merge it for you.
+Mainbus is a desktop app that runs Claude Code agents from a ticket board. You write a ticket that says what you want changed. One agent plans the change, a second writes it on its own git branch, and a third reviews it. You answer their questions along the way and decide whether to merge the result.
+
+It's for one person working on their own machine. The board, the agents' folders and the record of what they did are all on your computer, and the agents run through the Claude Code you already have installed and signed in to.
+
+![The board of a workspace called acme-web. A question and a permission request wait under Needs you, above the lanes Backlog, Ready, In progress and Review. The orchestrator panel is on the right.](./img/board.webp)
+
+## How a ticket travels
+
+1. **Backlog.** A new ticket lands here. Nothing happens to it until it's started.
+2. **Ready.** An optional queue for tickets you want done next.
+3. **In progress.** The agents work, one after the other: the Planner, the Implementer, then the Reviewer. If the Reviewer finds a problem, it sends the ticket back to be fixed.
+4. **Review.** The agents have finished. The ticket waits here for you to read the result and merge it.
+5. **Done.** You've finished with the ticket. It leaves the board, and a link under **Review** opens the finished ones.
+
+When an agent needs an answer or your permission, a card appears in **Needs you**, above the lanes. That agent waits until you respond. Agents on other tickets carry on.
+
+## What stays your decision
+
+- **What gets worked on.** Agents start on a ticket when you start it. If you'd rather have Mainbus start the tickets in Ready for you, turn on **Unattended** at the top of the board. It's off until you do.
+- **What you meant.** Agents are told to do what your ticket says and no more, and to ask you about anything beyond it.
+- **Commands.** Agents can read and edit files in the ticket's own folder. For most other things, such as running your tests, they need your permission, which you can give once or from then on. With **Unattended** on, Mainbus approves low-risk requests for you.
+- **Merging.** Mainbus merges a branch only when you confirm it.
+
+## What you need
+
+- A Windows PC (x64), a Mac with Apple silicon, or a Linux PC (x64)
+- Node.js 22 or later, Git, and Claude Code, signed in
+- A project in a folder on your computer. If it isn't a git repository yet, Mainbus can set that up.
+
+## Where to go next
+
+- [Install](./start/install.md) gets Mainbus running.
+- [Your first ticket](./start/first-ticket.md) takes one small change from ticket to merge.
+- [Core concepts](./start/concepts.md) explains the words you'll see in the app.

@@ -119,9 +119,9 @@ test('/docs reaches the docs home', async () => {
   await size(page, 1440)
   await open('/docs')
   expect(page.url()).toBe(`${base}/docs/`)
-  await page.locator('.VPSidebar a').first().click()
-  await expect(page).toHaveURL(`${base}${address(links[0]!)}`)
-  await expect(page.getByRole('heading', { level: 1, name: heading(links[0]!) })).toBeVisible()
+  await page.locator('.VPSidebar a').last().click()
+  await expect(page).toHaveURL(`${base}${address(links.at(-1)!)}`)
+  await expect(page.getByRole('heading', { level: 1, name: heading(links.at(-1)!) })).toBeVisible()
   expect((await page.request.get(page.url())).status()).toBe(200)
 })
 
