@@ -93,7 +93,7 @@ The Implementer merges the base branch into the ticket's branch, resolves any co
 
 **Only the Implementer works on an update, so no Reviewer checks how it resolved the conflicts.** Look at the change again before you merge.
 
-You can't update a ticket while an agent is working on it. If its run is paused or waiting for you, the update ends that run, and the rest of its roles don't run. The ticket then goes to **Review** even though its work isn't finished. To finish it, select **Start again**, which runs the whole lineup.
+You can't update a ticket while an agent is working on it. If its run is paused or waiting for you, the update ends that run, and the rest of its roles don't run. The ticket then goes to **Review** even though its work isn't finished. To finish it, select **Start again**, which runs the ticket's usual agents from the start.
 
 ## What moving to Done does
 
@@ -119,7 +119,7 @@ The app suggests asking the Implementer to commit them and then moving the ticke
 
 #### Discard the leftover changes
 
-**This can't be undone.** `git worktree list`, run in your project, shows where the ticket's folder is. Put its full path in place of `<ticket folder>`, and check the list that the first command prints before you run the others:
+**This can't be undone.** `git worktree list`, run in your project, shows where the ticket's folder is. The first folder in the list is your own project, so don't use that one. Put the ticket folder's full path in place of `<ticket folder>`, and check the list that the first command prints before you run the others. The first command should name the ticket's branch. If it doesn't, stop.
 
 ```sh
 git -C "<ticket folder>" status

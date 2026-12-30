@@ -42,7 +42,7 @@ Finished tickets are in **Done**. It isn't a lane: open it from the link under *
 
 The list above the lanes of what agents need from you, such as an answer to a question or permission to run a command. You can answer there or in the ticket itself, and you only need to do it once. [Answering agents](../tickets/answering.md) explains each kind of card.
 
-Tickets that failed aren't in the list. They stay in **In progress**, marked **Failed**.
+Tickets that failed aren't in the list. They stay in **In progress**, marked [**Failed**](../help/troubleshooting.md#a-ticket-says-failed).
 
 ## Branch and worktree
 

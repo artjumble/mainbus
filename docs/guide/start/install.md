@@ -53,7 +53,7 @@ Mainbus checks for three things when it starts. If one is missing, you see **Set
 | **Signed in to Claude Code** | Run `claude auth login` in a terminal. Mainbus never signs in for you. |
 | **Git installed** | [Install Git](https://git-scm.com/downloads), then restart Mainbus. |
 
-Fix what's missing, then select **Check again**. If Mainbus still doesn't find something you've just installed, quit it, open a new terminal and run `mainbus` there.
+Fix what's missing, then quit Mainbus, open a new terminal and run `mainbus` there. **Check again** repeats the checks, but Mainbus has to restart before it can use Claude Code. If a check still fails, or the app doesn't open at all, see [Troubleshooting](../help/troubleshooting.md#installing-and-starting).
 
 On Windows, Mainbus needs `claude.exe`. If your Claude Code came from npm and the first check fails, install it with the Windows installer on its setup page.
 

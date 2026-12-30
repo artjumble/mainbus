@@ -70,7 +70,7 @@ Credential files are recognized by name and place: `.env`, private keys, and fol
 
 - **What a script does.** `npm test`, `npm install` and `node build.js` look the same to the guard whatever is inside them. A script can push, read your credentials or change files anywhere you can.
 - **Secrets in environment variables.** Agents' commands and scripts can read most of the variables that Mainbus was started with. The guard notices some commands that list them all, but not every way of printing one.
-- **Some changes outside the ticket's folder.** The guard knows the common commands that write files. It takes others, such as unpacking an archive or running git on another folder, for a read or for work in the ticket's folder. **Unattended approves those, even when they change or discard files in your own copy of the project.**
+- **Some changes outside the ticket's folder.** The guard knows the common commands that write files. It takes others, including some commands that unpack an archive or run git on another folder, for a read or for work in the ticket's folder. **Unattended approves those, even when they change or discard files in your own copy of the project.**
 - **Commands it can't read.** Some commands, including many ordinary-looking ones, are written in a way the guard can't take apart. The card says **Runs a command Mainbus can't check**. For these, the guard still looks for a force push, but not for an ordinary push, a write outside the folder or a credential file. **Unattended approves them.** With it off, read them closely before you allow them.
 - **Risks that aren't in the table.** The guard looks for a fixed list of things. These aren't on it:
   - publishing a package, or merging a pull request with `gh`

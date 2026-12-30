@@ -33,10 +33,10 @@ The name comes from the "main bus" pattern in Factorio: one central line that fe
   - 30 minutes in one turn without a commit, a ticked criterion or a message from the agent, and any turn over 3 hours;
   - an agent process that has ended.
 
-  An agent that is still changing files, has declared a wait, or has a command still running within its timeout doesn't trip the no-progress or silence checks. Each stuck episode raises one alert rather than a stream of them. Recovery goes up a ladder:
+  An agent that is still changing files, has declared a wait, or has a command still running within its timeout doesn't trip the no-progress or silence checks. Each stuck episode raises one alert, and another if it goes on, rather than a stream of them. Recovery goes up a ladder:
   1. **Redirect:** one corrective message to the agent.
   2. **Replace:** a fresh agent for the same role, which starts from a generated summary of the previous run.
-  3. **Failed:** after two replacements, the ticket comes to you.
+  3. **Failed:** if the agent gets stuck again after two replacements, the ticket is marked Failed and comes to you.
 
   The orchestrator proposes each step as a card. The **Replace…** button in the ticket view offers a replacement at any time. The thread marks where the replacement took over, and **View previous run** opens the old run read-only.
 - **The orchestrator wakes itself.** It takes a turn without being asked when something needs a judgement call:
@@ -133,7 +133,7 @@ On top of that, a **guard** runs before the allow list and sends what it recogni
   - discarding uncommitted work with git, in whichever folder the command names;
   - commands the guard can't check. No rule can cover these. Only a force push is still looked for in them, so another hard stop inside one isn't seen.
 
-The guard recognizes particular commands, not every way of doing the same thing, and unattended mode approves what it doesn't recognize. For example, it takes unpacking an archive outside the ticket's folder for a read, and doesn't flag a folder-wide search that includes a `.env`, a command that prints one environment variable, an edit to the worktree's `.npmrc`, a changed git remote, or a command that moves another local branch.
+The guard recognizes particular commands, not every way of doing the same thing, and unattended mode approves what it doesn't recognize. For example, it takes some commands that unpack an archive outside the ticket's folder for a read, and doesn't flag a folder-wide search that includes a `.env`, a command that prints one environment variable, an edit to the worktree's `.npmrc`, a changed git remote, or a command that moves another local branch.
 
 The guard parses the command lines of the Bash and PowerShell tools, including chains, redirects, interpreters and cmd builtins, and it errs towards asking. It reads the command, not what a script does once it runs, and it isn't a sandbox: agents run as your user, with your access. A target it can't resolve, such as a path held in a variable, counts as outside. The guard was added after the first spike showed that the CLI's automatic permission mode would allow a force-push and file deletion outside the working folder when the prompt implied it.
 

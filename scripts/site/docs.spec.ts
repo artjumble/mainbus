@@ -139,6 +139,6 @@ test('search finds a page', async () => {
   await size(page, 1440)
   await open('/docs/')
   await page.getByRole('button', { name: 'Search' }).click()
-  await page.getByRole('searchbox').fill('Mainbus')
-  await expect(page.locator('.VPLocalSearchBox .result').first()).toBeVisible()
+  await page.getByRole('searchbox').fill('worktree')
+  await expect(page.locator('.VPLocalSearchBox .result').filter({ hasText: 'Core concepts' }).first()).toBeVisible()
 })

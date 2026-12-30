@@ -95,4 +95,4 @@ If your base branch has changed since the ticket started, the dialog may say tha
 
 ## Next
 
-[Core concepts](./concepts.md) explains the words you've met here, and a few you haven't. For your next ticket, read [Writing a good ticket](../tickets/writing.md).
+[Core concepts](./concepts.md) explains the words you've met here, and a few you haven't. For your next ticket, read [Writing a good ticket](../tickets/writing.md). If a ticket stops moving, see [Troubleshooting](../help/troubleshooting.md#agents-that-wait-stop-or-fail).

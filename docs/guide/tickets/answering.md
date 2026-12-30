@@ -18,7 +18,7 @@ The top line of a card shows its kind, the ticket, the role that's asking and ho
 
 Questions and permission requests are also in the ticket's **Conversation** tab. Answer in either place, once. **Needs you** shows only the workspace you have open.
 
-A ticket that failed needs you too, but gets no card here. Look for **Failed** on the ticket in **In progress**, and open it to see why.
+A ticket that failed needs you too, but gets no card here. Look for **Failed** on the ticket in **In progress**, and open it to see why. [Troubleshooting](../help/troubleshooting.md#a-ticket-says-failed) says what to do next.
 
 ## Answer a question
 
@@ -112,7 +112,7 @@ You can also write to the agent in the box at the bottom of the ticket's **Conve
 
 - **It stops.** After a question, it does nothing more until you answer. With a permission request, it's held at that command. Agents on other tickets carry on.
 - **It keeps its place.** Mainbus runs three agents at once unless you change **Agents running at once** in **Settings**. An agent waiting for you counts as one of them, so a few unanswered cards can hold up tickets that are queued. Answer them, or select **Later**, which frees the place.
-- **You get a notification** when a ticket starts to need you while Mainbus is hidden or behind another window.
+- **You get a notification** when a ticket starts to need you while Mainbus is hidden or behind another window. If you don't get any, see [Notifications don't appear](../help/troubleshooting.md#notifications-don-t-appear).
 
 If you close Mainbus, a question is still there when you open it again, and your answer starts the agent again. A permission request expires. The agent resumes the next time you open Mainbus, and may ask again.
 

@@ -41,3 +41,4 @@ When an agent needs an answer or your permission, a card appears in **Needs you*
 - [Core concepts](./start/concepts.md) explains the words you'll see in the app.
 - [Writing a good ticket](./tickets/writing.md), [Answering agents](./tickets/answering.md) and [Reviewing and merging](./tickets/review-and-merge.md) are for when you're up and running.
 - [Permissions and the guard](./safety/permissions.md) says what agents can do on your computer, and what to know before you turn on **Unattended**.
+- [Troubleshooting](./help/troubleshooting.md) is for when something doesn't work.

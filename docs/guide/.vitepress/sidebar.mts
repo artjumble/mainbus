@@ -22,4 +22,8 @@ export const sidebar: { text: string; items: { text: string; link: string }[] }[
     text: 'Safety and data',
     items: [{ text: 'Permissions and the guard', link: '/safety/permissions' }],
   },
+  {
+    text: 'Help',
+    items: [{ text: 'Troubleshooting', link: '/help/troubleshooting' }],
+  },
 ]
