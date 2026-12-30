@@ -7,7 +7,11 @@ outline: [2, 3]
 
 Find the heading that matches what you see. If nothing here fits, [report the problem](#report-a-problem).
 
-Some fixes ask you to quit Mainbus. Closing the window isn't always enough, because Mainbus can keep running without it. Select **Quit** in the menu of its tray icon. On a Mac, you can also quit from the Dock.
+Some fixes ask you to quit Mainbus. Closing the window isn't always enough, because Mainbus can keep running without it. Quitting stops any agents that are working, and they carry on when you open Mainbus again.
+
+- **Windows:** select **Quit** in the menu of the tray icon. The icon may be behind the **^** arrow on the taskbar.
+- **macOS:** quit from the Dock or the Mainbus menu.
+- **Linux:** select **Quit** in the menu of the tray icon. If you don't have one and closing the window only minimizes it, close it again from the taskbar or dock.
 
 ## Installing and starting
 
@@ -39,13 +43,17 @@ Claude Code is ready now, but it wasn't when Mainbus started. Quit Mainbus and r
 
 ### Antivirus software flags `Mainbus.exe`
 
-The Windows app isn't code-signed, so antivirus software may take it for a virus and block or remove it. Before it unpacks the app, the `mainbus` command checks that it's the one that was published.
+The Windows app isn't code-signed, so antivirus software may take it for a virus and block or remove it. If that happens while the app is being unpacked, `mainbus` may stop with a message that says "couldn't unpack" or "doesn't contain Mainbus.exe".
 
-1. Check that the flagged file is `%LOCALAPPDATA%\Mainbus\app\<version>\Mainbus.exe`. If it's anywhere else, don't allow it.
-2. In your antivirus software, restore or allow that one file. Your computer then runs it without that check, so do this only if you trust Mainbus. Leave the antivirus software on, and don't exclude the whole folder.
+Before it unpacks the app, the `mainbus` command checks that it's the one that was published.
+
+1. Check that the flagged file is `Mainbus.exe` in `%LOCALAPPDATA%\Mainbus\app\<version>`. While Mainbus is unpacking, the folder's name also ends in `.tmp-` and a number. If the file is anywhere else, don't allow it.
+2. In your antivirus software, restore or allow that one file. Your computer then runs it without that check, so do this only if you trust Mainbus. Leave the antivirus software on.
 3. Run `mainbus` again. It puts back any files that were removed.
 
-The path includes the version, so you may have to do this again after an update.
+**If the file was in a `.tmp-` folder,** allowing that path doesn't last, because the number changes each time. If your antivirus software can allow the file itself, wherever it is, do that. If it can only exclude folders, exclude `%LOCALAPPDATA%\Mainbus\app`, run `mainbus`, then remove the exclusion straight away. Until you do, nothing in that folder is checked. If `Mainbus.exe` is flagged again afterwards, allow that one file as in step 2.
+
+You may have to do this again after an update, because each version has its own folder.
 
 ### The app won't open on Linux
 
@@ -88,7 +96,7 @@ Your Claude account has reached its usage limit, so Mainbus paused every working
 
 Leave Mainbus open. The banner says when the agents resume, and they do it by themselves, in order. If Mainbus doesn't know when the limit resets, it tries again every 15 minutes. If your limit has already been raised or reset, select **Resume now**.
 
-With the default setting, closing the window now quits Mainbus, because no agent is working. The agents then resume when you next open it after the reset.
+With the default setting, closing the window now quits Mainbus, unless a ticket is **Queued**. If it quits, the agents resume when you next open it after the reset.
 
 "Close to the usage limit" means that agents already working carry on, and new ones wait for the reset.
 
@@ -101,7 +109,11 @@ Claude Code can't sign in any more, so Mainbus paused the working agents.
 
 The banner also suggests `claude setup-token`. That command only prints a token and doesn't sign you in, so use `claude auth login`.
 
-**If the banner comes straight back,** you may be using an API key or token set in an environment variable, such as `ANTHROPIC_API_KEY`. Claude Code counts that as signed in, but Mainbus doesn't pass it to agents. They need the sign-in that `claude auth login` saves.
+**If the banner comes straight back,** your Claude Code may get its access from environment variables. Claude Code counts that as signed in, but Mainbus doesn't pass these on to agents. They need the sign-in that `claude auth login` saves. Mainbus doesn't support:
+
+- an API key or token in a variable, such as `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`
+- Amazon Bedrock, Google Vertex AI or Microsoft Foundry
+- a gateway or other address set in `ANTHROPIC_BASE_URL`
 
 ### A ticket says **Looks stuck**
 
@@ -132,7 +144,13 @@ Mainbus gave up on the run. The ticket stays in **In progress**, and its branch 
 
 The folder was moved or deleted, or it's on a drive that isn't connected. Mainbus asks what to do in **Needs you** when it starts.
 
-**If you can get the folder back,** do that first, because it may hold changes that were never committed. Connect the drive or put the folder back, then select **Stop the run**, open the ticket and select **Start again**. Mainbus uses the folder that's there. Don't choose to recreate it, which fails when the folder exists.
+**If you can get the folder back,** do that first, because it may hold changes that were never committed.
+
+1. Connect the drive, or put the folder back where it was. Do this before you move other tickets to **Done**, because that can make git forget the folder.
+2. Select **Stop the run**. Don't choose to recreate the folder, which fails when it exists. The ticket goes back to **Ready**.
+3. Open the ticket and select **Start**. With **Unattended** on, Mainbus may start it for you. Either way, it uses the folder that's there.
+
+If it says the folder "already exists", git has forgotten it, but your files are still there. Move the folder somewhere else to keep them, then start the ticket again. Mainbus makes a new folder from the branch, and you can copy your changes into it.
 
 **If it's gone,** select **Recreate the folder from** the ticket's branch **and continue**. Everything committed on the branch comes back. **Changes that weren't committed are lost,** along with files that git ignores.
 
@@ -153,11 +171,13 @@ A program still has the folder open. Close any terminal, editor or development s
 
 ## Notifications don't appear
 
-Mainbus sends one when a ticket starts to need you or reaches **Review**, and only while its window is hidden or behind another. Another question on a ticket that already needs you doesn't send a second one, and neither does a **LOOKS STUCK** card.
+Mainbus sends one when a ticket starts to need you, which includes failing, or reaches **Review**, but only while its window is hidden or behind another. It also sends one when your Claude login expires, wherever the window is.
+
+Another question on a ticket that already needs you doesn't send a second one, and neither does a **LOOKS STUCK** card.
 
 If you should have had one:
 
-1. **Check that Mainbus was still running.** With the default setting, once the window is closed, Mainbus quits when no agent is working. That includes when they're all waiting for you. To change that, open **Settings**, select **Window and tray**, and under **When I close the window** choose the first option, which keeps Mainbus running.
+1. **Check that Mainbus was still running.** With the default setting, once the window is closed, Mainbus quits when no agent is working or queued. That includes when the only agents left are waiting for you. To change that, open **Settings**, select **Window and tray**, and under **When I close the window** choose the first option, which keeps Mainbus running.
 2. **Check your system's notification settings.** Notifications have to be allowed for Mainbus, and Do Not Disturb or Focus has to be off. On a Mac, allow them when macOS first asks, or later in **System Settings** under **Notifications**. On Linux, your desktop needs to support notifications.
 
 ## Report a problem

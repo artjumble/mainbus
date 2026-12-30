@@ -48,7 +48,7 @@ The strip at the top of the ticket shows whose turn it is. **Conversation** show
 
 ![A ticket about retrying failed payment webhooks. The strip shows that the Planner and Implementer have handed off and the Reviewer is working. Below it, the conversation shows the Reviewer sending the work back once, and the Implementer handing it over again.](../img/ticket-lineup.webp)
 
-You don't have to watch: go back to the board if you like. For your first ticket, keep the window open so you see when an agent needs you. If you do close it, Mainbus normally keeps running while an agent is working. Once the only agents left are waiting for you, it quits, and the work picks up when you next open it.
+You don't have to watch: go back to the board if you like. For your first ticket, keep the window open so you see when an agent needs you. If you do close it, Mainbus normally keeps running while an agent is working or queued. Once the only agents left are waiting for you, it quits, and the work picks up when you next open it.
 
 ## 4. Answer when an agent asks
 

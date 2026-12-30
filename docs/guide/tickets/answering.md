@@ -112,7 +112,7 @@ You can also write to the agent in the box at the bottom of the ticket's **Conve
 
 - **It stops.** After a question, it does nothing more until you answer. With a permission request, it's held at that command. Agents on other tickets carry on.
 - **It keeps its place.** Mainbus runs three agents at once unless you change **Agents running at once** in **Settings**. An agent waiting for you counts as one of them, so a few unanswered cards can hold up tickets that are queued. Answer them, or select **Later**, which frees the place.
-- **You get a notification** when a ticket starts to need you while Mainbus is hidden or behind another window. If you don't get any, see [Notifications don't appear](../help/troubleshooting.md#notifications-don-t-appear).
+- **You get a notification** when a ticket starts to need you, or reaches **Review**, while Mainbus is hidden or behind another window. You also get one when your Claude login expires, wherever the window is. If you don't get any, see [Notifications don't appear](../help/troubleshooting.md#notifications-don-t-appear).
 
 If you close Mainbus, a question is still there when you open it again, and your answer starts the agent again. A permission request expires. The agent resumes the next time you open Mainbus, and may ask again.
 
