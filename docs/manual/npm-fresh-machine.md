@@ -17,7 +17,7 @@ In the commands, `<version>` is the release under test, such as `0.1.0-next.0`.
 | # | Do | Expect |
 |---|---|---|
 | 1 | Install Node.js 22 or later and Git. Don't install Claude Code yet. | `node --version` and `git --version` work. |
-| 2 | Ubuntu 23.10 and later only: `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`. | |
+| 2 | Ubuntu 24.04, and any other release that restricts unprivileged user namespaces, only: `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`. | |
 | 3 | `npm i -g @artjumble/mainbus@<version>`, then `mainbus`. | It says it is unpacking `<version>` into the data home, the app opens, and the terminal and the app both say Claude Code is missing. |
 | 4 | Install Claude Code, run `claude auth login`, quit Mainbus from its tray icon and run `mainbus` again. | No setup hints, and nothing is unpacked again. |
 | 5 | Add a workspace for a throwaway Git repository, write a small ticket and drag it to Ready. | An agent starts, and the ticket reaches Review. |

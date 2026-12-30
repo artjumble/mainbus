@@ -25,7 +25,7 @@ When an agent needs an answer or your permission, a card appears in **Needs you*
 - **What gets worked on.** Agents start on a ticket when you start it. If you'd rather have Mainbus start the tickets in Ready for you, turn on **Unattended** at the top of the board. It's off until you do.
 - **What you meant.** Agents are told to do what your ticket says and no more, and to ask you about anything beyond it.
 - **Commands.** Agents can read, edit, move and delete files in the ticket's own folder without asking. For most other things, such as running your tests, they need your permission, which you can give once or, for many commands, from then on.
-- **How much Unattended may do.** With **Unattended** on, Mainbus also approves most requests for you, including installs and scripts. It still asks before an agent reads credential files. It asks before pushing or writing outside the ticket's folder too, unless you've always allowed that exact command.
+- **How much Unattended may do.** With **Unattended** on, Mainbus also approves most requests for you, including installs, scripts and commands it can't check. It still asks when it can see that a command would read a credential file. It also asks when it can see a push or a write outside the ticket's folder, unless you've always allowed that exact command. It can't see what a script does once it runs, so turn this on only for projects you trust.
 - **Merging.** Mainbus merges a branch only when you confirm it.
 
 ## What you need

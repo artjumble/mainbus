@@ -85,7 +85,9 @@ This starts a new run on the same branch, from the Planner on. The ticket comes 
 3. Read what the dialog says it will do, and leave **Move to Done afterwards** ticked.
 4. Select **Merge**.
 
-The change is now in your local branch. Mainbus doesn't push it, so push when you're ready. The ticket moves to **Done**, and its folder is removed. The ticket's branch is kept. If the folder has uncommitted changes, the merge still happens, but the ticket stays in **Review**. Have the changes committed, then move it to **Done** yourself.
+The change is now in your local branch. Mainbus doesn't push it, so push when you're ready. The ticket moves to **Done**, and its folder is removed. The ticket's branch is kept.
+
+If the ticket's folder still has uncommitted changes, the merge happens but the ticket stays in **Review**. Commit them in that folder (`git worktree list` shows where it is), then merge again. That brings them into your base branch and moves the ticket to **Done**.
 
 A few minutes later, you may see a suggestion for a follow-up ticket in the panel on the right. Nothing comes of it unless you confirm it.
 
