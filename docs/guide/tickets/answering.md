@@ -18,6 +18,8 @@ The top line of a card shows its kind, the ticket, the role that's asking and ho
 
 Questions and permission requests are also in the ticket's **Conversation** tab. Answer in either place, once. **Needs you** shows only the workspace you have open.
 
+A ticket that failed needs you too, but gets no card here. Look for **Failed** on the ticket in **In progress**, and open it to see why.
+
 ## Answer a question
 
 - **Select an answer** to send it straight away. If one is filled in with color, it's the one the agent recommends.
@@ -28,13 +30,14 @@ The agent gets your answer as its next message and carries on.
 
 ### Questions from Mainbus itself
 
-Mainbus asks some questions itself, when agents can't agree or can't go on. **Choose one of the buttons on these. A reply doesn't settle them, and the card stays.**
+Mainbus asks some questions itself, when agents can't agree or can't go on, or when a ticket's folder needs a decision. **Choose one of the buttons on these. A reply doesn't settle them, and the card stays.**
 
 | The card says | Your choices |
 |---|---|
 | A role **reports a problem** | **Keep going**, and the same agent carries on. If another role worked before it, you can also choose **Hand back to** that role, which gets the problem to fix. |
 | Two roles **have gone back and forth 3 times** | **Keep going** hands the work back again, and Mainbus asks again after three more. **Take over** stops the agents and puts the ticket in **Ready**. Its branch is kept. |
 | The **setup command** failed, or the ticket's **folder is missing** | The card explains each button. |
+| The ticket's folder **is no longer a git worktree** | Mainbus was moving the ticket to **Done**, but its folder still holds files. **Delete the folder and move to Done**, or **Keep it** and leave the ticket where it is. For a ticket in **Review**, this question is only in its **Conversation** tab. |
 
 To tell the agent how to solve a problem, use **Note to agent (optional)** in the **Conversation** tab. The note goes along with **Hand back to** or **Keep going**.
 
@@ -63,9 +66,11 @@ The rule is often wider than the command on the card. For most commands, it keep
 | `npx playwright test` | Only that exact command |
 | `git push origin my-branch` | Only that exact command |
 
-A rule like `npm run` has limits. When Mainbus can see that a command would push or write outside the ticket's folder, only a rule for that exact command covers it. No rule covers a force push or reading a credential file.
+Commands that run other code, such as `node`, `python`, `bash` and `pnpm exec`, also get a rule for only that exact command, as `npx` does.
 
-If the command chains several together, each one gets its own rule, and each one needs a rule to go through.
+**Mainbus checks the command, not what a script does once it runs.** A rule for `npm run` also allows a script that pushes, force pushes or reads your credentials. When Mainbus can see that the command itself pushes or writes outside the ticket's folder, only a rule for that exact command covers it. No rule covers a command that Mainbus can see is a force push or reads a credential file.
+
+If the command chains several together, each one usually gets its own rule, and a chain goes through only when every command in it is covered. If any part can only have an exact rule, such as `npx` or a push, the rule covers only that whole chain, exactly as written. The same goes for a command that uses a `$` variable or saves its output to a file.
 
 If the second word is an option, such as `-q`, the rule keeps only the first word. If the card says the agent wants to use a tool, rather than run a command, the rule covers every use of that tool.
 
@@ -95,11 +100,13 @@ The card leaves **Needs you** and comes back at 9:00 that morning, or when you n
 
 ## Answer with a message
 
-You can also write to the agent in the box at the bottom of the ticket's **Conversation** tab. What a message does depends on what's open:
+You can also write to the agent in the box at the bottom of the ticket's **Conversation** tab. What a message does depends on where the ticket is:
 
-- **A question from the agent:** your message answers it, as **Reply…** does. [Questions from Mainbus itself](#questions-from-mainbus-itself) still need one of their buttons.
-- **A permission request:** your message doesn't answer it. The agent stays where it is until you choose on the card.
-- **Nothing, and the agent is working:** it reads your message when its current turn ends.
+- **The agent asked a question:** your message answers it, as **Reply…** does. [Questions from Mainbus itself](#questions-from-mainbus-itself) still need one of their buttons.
+- **A permission request is open:** your message doesn't answer it. The agent stays where it is until you choose on the card.
+- **The agent is working:** it reads your message when its current turn ends.
+- **The agent is paused:** your message resumes it.
+- **No run is open,** because the ticket hasn't started, has failed or is in **Review**: your message starts a new run, and goes to the first agent only. To tell every agent something, [add it to your words](./writing.md#change-a-ticket-later) first.
 
 ## While an agent waits
 

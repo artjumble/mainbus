@@ -40,7 +40,9 @@ Finished tickets are in **Done**. It isn't a lane: open it from the link under *
 
 ## Needs you
 
-The list above the lanes of everything that waits for you, such as an agent's question or a request for permission. You can answer there or in the ticket itself, and you only need to do it once. [Answering agents](../tickets/answering.md) explains each kind of card.
+The list above the lanes of what agents need from you, such as an answer to a question or permission to run a command. You can answer there or in the ticket itself, and you only need to do it once. [Answering agents](../tickets/answering.md) explains each kind of card.
+
+Tickets that failed aren't in the list. They stay in **In progress**, marked **Failed**.
 
 ## Branch and worktree
 

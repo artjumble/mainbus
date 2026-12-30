@@ -32,9 +32,9 @@ The agents have to find out what "broken" means, and nobody can say when the che
 
 > **Title:** Accept discount codes typed in lowercase
 >
-> **In your words:** A customer who types a discount code in lowercase, like spring10, gets "This code isn't valid". SPRING10 works. Codes should work in any mix of capitals and lowercase, and with a space before or after. Don't change how the discount is calculated.
+> **In your words:** A customer who types a discount code in lowercase, like spring10, gets "This code isn't valid". SPRING10 works. Codes should work in any mix of capitals and lowercase, and with a space before or after. Don't change the codes we have stored, or how the discount is calculated.
 >
-> **Spec:** The check is in src/checkout/discount.ts. Codes are stored in capitals, and the marketing team's export depends on that, so change what the customer typed and not the stored codes.
+> **Spec:** The check is in src/checkout/discount.ts. Codes are stored in capitals, and the marketing team's export depends on that. Changing what the customer typed before it's compared would be enough.
 >
 > **Acceptance criteria:**
 > - spring10, Spring10 and SPRING10 with a space after it all give the same discount
@@ -45,8 +45,8 @@ What changed, and why it helps:
 
 - **The title names one result.** You can recognize it on the board, and the branch name says what's in it.
 - **Your words say what happens now and what should happen.** The example is something the agents can try before and after the change.
-- **They also say what to leave alone.** A limit in your words is one the Reviewer checks.
-- **The spec has a fact the code doesn't show.** Without it, changing the stored codes would look like a fair solution.
+- **They also say what to leave alone.** The Reviewer checks the change against your words, so the limits belong there and not in the spec.
+- **The spec has a fact the code doesn't show.** It explains why the stored codes have to stay as they are.
 - **Each criterion can be tried.** The second one protects something that works today.
 - **The tidying is gone.** It's separate work, so it belongs in its own ticket, with its own branch to review and merge.
 
@@ -54,9 +54,9 @@ What changed, and why it helps:
 
 Write each criterion as something you could try and answer yes or no. "Checkout is faster" can't be checked. "The checkout page makes one request for prices, not one per item" can.
 
-The Reviewer marks each criterion **Met**, **Partly** or **Not met**, with a short reason. You see them in the ticket's **Outcome** tab. Mainbus doesn't hold a ticket back because of a verdict, so read them before you merge.
+The Reviewer marks each criterion **Met**, **Partly** or **Not met**, with a short reason. An **Investigate** ticket has no Reviewer, so the Investigator marks its own report. You see the marks in the ticket's **Outcome** tab. Mainbus doesn't hold a ticket back because of a verdict, so read them before you merge or use the report.
 
-An agent that isn't the Reviewer can tick a criterion too, and a tick also shows as **Met**. If you leave the Reviewer out, **Met** means only that the agent that did the work said so.
+You can tick a criterion yourself in the **Brief** tab, and the other agents can tick them too. A tick shows as **Met** when nobody has marked the criterion. If you leave the Reviewer out, **Met** may mean only that the agent that did the work said so.
 
 You don't need a criterion for "the tests pass". The Reviewer is told to run the full test suite anyway, unless the change touches only documentation or similar text.
 
@@ -67,7 +67,7 @@ You don't need a criterion for "the tests pass". The Reviewer is told to run the
 - **Change** ends with a branch to merge. Choose it when you know what you want.
 - **Investigate** ends with a report. Choose it when you need an answer first, such as why checkout is slow on Mondays. Write the question in your words, and use the criteria for the points the report must answer.
 
-When the report is in, **Make a ticket from this report** turns it into a **Change** ticket in **Ready**. The new ticket has your words and the report, and a spec drafted from the report that you can edit first. The investigation moves to **Done**. If **Unattended** is on, Mainbus can start it from there.
+When the report is in, **Make a ticket from this report** turns it into a **Change** ticket in **Ready**. The new ticket has your words and the report, and a spec drafted from the report that you can edit first. If **Unattended** is on, Mainbus can start it from there. The investigation moves to **Done**.
 
 ## Add images
 
@@ -83,7 +83,7 @@ A **Change** ticket normally runs your workspace's whole lineup. For a ticket th
 |---|---|---|
 | **Full** | Every role | Most changes |
 | **Quick fix** | Everyone but the Planner | A small fix your ticket already spells out |
-| **Docs** | Only the Implementer | Documentation. No Reviewer checks it, so read the change closely yourself. |
+| **Docs** | Only the Implementer, on the Sonnet model at medium effort | Documentation. No Reviewer checks it, so read the change closely yourself. |
 
 For finer control, use **Run settings** before the ticket starts:
 
@@ -101,9 +101,11 @@ Open the ticket's **Brief** tab. Until the ticket is in **Done**, you can:
 
 - add to your words. What you wrote before stays as it is.
 - edit the spec
+- tick criteria
+- change what the ticket is **Blocked by**
 - add or remove images
 
-You can't edit the title, labels or criteria there. Ask the orchestrator to, while the ticket is in **Backlog**, **Ready** or **Review**.
+You can't edit the title, the labels or the text of the criteria there. Ask the orchestrator to, while the ticket is in **Backlog**, **Ready** or **Review**.
 
 An agent that's already working isn't told when you change your words or the spec. Agents that start later get the new version. To reach the one at work, [send it a message](./answering.md#answer-with-a-message) as well.
 
