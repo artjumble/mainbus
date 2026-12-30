@@ -10,6 +10,8 @@ export default defineConfig({
   cleanUrls: true,
   // Light only: no dark theme and no switch.
   appearance: false,
+  // The default code colors are below 4.5:1 for some words (orange and red on white).
+  markdown: { theme: 'github-light-high-contrast' },
   themeConfig: {
     search: { provider: 'local' },
     nav: [{ text: 'mainbus.app', link: 'https://mainbus.app/' }],

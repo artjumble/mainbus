@@ -1,0 +1,78 @@
+/*
+ * The guide in mainbus.app's look: the colors and font stacks of site/styles.css (keep them the same), set on the
+ * variables of VitePress's default theme. Light only, and no web fonts.
+ */
+
+:root {
+  color-scheme: light;
+
+  --display: 'Bahnschrift', 'DIN Alternate', 'Roboto Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --vp-font-family-base: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --vp-font-family-mono: ui-monospace, 'Cascadia Mono', 'Segoe UI Mono', Consolas, 'Liberation Mono', monospace;
+
+  /* Page, surface and lines. */
+  --vp-c-bg: #f7f9fc;
+  --vp-c-bg-alt: #ffffff;
+  --vp-c-bg-elv: #ffffff;
+  --vp-c-bg-soft: #ffffff;
+  --vp-c-border: #cdd8e6;
+  --vp-c-divider: #cdd8e6;
+  --vp-c-gutter: #cdd8e6;
+
+  /* Text and dim text. */
+  --vp-c-text-1: #011627;
+  --vp-c-text-2: #475a70;
+  --vp-c-text-3: #475a70;
+
+  /* Links. */
+  --vp-c-brand-1: #1d4bc4;
+  --vp-c-brand-2: #163a99;
+  --vp-c-brand-3: #1d4bc4;
+  --vp-c-brand-soft: rgb(29 75 196 / 0.1);
+
+  /* Buttons: the icon's orange. */
+  --vp-button-brand-bg: #c9370b;
+  --vp-button-brand-hover-bg: #a82e08;
+  --vp-button-brand-active-bg: #a82e08;
+
+  /* Darker than the default red, which is too faint for inline code in a danger or caution block. */
+  --vp-c-danger-1: #9f1f24;
+  --vp-c-caution-1: #9f1f24;
+
+  --vp-code-color: #011627;
+  --vp-code-bg: color-mix(in srgb, #cdd8e6 55%, transparent);
+  --vp-code-block-color: #011627;
+}
+
+:focus-visible {
+  outline: 3px solid var(--vp-c-brand-1);
+  outline-offset: 2px;
+}
+
+/* Headings and the site's name, set as on the marketing page. */
+.vp-doc h1,
+.vp-doc h2,
+.vp-doc h3,
+.VPNavBarTitle .title {
+  font-family: var(--display);
+  font-stretch: 87.5%;
+  font-weight: 600;
+}
+
+.VPNavBarTitle .title {
+  gap: 0.5rem;
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.VPNavBarTitle .title::before {
+  content: '';
+  width: 28px;
+  height: 28px;
+  background: url('../../../../site/favicon.svg') center / contain no-repeat;
+}
+
+/* A code block is white on the pale page, so it needs an edge. */
+.vp-doc div[class*='language-'] {
+  border: 1px solid var(--vp-c-divider);
+}

@@ -21,7 +21,7 @@
         "e2e": "pnpm run build && playwright test",
         "artboards:screenshots": "pnpm run build && playwright test -c e2e/artboards.config.ts",
         "site:screenshots": "pnpm run build && playwright test -c scripts/site/playwright.config.ts screenshots",
-        "site:check": "node scripts/site/checkLinks.mjs && playwright test -c scripts/site/playwright.config.ts site.spec",
+        "site:check": "node scripts/site/checkGuide.mjs && pnpm run docs:build && node scripts/site/checkLinks.mjs && playwright test -c scripts/site/playwright.config.ts site.spec docs.spec",
         "docs:install": "pnpm --dir docs/guide install --frozen-lockfile",
         "docs:dev": "pnpm --dir docs/guide dev",
         "docs:build": "pnpm --dir docs/guide build",
