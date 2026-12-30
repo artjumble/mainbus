@@ -121,17 +121,19 @@ Agents run in Claude Code's accept-edits mode inside the ticket's worktree. Read
 
 On top of that, a **guard** runs before the allow list and sends what it recognizes to a card even if a broad rule would match. Only a rule for that exact command, which **Always allow here** saves, lets it through:
 
-- **Hard stops,** which unattended mode never approves:
+- **Hard stops,** which unattended mode never approves when the guard recognizes them:
   - pushes. No rule can cover a force push;
-  - reading credential files or printing credentials, which no rule can cover either;
-  - writing or working outside the ticket's folder and its scratch folder;
-  - touching `~/.claude` or agent and git settings;
+  - reading a credential file by name, or listing the environment with a command such as `env`, which no rule can cover either;
+  - writing outside the ticket's folder and its scratch folder with a file tool or a common file command, or changing to a folder outside them;
+  - touching `~/.claude`, or writing to agent and git settings such as `.claude`, `.git` and `.husky`;
   - force-deleting other branches, renaming branches, dropping stashes, pruning git objects;
-  - changing git or npm config.
+  - `git config` and `npm config` changes.
 - **Other reasons,** which unattended mode approves on its own, as it does everything the guard doesn't flag, such as installs and scripts:
   - reads outside the ticket's folder;
-  - discarding work inside the ticket's own worktree;
+  - discarding uncommitted work with git, in whichever folder the command names;
   - commands the guard can't check. No rule can cover these. Only a force push is still looked for in them, so another hard stop inside one isn't seen.
+
+The guard recognizes particular commands, not every way of doing the same thing, and unattended mode approves what it doesn't recognize. For example, it takes unpacking an archive outside the ticket's folder for a read, and doesn't flag a folder-wide search that includes a `.env`, a command that prints one environment variable, an edit to the worktree's `.npmrc`, a changed git remote, or a command that moves another local branch.
 
 The guard parses the command lines of the Bash and PowerShell tools, including chains, redirects, interpreters and cmd builtins, and it errs towards asking. It reads the command, not what a script does once it runs, and it isn't a sandbox: agents run as your user, with your access. A target it can't resolve, such as a path held in a variable, counts as outside. The guard was added after the first spike showed that the CLI's automatic permission mode would allow a force-push and file deletion outside the working folder when the prompt implied it.
 

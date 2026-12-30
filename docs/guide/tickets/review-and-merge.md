@@ -86,14 +86,14 @@ While a ticket is open, its base branch can move on. Mainbus checks every few mi
 
 To update it:
 
-1. Select **Update from main**, on the ticket or in its **More** menu.
-2. Read the dialog, then confirm with **Update from main**.
+1. Select **Update from main**, on the ticket or in its **More** menu. The button names your base branch, and appears once Mainbus has seen that the ticket is behind.
+2. Read the dialog, then confirm with **Update from main**. This button always says **main**.
 
 The Implementer merges the base branch into the ticket's branch, resolves any conflicts, runs the related tests and commits. It may ask you for permission on the way. The ticket then comes back to **Review**, and its pull request is updated if you use them.
 
 **Only the Implementer works on an update, so no Reviewer checks how it resolved the conflicts.** Look at the change again before you merge.
 
-You can't update a ticket while an agent is working on it. If its run is paused or waiting for you, the update ends that run.
+You can't update a ticket while an agent is working on it. If its run is paused or waiting for you, the update ends that run, and the rest of its roles don't run. The ticket then goes to **Review** even though its work isn't finished. To finish it, select **Start again**, which runs the whole lineup.
 
 ## What moving to Done does
 
@@ -101,17 +101,33 @@ You can't update a ticket while an agent is working on it. If its run is paused 
 
 - The ticket's folder is removed, along with the scratch folder its agents used.
 - **Files that git ignores go with it,** such as a `.env` or a local database you made there. Copy out anything you want to keep.
-- The branch stays in your repository. Delete it with `git branch -d` when you no longer need it.
+- The branch stays in your repository. Delete it with `git branch -d` when you no longer need it. Git refuses if it can't see that the branch was merged, as after a squash merge. `git branch -D` deletes it anyway, along with any commits that are only there.
 
-Untick it to keep the folder for now. When you've finished, select **More**, then **Move to…** and **Done**. The same steps close a ticket that you don't want to merge.
+Untick it to keep the folder for now. When you've finished, select **More**, then **Move to…** and **Done**.
+
+Moving a ticket to **Done** this way counts as finishing it, so tickets that were blocked by it can start. **To close a ticket that you don't want to merge,** select **More**, then **Delete…** and **Move to Done as Won't do**. Despite the menu's name, this keeps the ticket and its branch. Tickets that are blocked by it stay blocked, unless you choose otherwise in the dialog. The ticket's folder is removed here too, and changes that aren't committed have to be committed or discarded first.
 
 ### If the ticket stays in Review
 
 If the folder has changes that aren't committed, the merge happens without them and the ticket stays in **Review**. Look at them in the ticket's folder:
 
-- **If you don't need them,** discard them, then move the ticket to **Done**.
+- **If you don't need them,** [discard them](#discard-the-leftover-changes), then move the ticket to **Done**.
 - **If you need them and merged without a pull request,** commit them there, then merge again.
 - **If you need them and merged a pull request,** copy them somewhere else first, then discard them and move the ticket to **Done**.
+
+The app suggests asking the Implementer to commit them and then moving the ticket to **Done**. That keeps them on the ticket's branch, but **they don't reach your base branch**.
+
+#### Discard the leftover changes
+
+**This can't be undone.** `git worktree list`, run in your project, shows where the ticket's folder is. Put its full path in place of `<ticket folder>`, and check the list that the first command prints before you run the others:
+
+```sh
+git -C "<ticket folder>" status
+git -C "<ticket folder>" reset --hard
+git -C "<ticket folder>" clean -fd
+```
+
+The second command undoes changes to files that git tracks, and the third deletes new files.
 
 ## When Mainbus won't merge
 

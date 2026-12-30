@@ -50,7 +50,7 @@ Every ticket that agents work on gets its own git branch, named like `mainbus/12
 
 The agents work on it in a *worktree*, a separate folder where git has checked out that branch. This lets several tickets be worked on at once without touching the files you have open. The worktree starts with only what's committed in git, so files such as `.env` and installed packages aren't in it.
 
-When a ticket moves to **Done**, Mainbus removes the worktree and keeps the branch. If the worktree has changes that aren't committed, the ticket can't move to **Done** until they are.
+When a ticket moves to **Done**, Mainbus removes the worktree and keeps the branch. If the worktree has changes that aren't committed, the ticket can't move to **Done** until they're committed or discarded.
 
 ## Role
 
