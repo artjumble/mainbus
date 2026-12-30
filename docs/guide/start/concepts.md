@@ -21,6 +21,8 @@ There are two kinds:
 - **Change** ends with a branch to merge. This is the usual kind.
 - **Investigate** ends with a written report. Use it when you want an answer, not a code change.
 
+[Writing a good ticket](../tickets/writing.md) covers what to put in one.
+
 A ticket can also be yours to do. Choose **Me** under **Who does it**, and no agent works on it.
 
 ## Lanes
@@ -38,7 +40,7 @@ Finished tickets are in **Done**. It isn't a lane: open it from the link under *
 
 ## Needs you
 
-The list above the lanes of everything that waits for you, such as an agent's question or a request for permission. You can answer there or in the ticket itself, and you only need to do it once.
+The list above the lanes of everything that waits for you, such as an agent's question or a request for permission. You can answer there or in the ticket itself, and you only need to do it once. [Answering agents](../tickets/answering.md) explains each kind of card.
 
 ## Branch and worktree
 
@@ -76,4 +78,4 @@ A role can also hand the ticket back, as the Reviewer does when it finds a probl
 
 An assistant in the panel beside the board that sees all your workspaces. Ask it how things are going, or have it turn a rough idea into tickets.
 
-It can add tickets to **Backlog**, edit tickets that haven't started, and reorder **Backlog** and **Ready**. For anything more, such as starting an agent or merging, it shows you a proposal, and nothing happens until you confirm it. It can't edit your files.
+It can add tickets to **Backlog**, edit tickets in **Backlog**, **Ready** or **Review**, and reorder **Backlog** and **Ready**. For anything more, such as starting an agent or merging, it shows you a proposal, and nothing happens until you confirm it. It can't edit your files.

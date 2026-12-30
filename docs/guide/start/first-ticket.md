@@ -28,7 +28,7 @@ You now have an empty board. The project on it is called a *workspace*.
 1. Select **New ticket**.
 2. Give it a **Title**.
 3. Under **In your words**, say what you want and how you'll know it's right. Every agent on the ticket reads this, and the last one reviews the work against it.
-4. Leave the rest as it is.
+4. Leave the rest as it is. [Writing a good ticket](../tickets/writing.md) covers it when you need it.
 
 ![The New ticket dialog. The title is Show when a product is out of stock. In your words says that people only find out at checkout that something is sold out, and asks for the product page to say so.](../img/guide-new-ticket.webp)
 
@@ -57,7 +57,7 @@ When an agent needs you, a card appears in **Needs you** at the top of the board
 - **A question** comes with answers to choose from. Select one, or select **Reply…** to write your own and then **Send**.
 - **A permission request** shows the command the agent wants to run. **Allow once** allows it this time. **Always allow here** also allows commands like it in this workspace from now on, which suits things such as your test command. It isn't offered for every request. **Deny** refuses it.
 
-The agent carries on as soon as you respond.
+The agent carries on as soon as you respond. [Answering agents](../tickets/answering.md) says more about each choice, including how much **Always allow here** covers.
 
 The ticket's folder starts with only the files in git, so installed packages aren't in it. If your project needs an install step, expect the Implementer to ask to run it.
 
@@ -95,4 +95,4 @@ If your base branch has changed since the ticket started, the dialog may say tha
 
 ## Next
 
-[Core concepts](./concepts.md) explains the words you've met here, and a few you haven't.
+[Core concepts](./concepts.md) explains the words you've met here, and a few you haven't. For your next ticket, read [Writing a good ticket](../tickets/writing.md).

@@ -10,4 +10,11 @@ export const sidebar: { text: string; items: { text: string; link: string }[] }[
       { text: 'Core concepts', link: '/start/concepts' },
     ],
   },
+  {
+    text: 'Working with tickets',
+    items: [
+      { text: 'Writing a good ticket', link: '/tickets/writing' },
+      { text: 'Answering agents', link: '/tickets/answering' },
+    ],
+  },
 ]

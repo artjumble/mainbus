@@ -76,3 +76,8 @@
 .vp-doc div[class*='language-'] {
   border: 1px solid var(--vp-c-divider);
 }
+
+/* A quoted ticket has several paragraphs; the default theme sets them with no space between. */
+.vp-doc blockquote > p + p {
+  margin-top: 12px;
+}

@@ -39,3 +39,4 @@ When an agent needs an answer or your permission, a card appears in **Needs you*
 - [Install](./start/install.md) gets Mainbus running.
 - [Your first ticket](./start/first-ticket.md) takes one small change from ticket to merge.
 - [Core concepts](./start/concepts.md) explains the words you'll see in the app.
+- [Writing a good ticket](./tickets/writing.md) and [Answering agents](./tickets/answering.md) are for when you're up and running.
