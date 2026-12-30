@@ -12,6 +12,8 @@ export const root = path.resolve(import.meta.dirname, '..', '..')
 export const RAW = path.join(root, 'test-results', 'site-shots')
 /** Where the site's images go. */
 export const IMG = path.join(root, 'site', 'img')
+/** Where the user guide's images go. */
+export const GUIDE_IMG = path.join(root, 'docs', 'guide', 'img')
 
 /** Every screenshot is taken at this size in CSS pixels, at 2 device pixels per CSS pixel. */
 export const SIZE = { width: 1440, height: 900 }
@@ -159,9 +161,17 @@ async function scan(page: Page, needles: { text: string[]; words: string[] }, sl
   if (found.length > 0) throw new Error(`The ${slug} screenshot would show private text (${found.length} match${found.length === 1 ? '' : 'es'}); nothing was saved.`)
 }
 
+/** A part of the page, in CSS pixels. */
+export interface Clip {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 export interface Capturer {
-  /** Captures the window in the Light theme, masked and scanned. */
-  (slug: string): Promise<void>
+  /** Captures the window, or the part of it `clip` returns, in the Light theme, masked and scanned. */
+  (slug: string, clip?: () => Promise<Clip>): Promise<void>
   /** Every slug captured. */
   readonly taken: string[]
   /** Run before each capture, after the theme is drawn: to scroll or hover something, say. */
@@ -175,13 +185,13 @@ export async function capturer(page: Page, tmp: string): Promise<Capturer> {
   fs.mkdirSync(RAW, { recursive: true })
   // The site is light only: the app is set to Light once, so the system's setting can't change what is captured.
   await useTheme(page, 'light')
-  const capture = async (slug: string): Promise<void> => {
+  const capture = async (slug: string, clip?: () => Promise<Clip>): Promise<void> => {
     await shot.prepare?.()
     // Let the recently-changed outline and any toast settle.
     await page.waitForTimeout(1500)
     await mask(page, pairs)
     await scan(page, needles, slug)
-    await page.screenshot({ path: path.join(RAW, `${slug}.png`) })
+    await page.screenshot({ path: path.join(RAW, `${slug}.png`), ...(clip ? { clip: await clip() } : {}) })
     taken.push(slug)
   }
   const shot: Capturer = Object.assign(capture, { taken, prepare: null })
@@ -207,25 +217,23 @@ export function webpSize(b: Buffer): { width: number; height: number } {
 
 const isWebp = (b: Buffer): boolean => b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP'
 
-/** Per-file and total limits for the site's images. */
+/** Per-file limit for the site's and the guide's images, and the total limit for the site's. */
 export const MAX_WEBP_BYTES = 500 * 1024
 export const MAX_TOTAL_BYTES = 12 * 1024 * 1024
 
-/**
- * Encodes the raw captures into site/img in a hidden window (Chromium's own encoders, so no new dependency): for each
- * slug a 2× and a 1× WebP and a 1× PNG fallback, and og.png from the hero. Afterwards it deletes every other image in
- * site/img, so a re-run leaves exactly what it made.
- */
-export async function encode(taken: string[], og: string): Promise<string[]> {
-  fs.mkdirSync(IMG, { recursive: true })
+type Output = { width: number; height: number; type: string; quality?: number; crop?: { width: number; height: number } }
+/** Converts one PNG to another size and type. */
+type Convert = (png: Buffer, out: Output) => Promise<Buffer>
+
+/** Runs `use` with a converter in a hidden window (Chromium's own encoders, so no new dependency). */
+async function withConverter(use: (convert: Convert) => Promise<void>): Promise<void> {
   const env: Record<string, string> = {}
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v
   delete env['ELECTRON_RUN_AS_NODE']
   const viewer = await electron.launch({ args: [path.join(import.meta.dirname, 'viewer.cjs')], env })
-  const written: string[] = []
   try {
     const page = await viewer.firstWindow()
-    const run = (png: Buffer, out: { width: number; height: number; type: string; quality?: number; crop?: { width: number; height: number } }): Promise<Buffer> =>
+    await use((png, out) =>
       page
         .evaluate(
           async ([b64, o]) => {
@@ -245,6 +253,34 @@ export async function encode(taken: string[], og: string): Promise<string[]> {
           [png.toString('base64'), out] as const
         )
         .then((b64) => Buffer.from(b64, 'base64'))
+    )
+  } finally {
+    await viewer.close().catch(() => {})
+  }
+}
+
+/** The raw capture of `slug` as a WebP at its full size. */
+async function fullWebp(convert: Convert, slug: string): Promise<Buffer> {
+  const file = path.join(RAW, `${slug}.png`)
+  const { width, height } = pngSize(file)
+  const data = await convert(fs.readFileSync(file), { width, height, type: 'image/webp', quality: 0.82 })
+  if (!isWebp(data)) throw new Error(`This Electron can't encode WebP: ${slug} came back as something else`)
+  return data
+}
+
+/** Whatever a run didn't write is old: other themes, scenes that are gone. */
+function removeOthers(dir: string, written: string[]): void {
+  for (const f of fs.readdirSync(dir)) if (/\.(webp|png)$/.test(f) && !written.includes(f)) fs.rmSync(path.join(dir, f))
+}
+
+/**
+ * Encodes the raw captures into site/img: for each slug a 2× and a 1× WebP and a 1× PNG fallback, and og.png from the
+ * hero. Afterwards it deletes every other image in site/img, so a re-run leaves exactly what it made.
+ */
+export async function encode(taken: string[], og: string): Promise<string[]> {
+  fs.mkdirSync(IMG, { recursive: true })
+  const written: string[] = []
+  await withConverter(async (convert) => {
     const save = (name: string, data: Buffer): void => {
       fs.writeFileSync(path.join(IMG, name), data)
       written.push(name)
@@ -253,38 +289,58 @@ export async function encode(taken: string[], og: string): Promise<string[]> {
       const file = path.join(RAW, `${slug}.png`)
       const raw = fs.readFileSync(file)
       const { width, height } = pngSize(file)
-      const full = await run(raw, { width, height, type: 'image/webp', quality: 0.82 })
-      const half = await run(raw, { width: width / 2, height: height / 2, type: 'image/webp', quality: 0.85 })
-      for (const b of [full, half]) if (!isWebp(b)) throw new Error(`This Electron can't encode WebP: ${slug} came back as something else`)
+      const full = await fullWebp(convert, slug)
+      const half = await convert(raw, { width: width / 2, height: height / 2, type: 'image/webp', quality: 0.85 })
+      if (!isWebp(half)) throw new Error(`This Electron can't encode WebP: ${slug} came back as something else`)
       save(`${slug}.webp`, full)
       save(`${slug}-${width / 2}.webp`, half)
-      save(`${slug}.png`, await run(raw, { width: width / 2, height: height / 2, type: 'image/png' }))
+      save(`${slug}.png`, await convert(raw, { width: width / 2, height: height / 2, type: 'image/png' }))
     }
     // The social card: the top of the hero at 1200×630.
     const heroFile = path.join(RAW, `${og}.png`)
     const { width } = pngSize(heroFile)
-    save('og.png', await run(fs.readFileSync(heroFile), { width: 1200, height: 630, type: 'image/png', crop: { width, height: Math.round((width * 630) / 1200) } }))
-  } finally {
-    await viewer.close().catch(() => {})
-  }
-  // Whatever this run didn't write is old: other themes, scenes that are gone.
-  for (const f of fs.readdirSync(IMG)) if (/\.(webp|png)$/.test(f) && !written.includes(f)) fs.rmSync(path.join(IMG, f))
+    save('og.png', await convert(fs.readFileSync(heroFile), { width: 1200, height: 630, type: 'image/png', crop: { width, height: Math.round((width * 630) / 1200) } }))
+  })
+  removeOthers(IMG, written)
   return written
 }
 
-/** Prints each image's size and fails when a WebP or the whole folder is over its limit. */
-export function checkSizes(): void {
-  const files = fs.readdirSync(IMG).filter((f) => /\.(webp|png)$/.test(f)).sort()
+/**
+ * Encodes the raw captures of `slugs` into docs/guide/img as 2× WebPs, and deletes every other image there.
+ */
+export async function encodeGuide(slugs: string[]): Promise<string[]> {
+  fs.mkdirSync(GUIDE_IMG, { recursive: true })
+  const written: string[] = []
+  await withConverter(async (convert) => {
+    for (const slug of slugs) {
+      fs.writeFileSync(path.join(GUIDE_IMG, `${slug}.webp`), await fullWebp(convert, slug))
+      written.push(`${slug}.webp`)
+    }
+  })
+  removeOthers(GUIDE_IMG, written)
+  return written
+}
+
+/** Prints each image's size under `dir` and returns the total and the WebPs over the per-file limit. */
+function listSizes(dir: string): { total: number; over: string[] } {
+  const files = fs.readdirSync(dir).filter((f) => /\.(webp|png)$/.test(f)).sort()
   let total = 0
-  const rows: string[] = []
+  const rows: string[] = [path.relative(root, dir)]
   const over: string[] = []
   for (const f of files) {
-    const bytes = fs.statSync(path.join(IMG, f)).size
+    const bytes = fs.statSync(path.join(dir, f)).size
     total += bytes
     rows.push(`${f.padEnd(40)} ${(bytes / 1024).toFixed(0).padStart(6)} KB`)
     if (f.endsWith('.webp') && bytes > MAX_WEBP_BYTES) over.push(f)
   }
   console.log([...rows, `${'total'.padEnd(40)} ${(total / 1024).toFixed(0).padStart(6)} KB`].join('\n'))
+  return { total, over }
+}
+
+/** Prints each image's size and fails when a WebP, or site/img as a whole, is over its limit. */
+export function checkSizes(): void {
+  const site = listSizes(IMG)
+  const over = [...site.over, ...listSizes(GUIDE_IMG).over]
   if (over.length > 0) throw new Error(`Over ${MAX_WEBP_BYTES / 1024} KB: ${over.join(', ')}`)
-  if (total > MAX_TOTAL_BYTES) throw new Error(`site/img is ${(total / 1024 / 1024).toFixed(1)} MB, over ${MAX_TOTAL_BYTES / 1024 / 1024} MB`)
+  if (site.total > MAX_TOTAL_BYTES) throw new Error(`site/img is ${(site.total / 1024 / 1024).toFixed(1)} MB, over ${MAX_TOTAL_BYTES / 1024 / 1024} MB`)
 }

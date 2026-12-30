@@ -580,6 +580,14 @@ export function demoScript(resetsAt: number): FakeScriptFile {
         say('Pushing the branch so CI can run the payment sandbox tests.'),
         { requestPermission: { toolName: 'Bash', input: { command: `git push origin ${branchName(4, ticket('acme-web', 4).title)}` }, toolUseId: 'demo-push' } },
         wait
+      ],
+      // Played only when the usage limit is lifted, after the last marketing scene: the guide's Permissions page lists these.
+      'Implementer resumed': [
+        { requestPermission: { toolName: 'Bash', input: { command: `git push origin ${branchName(4, ticket('acme-web', 4).title)}` }, toolUseId: 'demo-push-again' } },
+        { requestPermission: { toolName: 'Bash', input: { command: 'pnpm build' }, toolUseId: 'demo-build' } },
+        { requestPermission: { toolName: 'Bash', input: { command: 'pnpm exec playwright test' }, toolUseId: 'demo-e2e' } },
+        { requestPermission: { toolName: 'WebFetch', input: { url: 'https://docs.example.com/payments/v5' }, toolUseId: 'demo-docs' } },
+        wait
       ]
     },
     'acme-web#5': {

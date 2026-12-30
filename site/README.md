@@ -29,9 +29,10 @@ This builds the app, then runs it with the scripted fake runtime (FakeRuntime), 
 - It never opens your own board, data home or repositories, and calls no model.
 - Before every capture, the temporary folder's paths are shown as `C:\Users\demo\...`, and the run fails if the page still shows this machine's home folder, user name, computer name, git identity or temporary folder.
 - Each scene is saved as `<scene>.webp` (2×) and `<scene>-1440.webp` (1×), with a 1× PNG fallback `<scene>.png`, plus `img/og.png` (1200×630) for social cards. A run deletes every other image in `img/`, so old scenes and themes don't linger. The raw captures are in `test-results/site-shots/`.
+- The user guide's pictures, in `docs/guide/img/`, come from the same run, as 2× WebPs: `board`, `ticket-lineup` and `merge`, and the `guide-` scenes, which are only the guide's. A run deletes every other image there too.
 - The run fails if a WebP is over 500 KB or `img/` is over 12 MB, and prints every file's size.
 
-Run it again when the app changes, check the pictures, and commit `site/img/`.
+Run it again when the app changes, check the pictures, and commit `site/img/` and `docs/guide/img/`.
 
 ## Checks
 

@@ -2,16 +2,17 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import type { BoardTicket } from '../../src/shared/api'
 import type { Decision, Workspace } from '../../src/shared/domain'
 import { demoScript, makeDemoRepos, TICKETS, type WorkspaceKey } from './demoSeed'
-import { advance, capturer, checkSizes, encode, invoke, launchDemo, type Capturer } from './shots'
+import { advance, capturer, checkSizes, encode, encodeGuide, invoke, launchDemo, type Capturer, type Clip } from './shots'
 
 /**
  * `pnpm site:screenshots`: builds the fictional demo board with FakeRuntime, a temporary data home and two throwaway
  * repositories, tells its story once, and captures each scene for the marketing site in the Light theme, then
- * encodes them into site/img (and deletes the images it didn't make). Never touches the user's data home, board or repositories.
+ * encodes them into site/img (and deletes the images it didn't make). The user guide's pictures go into docs/guide/img:
+ * three of those scenes, and the `guide-` ones, which are only for the guide. Never touches the user's data home, board or repositories.
  */
 
 const MIN = 60_000
@@ -164,6 +165,30 @@ test('the marketing site screenshots, from the demo board', async () => {
     await page.mouse.move(720, 4)
     await expect(rail).toHaveAttribute('data-expanded', 'false')
 
+    // For the guide: the inbox with the question and the push, without the empty grid column beside them.
+    const blur = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    await blur()
+    await shot('guide-needs-you', async () => {
+      const band = await boxOf(page.locator('[data-needs-you-band]'))
+      const cards = await Promise.all((await page.locator('[data-needs-card]').all()).map(boxOf))
+      expect(cards).toHaveLength(2)
+      return pad({ ...band, width: Math.max(...cards.map((c) => c.x + c.width)) - band.x }, 12)
+    })
+
+    // For the guide: the New ticket dialog, filled in. Closed without creating the ticket.
+    await page.getByRole('button', { name: 'New ticket', exact: true }).click()
+    const newTicket = page.getByRole('dialog', { name: 'New ticket in acme-web' })
+    await newTicket.getByRole('textbox', { name: 'Title' }).fill('Show when a product is out of stock')
+    await newTicket
+      .getByRole('textbox', { name: 'In your words' })
+      .fill('People add things to the cart and only find out at checkout that they’re sold out. Say so on the product page, and don’t let them add it.')
+    await blur()
+    await square(newTicket)
+    await shot('guide-new-ticket', () => boxOf(newTicket))
+    await page.keyboard.press('Escape')
+    await expect(newTicket).toBeHidden()
+    expect((await board('acme-web')).length).toBe(TICKETS['acme-web'].length)
+
     // 11. Insights: the last week, for every workspace.
     await rail.getByRole('button', { name: 'Insights' }).click()
     await expect(page.getByRole('heading', { name: 'Insights', level: 2 })).toBeVisible()
@@ -190,6 +215,32 @@ test('the marketing site screenshots, from the demo board', async () => {
     await invoke(page, 'agent.send', id('field-notes#2'), 'Go ahead with the plan.')
     await expect(page.getByText(/Usage limit reached/).first()).toBeVisible({ timeout: 30_000 })
     await shot('usage-cap')
+
+    // For the guide: the Permissions page, with a few rules. Every marketing scene is taken, so the usage limit is lifted:
+    // #4's agent carries on, and everything its resumed script asks for is always allowed.
+    await invoke(page, 'settings.setMaxAgents', 10)
+    await invoke(page, 'usage.resumeNow')
+    await focus(page, 'acme-web')
+    for (let i = 0; i < 4; i++) {
+      await until('#4 asks', async () => (await ticketOf('acme-web#4')).pendingDecisions.length === 1)
+      const asked = (await ticketOf('acme-web#4')).pendingDecisions[0]!.id
+      await invoke(page, 'decision.answer', asked, { kind: 'permission', choice: 'always_allow' }, 'board')
+      await until('the answer is taken', async () => (await ticketOf('acme-web#4')).pendingDecisions.every((d) => d.id !== asked))
+    }
+    await rail.getByRole('button', { name: 'Settings', exact: true }).click()
+    const settings = page.getByRole('dialog', { name: 'Settings' })
+    await settings.getByRole('button', { name: 'Permissions' }).click()
+    await expect(settings.getByRole('table', { name: 'WebFetch rules' })).toBeVisible()
+    await page.mouse.move(720, 4)
+    await blur()
+    await square(settings)
+    // The dialog down to its last table and out to its right edge: the rest of it is empty.
+    await shot('guide-permissions', async () => {
+      const dialog = await boxOf(settings)
+      const last = await boxOf(settings.getByRole('table').last())
+      const nav = await boxOf(settings.getByRole('navigation', { name: 'Settings sections' }).getByRole('button').last())
+      return { ...dialog, width: last.x + last.width + 24 - dialog.x, height: Math.max(last.y + last.height, nav.y + nav.height) + 24 - dialog.y }
+    })
   } finally {
     await app?.close().catch(() => {})
     try {
@@ -200,7 +251,9 @@ test('the marketing site screenshots, from the demo board', async () => {
   }
 
   // Encoded only once the app is closed, from what was captured.
-  await encode(shot!.taken, 'board')
+  const guideOnly = shot!.taken.filter((slug) => slug.startsWith('guide-'))
+  await encode(shot!.taken.filter((slug) => !guideOnly.includes(slug)), 'board')
+  await encodeGuide(['board', 'ticket-lineup', 'merge', ...guideOnly])
   checkSizes()
 })
 
@@ -219,6 +272,22 @@ async function openTicket(page: Page, title: string): Promise<void> {
     await page.getByRole('button', { name: new RegExp(escape(title)) }).first().click()
   }
   await expect(page.getByRole('heading', { name: title })).toBeVisible()
+}
+
+async function boxOf(locator: Locator): Promise<Clip> {
+  const box = await locator.boundingBox()
+  expect(box).not.toBeNull()
+  return box!
+}
+
+/** Squares a dialog's corners, so that a capture cropped to it shows none of what is behind. */
+async function square(dialog: Locator): Promise<void> {
+  await dialog.evaluate((el) => (el as HTMLElement).style.setProperty('border-radius', '0'))
+}
+
+/** `box` with `by` pixels more on every side. */
+function pad(box: Clip, by: number): Clip {
+  return { x: box.x - by, y: box.y - by, width: box.width + 2 * by, height: box.height + 2 * by }
 }
 
 async function backToBoard(page: Page): Promise<void> {
