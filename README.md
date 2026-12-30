@@ -383,8 +383,10 @@ src/
   cli/            the mainbus CLI and MCP server
 e2e/              Playwright end-to-end tests and fake-runtime scripts
 site/             the marketing site for mainbus.app: static HTML and CSS, and its hosting notes
+                  (site/docs/ is the built user guide, which git ignores)
 scripts/site/     the site's demo board, screenshot script (pnpm site:screenshots) and checks (pnpm site:check)
 docs/             design, spike results, roadmap, plans, proposals and manual test runs
+  guide/          the user guide, a VitePress package with its own lockfile (pnpm docs:dev)
 ```
 
 One of the plans, [options for sharing tickets between computers](docs/superpowers/plans/2026-11-06-ticket-sharing-options.md), is a proposal, not work in progress.
