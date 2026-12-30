@@ -42,19 +42,20 @@ for (const { link } of sidebar.flatMap((group) => group.items)) {
 }
 for (const page of pages) if (!listed.has(page)) problems.push(`${page}: not in the sidebar`)
 
-/** The text without its fenced code blocks. */
+/** The text with its fenced code blocks blanked, so they still part the paragraphs around them. */
 function withoutFences(text) {
   let fence = null
   return text
     .split('\n')
-    .filter((line) => {
-      const marker = /^\s*(`{3,}|~{3,})(.*)$/.exec(line)
+    .map((line) => {
+      // A backtick fence's info string can't hold a backtick: such a line is inline code.
+      const marker = /^\s*(`{3,}(?=[^`]*$)|~{3,})(.*)$/.exec(line)
       if (fence) {
         if (marker && marker[1].startsWith(fence) && marker[2].trim() === '') fence = null
-        return false
+        return ''
       }
       if (marker) fence = marker[1]
-      return !marker
+      return marker ? '' : line
     })
     .join('\n')
 }
@@ -87,7 +88,7 @@ function checkLink(page, url) {
 const target = String.raw`\(\s*<?([^)\s>]*)>?(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)`
 
 function checkLinks(page, body) {
-  let text = body.replace(/<!--[\s\S]*?-->/g, '').replace(/(`+)(?:(?!\1)[\s\S])+?\1/g, 'code')
+  let text = body.replace(/<!--[\s\S]*?-->/g, '').replace(/(`+)(?:(?!\1|\n[ \t]*\n)[\s\S])+?\1/g, 'code')
 
   // Reference definitions, `[id]: address`, for the links and images written `[text][id]`.
   const definitions = new Map()
