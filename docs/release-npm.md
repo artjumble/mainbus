@@ -27,7 +27,7 @@ Artifacts: `npm-package-<os>-<arch>` and `npm-package-mainbus` hold the tarballs
 
 ## Linux sandbox
 
-The app unpacked into a user's data home has no SUID `chrome-sandbox` and no AppArmor profile. Where unprivileged user namespaces are restricted (Ubuntu 23.10 and later), it doesn't start until the user lifts the restriction:
+The app unpacked into a user's data home has no SUID `chrome-sandbox` and no AppArmor profile. Where unprivileged user namespaces are restricted (on Ubuntu 24.04, for example), it doesn't start until the user lifts the restriction:
 
 ```sh
 sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0

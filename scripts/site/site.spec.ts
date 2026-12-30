@@ -1,123 +1,57 @@
 /// <reference lib="dom" />
 import fs from 'node:fs'
-import http from 'node:http'
-import type { AddressInfo } from 'node:net'
-import { createRequire } from 'node:module'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expectImagesLoad, expectNoAxeViolations, openViewer, size } from './browser'
+import { serveSite, site } from './serve'
 
 /**
- * `pnpm site:check`: opens the marketing site in a hidden window of the repo's own Electron, from a small local
- * server that answers unknown paths with 404.html as the hosts do, and from file:// as someone opening index.html
+ * `pnpm site:check`: opens the marketing site in a hidden window of the repo's own Electron, from a local
+ * server (serve.ts) that answers unknown paths with 404.html as the hosts do, and from file:// as someone opening index.html
  * would. Checks accessibility (axe, every rule, with the site's light colors), that the site stays light when the visitor's system is dark, reduced motion, sideways overflow from phone to
  * wide screens, that every image loads, keyboard focus, and the page's metadata and host files.
  */
 
-const site = path.resolve(import.meta.dirname, '..', '..', 'site')
-const axeSource = fs.readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8')
-
-const TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.webp': 'image/webp',
-  '.ico': 'image/x-icon',
-  '.txt': 'text/plain; charset=utf-8'
-}
-
-let server: http.Server
+let server: Awaited<ReturnType<typeof serveSite>>
 let base: string
 let viewer: ElectronApplication
 let page: Page
 
 test.beforeAll(async () => {
-  server = http.createServer((req, res) => {
-    const url = new URL(req.url ?? '/', 'http://localhost')
-    const rel = decodeURIComponent(url.pathname) === '/' ? 'index.html' : decodeURIComponent(url.pathname).slice(1)
-    const file = path.resolve(site, rel)
-    const inside = file.startsWith(site + path.sep)
-    if (inside && fs.existsSync(file) && fs.statSync(file).isFile()) {
-      res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream' })
-      res.end(fs.readFileSync(file))
-    } else {
-      res.writeHead(404, { 'content-type': TYPES['.html']! })
-      res.end(fs.readFileSync(path.join(site, '404.html')))
-    }
-  })
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-
-  const env: Record<string, string> = {}
-  for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v
-  delete env['ELECTRON_RUN_AS_NODE']
-  viewer = await electron.launch({ args: [path.join(import.meta.dirname, 'viewer.cjs')], env })
-  page = await viewer.firstWindow()
+  server = await serveSite()
+  base = server.base
+  ;({ viewer, page } = await openViewer())
 })
 
 test.afterAll(async () => {
   await viewer?.close().catch(() => {})
-  await new Promise((resolve) => server?.close(resolve))
+  await server?.close()
 })
 
-async function size(width: number, height = 900): Promise<void> {
-  const cdp = await page.context().newCDPSession(page)
-  await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 })
-  await cdp.detach()
-}
-
-/** Every image loads, the lazy ones too, from their one source. */
-async function expectImagesLoad(what: string): Promise<void> {
-  await page.evaluate(() => document.querySelectorAll('img').forEach((img) => (img.loading = 'eager')))
-  await expect
-    .poll(() => page.evaluate(() => Array.from(document.images).every((img) => img.complete)), { message: `${what}: images finish loading`, timeout: 30_000 })
-    .toBe(true)
-  const broken = await page.evaluate(() => Array.from(document.images).filter((img) => img.naturalWidth === 0).map((img) => img.currentSrc || img.src))
-  expect(broken, `${what}: images that didn't load`).toEqual([])
-}
-
-async function expectNoAxeViolations(what: string): Promise<void> {
-  await page.evaluate(axeSource)
-  const violations = await page.evaluate(async () => {
-    interface AxeViolation {
-      id: string
-      help: string
-      nodes: { target: string[]; failureSummary?: string }[]
-    }
-    const results = await (window as unknown as { axe: { run: (c: Document) => Promise<{ violations: AxeViolation[] }> } }).axe.run(document)
-    return results.violations.map((v) => ({
-      id: v.id,
-      help: v.help,
-      nodes: v.nodes.map((n) => `${n.target.join(' ')}: ${n.failureSummary?.replace(/\s+/g, ' ').slice(0, 220) ?? ''}`)
-    }))
-  })
-  expect(violations, `axe violations on ${what}`).toEqual([])
-}
-
 test('index and 404 pass axe, with every image loaded', async () => {
-  await size(1440)
+  await size(page, 1440)
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' })
   await page.goto(`${base}/`)
-  await expectImagesLoad('index')
-  await expectNoAxeViolations('index')
+  await expectImagesLoad(page, 'index')
+  await expectNoAxeViolations(page, 'index')
 
   const missing = await page.goto(`${base}/no/such/page`)
   expect(missing!.status()).toBe(404)
   await expect(page.getByRole('heading', { name: 'Page not found', level: 1 })).toBeVisible()
-  await expectImagesLoad('404')
+  await expectImagesLoad(page, '404')
   // Its styles came through from a nested path.
   expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toContain('system-ui')
-  await expectNoAxeViolations('404')
+  await expectNoAxeViolations(page, '404')
 })
 
 test('the site is light only: a dark system setting changes nothing', async () => {
-  await size(1440)
+  await size(page, 1440)
   for (const url of [`${base}/`, `${base}/no/such/page`]) {
     const look = async (scheme: 'light' | 'dark'): Promise<{ colorScheme: string; background: string; sources: string[]; media: (string | null)[] }> => {
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'no-preference' })
       await page.goto(url)
-      await expectImagesLoad(`${url} (${scheme})`)
+      await expectImagesLoad(page, `${url} (${scheme})`)
       return page.evaluate(() => ({
         colorScheme: getComputedStyle(document.documentElement).colorScheme,
         background: getComputedStyle(document.body).backgroundColor,
@@ -137,17 +71,17 @@ test('the site is light only: a dark system setting changes nothing', async () =
 })
 
 test('opens straight from the file, with no build: styles, images and icons', async () => {
-  await size(1440)
+  await size(page, 1440)
   await page.emulateMedia({ colorScheme: 'light' })
   await page.goto(pathToFileURL(path.join(site, 'index.html')).href)
   expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toContain('system-ui')
-  await expectImagesLoad('index from file://')
+  await expectImagesLoad(page, 'index from file://')
 })
 
 test('nothing overflows sideways, from a phone to a wide screen', async () => {
   await page.emulateMedia({ colorScheme: 'light' })
   for (const width of [360, 768, 1024, 1440]) {
-    await size(width)
+    await size(page, width)
     for (const url of [`${base}/`, `${base}/missing`]) {
       await page.goto(url)
       const { scroll, client } = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }))
@@ -157,7 +91,7 @@ test('nothing overflows sideways, from a phone to a wide screen', async () => {
 })
 
 test('reduced motion: no smooth scrolling, animations or transitions', async () => {
-  await size(1440)
+  await size(page, 1440)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto(`${base}/`)
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior)).toBe('auto')
@@ -168,7 +102,7 @@ test('reduced motion: no smooth scrolling, animations or transitions', async () 
 })
 
 test('the first Tab reaches the skip link, which shows with a focus outline and leads to the content', async () => {
-  await size(1440)
+  await size(page, 1440)
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
   await page.goto(`${base}/`)
   await page.keyboard.press('Tab')

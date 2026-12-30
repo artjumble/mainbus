@@ -10,3 +10,6 @@ packaging/npm/cli/
 packaging/npm/lib/
 packaging/npm/LICENSE
 .ssl/
+# The user guide, built by `pnpm docs:build` from docs/guide.
+site/docs/
+docs/guide/.vitepress/cache/

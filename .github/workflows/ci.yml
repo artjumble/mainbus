@@ -1,7 +1,7 @@
 # Type check and unit tests on Windows, macOS and Linux for every pull request.
 #
 # All three platforms must pass the unit tests and the Linux end-to-end tests; the macOS end-to-end job is
-# non-blocking. Test results are uploaded as artifacts for each.
+# non-blocking. Test results are uploaded as artifacts for each. The user guide is checked and built on Linux.
 name: CI
 
 on:
@@ -60,6 +60,24 @@ jobs:
           name: unit-test-results-${{ matrix.name }}
           path: test-results/
           if-no-files-found: warn
+
+  # Checks and builds the user guide. docs/guide is a package of its own, with its own lockfile, so the app's
+  # dependencies aren't installed.
+  docs:
+    name: Docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: docs/guide/pnpm-lock.yaml
+      - run: pnpm docs:install
+      - run: pnpm docs:check
+      - run: pnpm docs:build
 
   # The end-to-end tests on Linux, under a virtual display. Bare Xvfb has no window manager, so minimize and maximize
   # would do nothing: openbox supplies one.

@@ -1,6 +1,6 @@
 # Mainbus
 
-A local desktop app for running AI coding agents against a ticket board. You write a ticket, and a lineup of Claude Code agents takes it from plan to reviewed branch. Mainbus records the work in a thread you can read, turns anything an agent wants to do outside its lane into a card you answer, notices when an agent gets stuck, and stops at Review. From there you can merge it yourself, or have Mainbus merge it for you.
+A local desktop app for running AI coding agents against a ticket board. You write a ticket, and a lineup of Claude Code agents takes it from plan to reviewed branch. Mainbus records the work in a thread you can read, turns agents' questions and permission requests into cards you answer, notices when an agent gets stuck, and stops at Review. From there you can merge it yourself, or have Mainbus merge it for you.
 
 Since its MVP, Mainbus has been built by Mainbus: each feature after that is a ticket on its own board, worked by its own agents, and merged as a pull request.
 
@@ -9,18 +9,18 @@ The name comes from the "main bus" pattern in Factorio: one central line that fe
 ## What it does
 
 - **A board per repository.** The lanes are Backlog, Ready, In progress and Review, and the Needs you inbox sits above them: a band with a card for each permission, question or stuck-agent suggestion, answered right there. Cards show the ticket and its phase, never tokens or timers. Several repositories can be open at once, each as a workspace with its own board. Lanes are the same height and each scrolls on its own, so a card can be dragged to any lane after scrolling a long one (an empty lane is a narrow column with a hint, and Backlog shows five cards, then Show N more). Done has no lane: a `Done N · Archive N` link at the end of Review opens Finished tickets (Done and archived tickets in tabs, with search, filters and dates, grouped by the month they finished), and a search offers the Done tickets it finds. The header has two compact rows: the workspace, the fleet text, Unattended and New ticket, then search and All / Mine / Agents'. When nothing needs you, the inbox says so in one line. A card's drag handle sits on the ticket number's line.
-- **One git worktree per ticket.** Each ticket gets its own branch (`mainbus/<n>-<slug>`) and a worktree in Mainbus's data folder, outside your repo. Agents never touch your checkout, and several tickets can run side by side. Moving a ticket to Done removes the worktree, but never one with uncommitted work.
-- **Lineups of role agents.** The default lineup is Planner → Implementer → Reviewer, and each workspace can reorder, add or edit roles. A second lineup, for Investigate tickets, has one read-only Investigator. Each role is a fresh agent that hands off to the next one with a summary. A Reviewer can hand work back to the Implementer, up to three round trips, after which the ticket comes to you.
-- **Your words are the acceptance bar.** The ticket's intent is kept verbatim and given to every role as the standard it may not widen. Anything beyond it has to come back to you as a question.
+- **One git worktree per ticket.** Each ticket gets its own branch (`mainbus/<n>-<slug>`) and a worktree in Mainbus's data folder, outside your repo. Agents work there rather than in your checkout, and several tickets can run side by side. Moving a ticket to Done removes the worktree, along with any files git ignores in it, unless it has uncommitted changes.
+- **Lineups of role agents.** The default lineup is Planner → Implementer → Reviewer, and each workspace can reorder, add or edit roles. A second lineup, for Investigate tickets, has one Investigator, which has no file-editing tools. Each role is a fresh agent that hands off to the next one with a summary. A Reviewer can hand work back to the Implementer, up to three round trips, after which the ticket comes to you.
+- **Your words are the acceptance bar.** The ticket's intent is kept verbatim and given to every role as the standard it may not widen. Agents are told to ask you about anything beyond it.
 - **Tickets that are yours.** Set a ticket's owner to **Me** in New ticket, or choose **Mine** in a ticket's move menu, and no agent starts on it: it's a task you do yourself. The ticket view offers **Mark done**, **Hand to agents** (to give it to the lineup) and **Ask the orchestrator about this ticket**. The board marks these cards and can filter by Mine, Agents' or All. The orchestrator can create them and convert a ticket either way.
 - **Images on tickets.** Paste, drop or pick images on a ticket. Mainbus stores them in its data folder, outside your repo, and every role can see them.
 - **Run settings per ticket.** The **Run settings** dialog chooses which roles run, the model and effort for each, and extra instructions. **Save** keeps them on the ticket, **Reset to defaults** clears them and **Cancel** leaves it as it was; nothing in the dialog starts the ticket. Every way of starting it uses them: Start, unattended mode, dragging to In progress and the orchestrator's start proposals.
-- **Questions and permissions as cards.** Agents ask through a Mainbus tool rather than a terminal prompt, and anything that needs approval shows as a card in the board's Needs you inbox with Allow once, Always allow here, or Deny, and again in the ticket's conversation. The orchestrator panel only counts them and links to the board.
-- **One decision, two places.** An open question shows in the board's Needs you inbox and inline in the ticket's conversation, and answering it in either resolves both, and so does a message to the agent that answers the question. **Later…** defers a decision until a date, when it comes back. A ticket can be put on hold, optionally until a date, and is released automatically when that date arrives.
-- **An orchestrator beside the board.** A docked panel holds one read-only Claude Code session for all workspaces. It can see every board and read each workspace's repository and ticket folders. Drag its left edge to resize it; the width is remembered. Ask it in plain words and it:
+- **Questions and permissions as cards.** Agents ask through a Mainbus tool rather than a terminal prompt, and a permission request that no rule or unattended mode has answered shows as a card in the board's Needs you inbox with Allow once, Always allow here (where a rule can cover it) and Deny, and again in the ticket's conversation, where the second button is **Always allow in this workspace**. The orchestrator panel only counts them and links to the board.
+- **One decision, two places.** An open question shows in the board's Needs you inbox and inline in the ticket's conversation, and answering it in either resolves both, and so does a message to the agent. (A question Mainbus asks itself, such as whether to hand work back again, needs one of its buttons, and so does a permission request.) **Later…** defers a decision until 09:00 on a date, when it comes back. A ticket can be put on hold, optionally until a date, and is released automatically when that date arrives.
+- **An orchestrator beside the board.** A docked panel holds one Claude Code session for all workspaces, which has no tools for editing files or running commands. It can see every board and read each workspace's repository and ticket folders. Drag its left edge to resize it; the width is remembered. Ask it in plain words and it:
   - knows exactly which workspace you mean when you type @ and pick one from the list (the box also fills in `@"name with spaces"`); a picked workspace is your explicit choice, and sent messages show it as a chip;
   - creates tickets straight in a workspace's Backlog, with your words kept as the intent, and asks which workspace when that isn't clear. Each ticket carries a summary of the conversation under "Written by an agent", and a receipt lists what it made;
-  - edits tickets that haven't started: title, spec, criteria and labels. It can only append your own words to the intent, verbatim, and the receipt has **Undo**;
+  - edits tickets in Backlog, Ready or Review that have no run open: title, spec, criteria and labels. It can only append your own words to the intent, verbatim, and the receipt has **Undo**;
   - takes pasted or dropped images, and attaches them to the tickets it creates;
   - reorders Backlog and Ready when you ask, with an **Undo**;
   - proposes merging a ticket in Review or updating its branch from main, and reports where a ticket's time went;
@@ -33,10 +33,10 @@ The name comes from the "main bus" pattern in Factorio: one central line that fe
   - 30 minutes in one turn without a commit, a ticked criterion or a message from the agent, and any turn over 3 hours;
   - an agent process that has ended.
 
-  An agent that is still changing files, has declared a wait, or has a command still running within its timeout doesn't trip the no-progress or silence checks. Each stuck episode raises one alert rather than a stream of them. Recovery goes up a ladder:
+  An agent that is still changing files, has declared a wait, or has a command still running within its timeout doesn't trip the no-progress or silence checks. A stuck episode raises an alert when it starts, and again only if it goes on or a redirect doesn't help. Recovery goes up a ladder:
   1. **Redirect:** one corrective message to the agent.
   2. **Replace:** a fresh agent for the same role, which starts from a generated summary of the previous run.
-  3. **Failed:** after two replacements, the ticket comes to you.
+  3. **Failed:** if the agent gets stuck again after two replacements, the ticket is marked Failed and comes to you.
 
   The orchestrator proposes each step as a card. The **Replace…** button in the ticket view offers a replacement at any time. The thread marks where the replacement took over, and **View previous run** opens the old run read-only.
 - **The orchestrator wakes itself.** It takes a turn without being asked when something needs a judgement call:
@@ -47,19 +47,19 @@ The name comes from the "main bus" pattern in Factorio: one central line that fe
   - a ticket reached Done, for the follow-up review.
 
   Wakes are batched over a few seconds, and any that were unanswered when Mainbus closed are presented again on the next launch.
-- **Restart recovery.** On launch, Mainbus first ends any processes a crash left behind. Agents that were working are resumed by themselves with "Mainbus restarted; continue where you left off." Paused runs, runs waiting on a decision, runs stopped by a usage limit and queued runs stay as they were. If a ticket's folder is gone, the ticket gets a question, **Recreate the folder from the branch and continue** or **Stop the run**, rather than restarting somewhere else. Pending permission cards expire, unfinished cleanups are completed, and holds that came due while Mainbus was closed are released.
+- **Restart recovery.** On launch, Mainbus first ends any processes a crash left behind. Agents that were working are resumed by themselves with "Mainbus restarted; continue where you left off." So are agents that were waiting on a permission request: its card expires, deferred or not, and they may ask again. Paused runs, runs waiting on a question, runs stopped by a usage limit and queued runs stay as they were. If a ticket's folder is gone, the ticket gets a question, **Recreate the folder from the branch and continue** or **Stop the run**, rather than restarting somewhere else. Unfinished cleanups are completed, and holds that came due while Mainbus was closed are released.
 - **A concurrency cap.** **Agents running at once** (1–10, default 3, one setting for the whole app, in the Mainbus settings) limits how many role agents work together. The rest show as **Queued** and start first in, first out. A handoff keeps its slot, the orchestrator doesn't count, and lowering the cap stops nothing that is running.
 - **Usage limits for the whole fleet.** When Claude's usage limit is hit, every working agent is paused, and a banner reads "Usage limit reached. N agents paused; resuming at …" with a **Resume now** button. At the reset the agents resume in order, within the cap. At 90% used, the banner warns that new agents wait until the reset, and they show as Queued.
-- **Investigate tickets.** A ticket of the Investigate kind runs the read-only Investigator, which ends with `submit_report` instead of a handoff. The report is the result and the ticket stops at Review. Mainbus, not the agent, saves the report as a markdown file in the repo, `docs/investigations/<date>-<n>-<slug>.md`, with a short header (the ticket, the date and your words), and commits it on the ticket's branch with your git identity. A resubmitted report overwrites the same file in a new commit. **Save investigation reports in the repo** and its folder are workspace settings, on by default; the folder must stay inside the repo. If the save fails, the report is still kept on the ticket, with the reason and a **Save report to repo** retry. If the repo is public, so are its reports. **Make a ticket from this report** (from the ticket view or an orchestrator card, once, from Review or Done) turns the report into a new Change ticket in Ready, with its spec drafted from the report, and moves the investigation to Done.
+- **Investigate tickets.** A ticket of the Investigate kind runs the Investigator, which ends with `submit_report` instead of a handoff. The report is the result and the ticket stops at Review. Mainbus, not the agent, saves the report as a markdown file in the repo, `docs/investigations/<date>-<n>-<slug>.md`, with a short header (the ticket, the date and your words), and commits it on the ticket's branch with your git identity. A resubmitted report overwrites the same file in a new commit. **Save investigation reports in the repo** and its folder are workspace settings, on by default; the folder must stay inside the repo. If the save fails, the report is still kept on the ticket, with the reason and a **Save report to repo** retry. If the repo is public, so are its reports. **Make a ticket from this report** (from the ticket view or an orchestrator card, once, from Review or Done) turns the report into a new Change ticket in Ready, with its spec drafted from the report, and moves the investigation to Done.
 - **Multiple workspaces.** A rail beside the board, collapsed to initials and opening on hover or focus, lists every workspace; when a tile expands, what it is doing shows beside it, so tiles don't move. **+ Add workspace** picks a repository folder, and **Options → Remove…** takes one off the rail. Each workspace keeps its own board, lineup, rules and unattended switch.
 - **Find things and see what changed.** The search box (**Ctrl+K**) finds `#12` exactly, or any text in a title, label or the words you wrote. A card Mainbus just changed gets a blue outline that fades over a few seconds, or shows briefly without fading when reduced motion is on. Empty boards and empty panels say what to do next.
-- **The tray and notifications.** What closing the window does is your choice (Mainbus settings → Window and tray): keep Mainbus running in the tray, keep it running until the agents finish (the default), or quit. Where the window is hidden, agents keep working (on Linux it minimizes the window instead, since the tray may not be visible). The tray menu opens the app, shows what needs you and quits, and the tooltip and taskbar badge count the tickets that need you. When the window is hidden or unfocused, a notification says which tickets reached Needs you or Review.
+- **The tray and notifications.** What closing the window does is your choice (Mainbus settings → Window and tray): keep Mainbus running in the tray, keep it running until the agents finish (the default), or quit. Where the window is hidden, agents keep working (on Linux it minimizes the window instead, since the tray may not be visible). The tray menu opens the app, shows what needs you and quits, and the tooltip and taskbar badge count the tickets that need you. When the window is hidden or unfocused, a notification says which tickets reached Needs you or Review. One also says when the Claude login has expired, wherever the window is.
 - **Voice dictation.** Long-form fields (the message boxes, New ticket's words and spec, Add to your words, the spec editor, extra instructions, the note on a question and a redirect's message) have a mic button, or **Ctrl+Shift+Space** while the field has focus. Speak, then press Enter or the button to stop (Esc cancels); the transcript is put in at the caret, to edit before you send anything. Speech is turned into text on this computer by Whisper (through transformers.js, on the GPU when there is one): nothing is uploaded and recordings are never kept. The model (Whisper base, 209 MB, or small, 589 MB) is downloaded once from huggingface.co into `models` in the data home, only after you agree, and checked against a pinned checksum. Voice input, the model, the language and the microphone are in the Mainbus settings. Whisper here doesn't detect the language, so Automatic means English: choose the language you speak if it is another. Windows' own voice typing (**Win+H**) also works in any field.
-- **Themes and Mainbus settings.** The gear at the bottom of the rail, or **Ctrl+,**, opens the Mainbus settings. Its Appearance section sets the theme for the whole app: Light, Dark, Night Owl or Light Owl, picked from one searchable list. Mainbus settings are for the whole app: the theme, the orchestrator's model and web access, **Agents running at once**, voice input, where ticket folders live, what closing the window does, update notices and Developer features. Settings that belong to a repository (the lineup and its presets, pull requests and the merge method, investigation reports, setup and the always-allowed rules) stay in Workspace settings.
+- **Themes and Mainbus settings.** The gear at the bottom of the rail, or **Ctrl+,**, opens **Settings**. Its Appearance page sets the theme for the whole app: Light, Dark, Night Owl or Light Owl, picked from one searchable list. The pages under Mainbus are for the whole app: the theme, the orchestrator's model and web access, **Agents running at once**, voice input, where ticket folders live, what closing the window does, update notices and Developer features. Settings that belong to a repository (the lineup and its presets, pull requests and the merge method, investigation reports, setup and the always-allowed rules) are in the same window, under This workspace.
 - **Accessible by keyboard and screen reader.** The core flow works from the keyboard alone, targets are at least 44 px, and animation respects the system's reduced-motion setting.
-- **Unattended mode.** Per workspace, and remembered across restarts. Mainbus starts the Ready ticket at the top of Ready that isn't held or blocked, one at a time (drag cards, or use a card's menu, to reorder Backlog and Ready), and waits when Ready is empty. It keeps the machine awake while it works.
+- **Unattended mode.** Per workspace, and remembered across restarts. Mainbus starts the ticket at the top of Ready that isn't held or blocked, one at a time unless you allow more (drag cards, or use a card's menu, to reorder Backlog and Ready), and waits when Ready is empty. It also approves most permission requests by itself, including installs, scripts and commands it can't check: see [Safety model](#safety-model). It keeps the machine awake while it works.
 - **Pull requests at Review.** Optionally, Mainbus pushes the branch and opens a PR through the GitHub CLI when the last role hands off, or, for an Investigate ticket, once its report's file is committed (titled "Investigation #<n>: <title>").
-- **Merging from Review.** **Merge…** on a ticket in Review shows exactly what it will do, then does it: through the pull request with the workspace's merge method (merge commit, squash or rebase), or, with no pull request, into the local base branch. It can move the ticket to Done afterwards. When the branch is behind the base or conflicts, **Update from main** brings it up to date first, and the orchestrator can propose either as a card.
+- **Merging from Review.** **Merge into main** (or **Merge PR**) on a ticket in Review, or **Merge…** in its card's menu, shows exactly what it will do, then does it: through the pull request with the workspace's merge method (merge commit, squash or rebase), or, with no pull request, into the local base branch. It can move the ticket to Done afterwards. When the branch is behind the base or conflicts, **Update from main** brings it up to date first, and the orchestrator can propose either as a card.
 - **Dependencies, and Won't do.** A ticket can be **blocked by** other tickets: it waits, in unattended mode and for start proposals, until they are finished. **Delete…** closes a ticket as **Won't do** in Done (with an optional reason) rather than erasing it. A Won't do ticket still blocks the tickets that wait on it, since its work won't happen.
 - **Presets.** A workspace keeps named run settings for its lineup. Full, Quick fix (no Planner) and Docs (Implementer only) come with it; a new ticket can start from one.
 - **Insights.** Opened from the rail, it shows where time goes per ticket and workspace (waiting on you, queued, setup, tests, the model and so on), usage and cost, and the longest commands, for the last 10, 25 or 50 tickets or a date range, with progress while it loads. With Developer features on, it also shows the health of the base branch's tests.
@@ -111,34 +111,36 @@ Mainbus's guiding rule is that **state lives on disk and code owns the mechanics
   - `report_waiting` declares a legitimate wait of up to two hours, such as a slow build, so the stuck detector doesn't take the silence for being stuck (a longer wait is shortened to two hours, not refused).
 
   The engine, not the model, moves the ticket between columns.
-- **Launch hardening.** Agents can't use the built-in question tool, subagents, their own worktrees, scheduling tools, the Monitor tool or background commands (long commands run in the foreground, up to 30 minutes), so every question and every piece of work goes through Mainbus's records. They load only the repository's own Claude settings, never the user's global ones. The system prompt draws a trust boundary: the ticket and Mainbus's messages are instructions, while files, tool output and web pages are data.
+- **Launch hardening.** Agents can't use the built-in question tool, subagents, their own worktrees, scheduling tools, the Monitor tool or the shell tools' background option (long commands run in the foreground, up to 30 minutes), so that questions and work go through Mainbus's records. They load only the repository's own Claude settings, never the user's global ones. The system prompt draws a trust boundary: the ticket and Mainbus's messages are instructions, while files, tool output and web pages are data.
 - **A nudge, then a stop.** A turn that ends without a handoff, a question or a reported problem gets one nudge. A second one in a row marks the agent Failed and brings the ticket to you. "Same obstacle twice" means stop and report, not retry.
 - **Replaceable runtime.** The engine talks to agents only through an `AgentRuntime` interface. A scripted fake runtime implements the same interface for tests.
 
 ## Safety model
 
-Agents run in Claude Code's accept-edits mode inside the ticket's worktree. Edits there go through; anything else reaches Mainbus's permission callback and becomes a card. "Always allow" rules live in Mainbus's database, never in `.claude/settings.local.json`, where an agent might commit them.
+Agents run in Claude Code's accept-edits mode inside the ticket's worktree. Reads, edits and simple file commands there go through; most other things reach Mainbus's permission callback and become a card, unless an "always allow" rule or unattended mode covers them. (Claude Code itself also lets through simple read-only commands, web pages on its own list of documentation sites, and what the repository's own Claude settings allow.) "Always allow" rules live in Mainbus's database, never in `.claude/settings.local.json`, where an agent might commit them.
 
-On top of that, a **guard** runs before the allow list and sends these to a card even if a broad rule would match:
+On top of that, a **guard** runs before the allow list and sends what it recognizes to a card even if a broad rule would match. Only a rule for that exact command, which **Always allow here** saves, lets it through:
 
-- **Hard stops,** which always wait for you:
-  - any push;
-  - reading credential files;
-  - writing or working outside the ticket's folder and its scratch folder;
-  - touching `~/.claude` or agent and git settings;
-  - deleting or renaming other branches, dropping stashes, pruning git objects;
-  - changing git or npm config.
-- **Lower-risk reasons,** which unattended mode may allow on its own:
+- **Hard stops,** which unattended mode never approves when the guard recognizes them:
+  - pushes. No rule can cover a force push;
+  - reading a credential file by name, or listing the environment with a command such as `env`, which no rule can cover either;
+  - writing outside the ticket's folder and its scratch folder with a file tool or a common file command, or changing to a folder outside them;
+  - touching `~/.claude`, or writing to agent and git settings such as `.claude`, `.git` and `.husky`;
+  - force-deleting other branches, renaming branches, dropping stashes, pruning git objects;
+  - `git config` and `npm config` changes.
+- **Other reasons,** which unattended mode approves on its own, as it does everything the guard doesn't flag, such as installs and scripts:
   - reads outside the ticket's folder;
-  - discarding work inside the ticket's own worktree;
-  - commands the guard can't check.
+  - discarding uncommitted work with git, in whichever folder the command names;
+  - commands the guard can't check. No rule can cover these. Only a force push is still looked for in them, so another hard stop inside one isn't seen.
 
-The guard parses the command lines of the Bash and PowerShell tools, including chains, redirects, interpreters and cmd builtins, and it errs towards asking. A target it can't resolve, such as a path held in a variable, counts as outside. The guard was added after the first spike showed that the CLI's automatic permission mode would allow a force-push and file deletion outside the working folder when the prompt implied it.
+The guard recognizes particular commands, not every way of doing the same thing, and unattended mode approves what it doesn't recognize. For example, it takes some commands that unpack an archive outside the ticket's folder for a read, and doesn't flag a folder-wide search that includes a `.env`, a command that prints one environment variable, an edit to the worktree's `.npmrc`, a changed git remote, or a command that moves another local branch.
+
+The guard parses the command lines of the Bash and PowerShell tools, including chains, redirects, interpreters and cmd builtins, and it errs towards asking. It reads the command, not what a script does once it runs, and it isn't a sandbox: agents run as your user, with your access. A target it can't resolve, such as a path held in a variable, counts as outside. The guard was added after the first spike showed that the CLI's automatic permission mode would allow a force-push and file deletion outside the working folder when the prompt implied it.
 
 Other boundaries:
 
 - Agents see `MAINBUS_AGENT` in their environment. The CLI and the build scripts refuse to file tickets on, or replace, the board that is running them.
-- The stable build, development runs and tests each use a separate data home, so testing a branch can't touch the real board.
+- The stable build, development runs and tests each use a separate data home, so testing a branch doesn't touch the real board.
 - The database is backed up before every schema migration.
 
 ## How it's built
@@ -186,7 +188,7 @@ Since M7, work through Mainbus has added npm distribution and releases, a signed
 **Requirements**
 
 - [Node.js](https://nodejs.org/) 22 or later, with npm.
-- [Claude Code](https://code.claude.com/docs/en/setup) on your PATH and signed in (`claude auth login`). Mainbus never signs in for you.
+- [Claude Code](https://code.claude.com/docs/en/setup) on your PATH and signed in (`claude auth login`). Mainbus never signs in for you. Agents need that sign-in: API keys, base URLs and the Bedrock, Vertex and Foundry switches in your environment variables or personal Claude Code settings aren't passed on to them.
 - [Git](https://git-scm.com/downloads).
 - Optional: the [GitHub CLI](https://cli.github.com/), signed in, to open pull requests at Review.
 
@@ -198,14 +200,14 @@ Since M7, work through Mainbus has added npm distribution and releases, a signed
 | macOS, Apple silicon (arm64) | Signed and notarized. Intel Macs aren't supported. |
 | Linux, x64 with glibc | Needs a graphical session. musl distributions such as Alpine aren't supported. |
 
-On Ubuntu 23.10 and later, AppArmor keeps the app from starting until you lift its restriction on unprivileged user namespaces, which applies to every program on the machine: `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`. The setting lasts until a restart.
+On Ubuntu 24.04, and any other release that restricts unprivileged user namespaces, AppArmor keeps the app from starting until you lift the restriction, which applies to every program on the machine: `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`. The setting lasts until a restart.
 
 **Install and start**
 
 Until the first full release, install the `next` tag:
 
 ```sh
-npx @artjumble/mainbus@next            # try it without installing
+npx @artjumble/mainbus@next            # run it without installing the command
 npm i -g @artjumble/mainbus@next       # or install it, then:
 mainbus
 ```
@@ -270,9 +272,9 @@ pnpm install
 pnpm dev
 ```
 
-`pnpm dev` uses a development data home (`%LOCALAPPDATA%\Mainbus-dev`). Set `MAINBUS_HOME` to use another one. On the welcome screen, choose **+ Add workspace** and pick a repository folder, add a ticket, and drag it to Ready. Add more workspaces from the rail's **+ Add workspace** button. The gear in the board's header opens Workspace settings, with the lineup, pull request and investigation report settings. The gear at the bottom of the rail (or **Ctrl+,**) opens the Mainbus settings, with the theme. There, **Ticket folders location** moves new tickets' worktrees, scratch folders and base-test folders to another drive, such as a Windows Dev Drive; the database, attachments and settings stay in the data home.
+`pnpm dev` uses a development data home (`%LOCALAPPDATA%\Mainbus-dev`). Set `MAINBUS_HOME` to use another one. On the welcome screen, choose **+ Add workspace** and pick a repository folder, add a ticket, and choose **Create and start**. (Tickets in Ready start by themselves only with **Unattended** on.) Add more workspaces from the rail's **+ Add workspace** button. The gear at the bottom of the rail (or **Ctrl+,**) opens **Settings**, with the Mainbus pages, such as the theme, and the open workspace's pages, with the lineup, pull request and investigation report settings. There, **Ticket folders location** moves new tickets' worktrees, scratch folders and base-test folders to another drive, such as a Windows Dev Drive; the database, attachments and settings stay in the data home.
 
-**The tray.** **When I close the window**, in Settings under **Window and tray**, has three choices. **Keep Mainbus running** always hides the window to the tray. **Keep running until agents finish** (the default) hides it while agents work, quits once none has been working for 30 seconds, and quits at once if none is working. **Quit Mainbus** quits. The first time the window is hidden, a notification says so. Quit from the tray icon's menu to stop everything.
+**The tray.** **When I close the window**, in Settings under **Window and tray**, has three choices. **Keep Mainbus running in the tray** (**in the Dock** on macOS; **Keep Mainbus running, minimized** on Linux) always hides the window. **Keep running until agents finish, then quit** (the default) hides it while agents are working or queued, quits once none has been for 30 seconds, and quits at once if none is. **Quit Mainbus** quits. The first time the window is hidden, a notification says so. Quit from the tray icon's menu to stop everything.
 
 **macOS and Linux (work in progress).** These are the from-source steps; to install a release, see [Install with npm](#install-with-npm).
 
@@ -352,7 +354,7 @@ src/
   engine/         the app's core, a plain Node module behind a typed command/event API
     runtime/      AgentRuntime: the Agent SDK adapter and the scripted fake
     runner/       runs tickets through their lineup, handoffs, decisions, unattended mode, the concurrency queue, usage limits and restart recovery
-    orchestrator/ the orchestrator session, its read-only tools, prompt and wake queue
+    orchestrator/ the orchestrator session, its tools, prompt and wake queue
     proposals/    proposal kinds the user confirms: create, start, stop, pause, skip, hold, set owner, answer, redirect, replace, promote, update from main, merge
     attachments/  images on tickets and in the orchestrator, stored in the data folder
     holds/        holds, deferred decisions and the clock that releases them
@@ -381,8 +383,10 @@ src/
   cli/            the mainbus CLI and MCP server
 e2e/              Playwright end-to-end tests and fake-runtime scripts
 site/             the marketing site for mainbus.app: static HTML and CSS, and its hosting notes
+                  (site/docs/ is the built user guide, which git ignores)
 scripts/site/     the site's demo board, screenshot script (pnpm site:screenshots) and checks (pnpm site:check)
 docs/             design, spike results, roadmap, plans, proposals and manual test runs
+  guide/          the user guide, a VitePress package with its own lockfile (pnpm docs:dev)
 ```
 
 One of the plans, [options for sharing tickets between computers](docs/superpowers/plans/2026-11-06-ticket-sharing-options.md), is a proposal, not work in progress.
