@@ -66,7 +66,7 @@ The rule is often wider than the command on the card. For most commands, it keep
 | `npx playwright test` | Only that exact command |
 | `git push origin my-branch` | Only that exact command |
 
-Commands that run other code, such as `node`, `python`, `bash` and `pnpm exec`, also get a rule for only that exact command, as `npx` does.
+Some commands that run other code, such as `node`, `python`, `bash` and `pnpm exec`, also get a rule for only that exact command, as `npx` does.
 
 **Mainbus checks the command, not what a script does once it runs.** A rule for `npm run` also allows a script that pushes, force pushes or reads your credentials. When Mainbus can see that the command itself pushes or writes outside the ticket's folder, only a rule for that exact command covers it. No rule covers a command that Mainbus can see is a force push or reads a credential file.
 
@@ -76,11 +76,11 @@ If the second word is an option, such as `-q`, the rule keeps only the first wor
 
 **Always allow here** is missing when no rule could cover the request, such as a force push, a command that reads a credential file or one that Mainbus can't check. It doesn't answer other cards that are already open.
 
-To see or remove rules, open **Settings** and select **Permissions**, under **This workspace**.
+To see or remove rules, open **Settings** and select **Permissions**, under **This workspace**. [Permissions and the guard](../safety/permissions.md#see-and-remove-rules) explains the list.
 
 ### With Unattended on
 
-Mainbus approves most permission requests itself, so you see far fewer cards. [What stays your decision](../index.md#what-stays-your-decision) says which ones still reach you. Questions always do.
+Mainbus approves most permission requests itself, so you see far fewer cards. [Permissions and the guard](../safety/permissions.md#what-makes-mainbus-ask) says which ones still reach you. Questions always do.
 
 ## Answer a stuck card
 
@@ -106,7 +106,7 @@ You can also write to the agent in the box at the bottom of the ticket's **Conve
 - **A permission request is open:** your message doesn't answer it. The agent stays where it is until you choose on the card.
 - **The agent is working:** it reads your message when its current turn ends.
 - **The agent is paused:** your message resumes it.
-- **No run is open,** because the ticket hasn't started, has failed or is in **Review**: your message starts a new run, and goes to the first agent only. To tell every agent something, [add it to your words](./writing.md#change-a-ticket-later) first.
+- **No run is open,** because the ticket hasn't started, was stopped, has failed or is in **Review**: your message starts a new run, and goes to the first agent only. To tell every agent something, [add it to your words](./writing.md#change-a-ticket-later) first.
 
 ## While an agent waits
 

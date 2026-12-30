@@ -34,7 +34,7 @@ The columns of the board. They show how far each ticket has come.
 | **Backlog** | New tickets. |
 | **Ready** | Tickets queued to be done next. They start by themselves only when **Unattended** is on. |
 | **In progress** | Tickets that agents have started, including any that are waiting for you. |
-| **Review** | Tickets the agents have finished, waiting for you to read and merge. |
+| **Review** | Tickets the agents have finished, waiting for you to [read and merge](../tickets/review-and-merge.md). |
 
 Finished tickets are in **Done**. It isn't a lane: open it from the link under **Review**.
 
@@ -64,7 +64,7 @@ The job an agent does on a ticket. A Change ticket has three to begin with:
 
 An Investigate ticket has one role, the **Investigator**, which doesn't have the editing tools either.
 
-Roles without them are told not to change files, but they can still run commands.
+Roles without them are told not to change files, but they can still run commands. [Permissions and the guard](../safety/permissions.md) covers what agents can do without asking.
 
 ## Lineup
 

@@ -9,7 +9,7 @@ The name comes from the "main bus" pattern in Factorio: one central line that fe
 ## What it does
 
 - **A board per repository.** The lanes are Backlog, Ready, In progress and Review, and the Needs you inbox sits above them: a band with a card for each permission, question or stuck-agent suggestion, answered right there. Cards show the ticket and its phase, never tokens or timers. Several repositories can be open at once, each as a workspace with its own board. Lanes are the same height and each scrolls on its own, so a card can be dragged to any lane after scrolling a long one (an empty lane is a narrow column with a hint, and Backlog shows five cards, then Show N more). Done has no lane: a `Done N · Archive N` link at the end of Review opens Finished tickets (Done and archived tickets in tabs, with search, filters and dates, grouped by the month they finished), and a search offers the Done tickets it finds. The header has two compact rows: the workspace, the fleet text, Unattended and New ticket, then search and All / Mine / Agents'. When nothing needs you, the inbox says so in one line. A card's drag handle sits on the ticket number's line.
-- **One git worktree per ticket.** Each ticket gets its own branch (`mainbus/<n>-<slug>`) and a worktree in Mainbus's data folder, outside your repo. Agents never touch your checkout, and several tickets can run side by side. Moving a ticket to Done removes the worktree, but never one with uncommitted work.
+- **One git worktree per ticket.** Each ticket gets its own branch (`mainbus/<n>-<slug>`) and a worktree in Mainbus's data folder, outside your repo. Agents work there rather than in your checkout, and several tickets can run side by side. Moving a ticket to Done removes the worktree, along with any files git ignores in it, unless it has uncommitted changes.
 - **Lineups of role agents.** The default lineup is Planner → Implementer → Reviewer, and each workspace can reorder, add or edit roles. A second lineup, for Investigate tickets, has one read-only Investigator. Each role is a fresh agent that hands off to the next one with a summary. A Reviewer can hand work back to the Implementer, up to three round trips, after which the ticket comes to you.
 - **Your words are the acceptance bar.** The ticket's intent is kept verbatim and given to every role as the standard it may not widen. Anything beyond it has to come back to you as a question.
 - **Tickets that are yours.** Set a ticket's owner to **Me** in New ticket, or choose **Mine** in a ticket's move menu, and no agent starts on it: it's a task you do yourself. The ticket view offers **Mark done**, **Hand to agents** (to give it to the lineup) and **Ask the orchestrator about this ticket**. The board marks these cards and can filter by Mine, Agents' or All. The orchestrator can create them and convert a ticket either way.
@@ -117,23 +117,23 @@ Mainbus's guiding rule is that **state lives on disk and code owns the mechanics
 
 ## Safety model
 
-Agents run in Claude Code's accept-edits mode inside the ticket's worktree. Reads, edits and simple file commands there go through; anything else reaches Mainbus's permission callback and becomes a card, unless an "always allow" rule or unattended mode covers it. "Always allow" rules live in Mainbus's database, never in `.claude/settings.local.json`, where an agent might commit them.
+Agents run in Claude Code's accept-edits mode inside the ticket's worktree. Reads, edits and simple file commands there go through; most other things reach Mainbus's permission callback and become a card, unless an "always allow" rule or unattended mode covers them. (Claude Code itself also lets through simple read-only commands, web pages on its own list of documentation sites, and what the repository's own Claude settings allow.) "Always allow" rules live in Mainbus's database, never in `.claude/settings.local.json`, where an agent might commit them.
 
-On top of that, a **guard** runs before the allow list and sends these to a card even if a broad rule would match:
+On top of that, a **guard** runs before the allow list and sends what it recognizes to a card even if a broad rule would match. Only a rule for that exact command, which **Always allow here** saves, lets it through:
 
-- **Hard stops,** which always wait for you:
-  - any push;
-  - reading credential files;
+- **Hard stops,** which unattended mode never approves:
+  - pushes. No rule can cover a force push;
+  - reading credential files or printing credentials, which no rule can cover either;
   - writing or working outside the ticket's folder and its scratch folder;
   - touching `~/.claude` or agent and git settings;
-  - deleting or renaming other branches, dropping stashes, pruning git objects;
+  - force-deleting other branches, renaming branches, dropping stashes, pruning git objects;
   - changing git or npm config.
-- **Lower-risk reasons,** which unattended mode may allow on its own:
+- **Other reasons,** which unattended mode approves on its own, as it does everything the guard doesn't flag, such as installs and scripts:
   - reads outside the ticket's folder;
   - discarding work inside the ticket's own worktree;
-  - commands the guard can't check.
+  - commands the guard can't check. No rule can cover these. Only a force push is still looked for in them, so another hard stop inside one isn't seen.
 
-The guard parses the command lines of the Bash and PowerShell tools, including chains, redirects, interpreters and cmd builtins, and it errs towards asking. A target it can't resolve, such as a path held in a variable, counts as outside. The guard was added after the first spike showed that the CLI's automatic permission mode would allow a force-push and file deletion outside the working folder when the prompt implied it.
+The guard parses the command lines of the Bash and PowerShell tools, including chains, redirects, interpreters and cmd builtins, and it errs towards asking. It reads the command, not what a script does once it runs, and it isn't a sandbox: agents run as your user, with your access. A target it can't resolve, such as a path held in a variable, counts as outside. The guard was added after the first spike showed that the CLI's automatic permission mode would allow a force-push and file deletion outside the working folder when the prompt implied it.
 
 Other boundaries:
 

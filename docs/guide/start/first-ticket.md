@@ -91,7 +91,7 @@ If the ticket's folder still has uncommitted changes, the merge happens but the 
 
 A few minutes later, you may see a suggestion for a follow-up ticket in the panel on the right. Nothing comes of it unless you confirm it.
 
-If your base branch has changed since the ticket started, the dialog may say that the ticket's branch has to be updated first. Close it and select **Update from main**, which is on the ticket or in its **More** menu, then confirm. The Implementer brings the branch up to date, and then you can merge.
+If your base branch has changed since the ticket started, the dialog may say that the ticket's branch has to be updated first. Close it and select **Update from main**, which is on the ticket or in its **More** menu, then confirm. The Implementer brings the branch up to date, and then you can merge. [Reviewing and merging](../tickets/review-and-merge.md) covers this, pull requests and what else can get in the way.
 
 ## Next
 
