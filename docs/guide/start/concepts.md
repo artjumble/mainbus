@@ -52,13 +52,15 @@ When a ticket moves to **Done**, Mainbus removes the worktree and keeps the bran
 
 The job an agent does on a ticket. A Change ticket has three to begin with:
 
-| Role | What it does | Can edit files |
+| Role | What it does | Has file-editing tools |
 |---|---|---|
 | **Planner** | Reads the code and writes a plan. | No |
 | **Implementer** | Makes the change, runs the related tests and commits. | Yes |
 | **Reviewer** | Checks the change against your words and runs the full test suite. | No |
 
-An Investigate ticket has one role, the **Investigator**, which can't edit files.
+An Investigate ticket has one role, the **Investigator**, which doesn't have the editing tools either.
+
+Roles without them are told not to change files, but they can still run commands.
 
 ## Lineup
 

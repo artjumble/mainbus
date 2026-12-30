@@ -6,7 +6,7 @@ description: Mainbus is a local desktop app that runs Claude Code agents against
 
 Mainbus is a desktop app that runs Claude Code agents from a ticket board. You write a ticket that says what you want changed. One agent plans the change, a second writes it on its own git branch, and a third reviews it. You answer their questions along the way and decide whether to merge the result.
 
-It's for one person working on their own machine. The board, the agents' folders and the record of what they did are all on your computer, and the agents run through the Claude Code you already have installed and signed in to.
+It's for one person working on their own machine. The board, the agents' folders and the record of what they did are all on your computer, and the agents run through the Claude Code you already have installed and signed in to. Each ticket runs several agents on your own Claude account, so it counts toward your usage there.
 
 ![The board of a workspace called acme-web. A question and a permission request wait under Needs you, above the lanes Backlog, Ready, In progress and Review. The orchestrator panel is on the right.](./img/board.webp)
 
@@ -24,7 +24,8 @@ When an agent needs an answer or your permission, a card appears in **Needs you*
 
 - **What gets worked on.** Agents start on a ticket when you start it. If you'd rather have Mainbus start the tickets in Ready for you, turn on **Unattended** at the top of the board. It's off until you do.
 - **What you meant.** Agents are told to do what your ticket says and no more, and to ask you about anything beyond it.
-- **Commands.** Agents can read and edit files in the ticket's own folder. For most other things, such as running your tests, they need your permission, which you can give once or from then on. With **Unattended** on, Mainbus approves low-risk requests for you.
+- **Commands.** Agents can read, edit, move and delete files in the ticket's own folder without asking. For most other things, such as running your tests, they need your permission, which you can give once or, for many commands, from then on.
+- **How much Unattended may do.** With **Unattended** on, Mainbus also approves most requests for you, including installs and scripts. It still asks before an agent reads credential files. It asks before pushing or writing outside the ticket's folder too, unless you've always allowed that exact command.
 - **Merging.** Mainbus merges a branch only when you confirm it.
 
 ## What you need

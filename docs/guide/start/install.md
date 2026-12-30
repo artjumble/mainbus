@@ -61,7 +61,7 @@ When all three pass, you see **Welcome to Mainbus**. Go on to [Your first ticket
 
 ## The Ubuntu setting
 
-Ubuntu 24.04 restricts a kernel feature, unprivileged user namespaces, that the app's sandbox needs. With the restriction on, Mainbus doesn't start. To see whether your system has it, run:
+Ubuntu 24.04 restricts a kernel feature, unprivileged user namespaces, that the app's sandbox needs. Other releases may restrict it too. With the restriction on, Mainbus doesn't start. To see whether your system has it, run:
 
 ```sh
 sysctl kernel.apparmor_restrict_unprivileged_userns
