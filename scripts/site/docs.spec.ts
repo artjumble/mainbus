@@ -5,7 +5,7 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 // `.mjs` names sidebar.mts in a way both TypeScript and Playwright resolve, with no tsconfig option.
 import { sidebar } from '../../docs/guide/.vitepress/sidebar.mjs'
 import { expectImagesLoad, expectNoAxeViolations, openViewer, size, type AxeException } from './browser'
-import { serveSite } from './serve'
+import { serveSite, site } from './serve'
 
 /**
  * `pnpm site:check`, the user guide: every page in the sidebar, as built into site/docs/ (`pnpm docs:build`), in the
@@ -112,6 +112,46 @@ test('the text is there without JavaScript', async () => {
     expect(found.h1, link).toBe(heading(link))
     expect(found.sidebar, link).toEqual(expect.arrayContaining(links.map(address)))
   }
+})
+
+test("every internal link's #fragment is an id on its target page", async () => {
+  const built = path.join(site, 'docs')
+  const pages = fs
+    .readdirSync(built, { recursive: true, encoding: 'utf8' })
+    .filter((file) => file.endsWith('.html'))
+    .map((file) => `/docs/${file.replaceAll(path.sep, '/').replace(/(^|\/)index\.html$/, '$1').replace(/\.html$/, '')}`)
+  expect(pages).toEqual(expect.arrayContaining(links.map(address)))
+
+  // Parsed by the browser without running any scripts, so these are the links and ids in the built files.
+  const read = async (pathname: string): Promise<{ hrefs: string[]; ids: string[] }> => {
+    const html = await (await page.request.get(`${base}${pathname}`)).text()
+    return page.evaluate((text) => {
+      const doc = new DOMParser().parseFromString(text, 'text/html')
+      return {
+        hrefs: Array.from(doc.querySelectorAll('a[href]'), (a) => a.getAttribute('href')!),
+        ids: Array.from(doc.querySelectorAll('[id]'), (el) => el.id)
+      }
+    }, html)
+  }
+  const contents = new Map<string, Awaited<ReturnType<typeof read>>>()
+  const contentsOf = async (pathname: string): Promise<Awaited<ReturnType<typeof read>>> => {
+    if (!contents.has(pathname)) contents.set(pathname, await read(pathname))
+    return contents.get(pathname)!
+  }
+
+  const broken: string[] = []
+  let betweenPages = 0
+  for (const from of pages) {
+    for (const href of (await contentsOf(from)).hrefs) {
+      const target = new URL(href, `${base}${from}`)
+      if (target.origin !== base || target.hash === '') continue
+      if (target.pathname !== from) betweenPages++
+      if (!(await contentsOf(target.pathname)).ids.includes(decodeURIComponent(target.hash.slice(1)))) broken.push(`${from}: ${href}`)
+    }
+  }
+  expect(broken, 'links whose #fragment matches no id').toEqual([])
+  // Otherwise the check above could pass by finding no links.
+  expect(betweenPages).toBeGreaterThan(0)
 })
 
 test('/docs reaches the docs home', async () => {

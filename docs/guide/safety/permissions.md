@@ -23,7 +23,7 @@ So, before you decide:
 - **Run simple commands that only read,** such as `ls`, `grep` and `git log`, in those folders.
 - **Read some web pages.** Claude Code has a built-in list of documentation sites that it opens without asking.
 
-A few things in the ticket's folder do make Mainbus ask: reading a credential file by name, changing git's or Claude Code's settings, and git commands that throw away uncommitted work.
+A few things in the ticket's folder do make Mainbus ask: reading a credential file by name, changing git's or Claude Code's settings, and git commands that throw away uncommitted work. Claude Code also asks before an agent edits some other configuration files, such as `.npmrc` and those in `.vscode`. **Unattended** approves most of those edits.
 
 The Planner, Reviewer and Investigator don't have the file-editing tools and are told not to change files, but they can still run commands. Agents are also told not to push, merge or delete branches. Those are instructions, not limits that Mainbus enforces.
 
