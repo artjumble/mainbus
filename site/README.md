@@ -87,7 +87,7 @@ Not recorded here, so read them first: the project's **Root directory** and **Bu
 
 If the build command fails, clear it, and the site deploys as it did before.
 
-**Not-found pages.** Cloudflare's [static assets](https://developers.cloudflare.com/workers/static-assets/routing/static-site-generation/) serve a `404.html` only when `assets.not_found_handling` is `"404-page"`, and then the nearest one to the address asked for. `wrangler.jsonc` doesn't set it, so expect unknown addresses to show neither `404.html`. If `/docs/nope` doesn't show the guide's not-found page, set `"not_found_handling": "404-page"` under `assets` in `site/wrangler.jsonc`.
+**Not-found pages.** Cloudflare's [static assets](https://developers.cloudflare.com/workers/static-assets/routing/static-site-generation/) serve a `404.html` only when `assets.not_found_handling` is `"404-page"`, and then the nearest one to the address asked for. `wrangler.jsonc` sets it, so unknown addresses under `/docs/` show the guide's not-found page and any others show the marketing site's.
 
 ## Hosting on GitHub Pages
 
