@@ -109,11 +109,11 @@ Claude Code can't sign in any more, so Mainbus paused the working agents.
 
 The banner also suggests `claude setup-token`. That command only prints a token and doesn't sign you in, so use `claude auth login`.
 
-**If the banner comes straight back,** your Claude Code may get its access from environment variables. Claude Code counts that as signed in, but Mainbus doesn't pass these on to agents. They need the sign-in that `claude auth login` saves. Mainbus doesn't support:
+**If the banner comes straight back,** your Claude Code may get its access from environment variables or from your personal Claude Code settings. Claude Code counts that as signed in, but Mainbus doesn't pass it on to agents. They need the sign-in that `claude auth login` saves. Agents don't get:
 
-- an API key or token in a variable, such as `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`
-- Amazon Bedrock, Google Vertex AI or Microsoft Foundry
-- a gateway or other address set in `ANTHROPIC_BASE_URL`
+- an API key or token, such as `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`
+- the variables that switch Claude Code to Amazon Bedrock, Google Vertex AI or Microsoft Foundry
+- an address in `ANTHROPIC_BASE_URL`
 
 ### A ticket says **Looks stuck**
 
@@ -150,7 +150,9 @@ The folder was moved or deleted, or it's on a drive that isn't connected. Mainbu
 2. Select **Stop the run**. Don't choose to recreate the folder, which fails when it exists. The ticket goes back to **Ready**.
 3. Open the ticket and select **Start**. With **Unattended** on, Mainbus may start it for you. Either way, it uses the folder that's there.
 
-If it says the folder "already exists", git has forgotten it, but your files are still there. Move the folder somewhere else to keep them, then start the ticket again. Mainbus makes a new folder from the branch, and you can copy your changes into it.
+If it says the folder "already exists", git has forgotten it, but your files are still there. Move the folder somewhere else to keep them, then start the ticket again. Mainbus makes a new folder from the branch.
+
+To bring your changes back, select **More**, then **Pause**, as soon as the agent starts working. Otherwise your files could overwrite its edits. Copy your changed files into the new folder, but not the `.git` file, then select **Resume**.
 
 **If it's gone,** select **Recreate the folder from** the ticket's branch **and continue**. Everything committed on the branch comes back. **Changes that weren't committed are lost,** along with files that git ignores.
 

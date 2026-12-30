@@ -12,7 +12,7 @@ You need:
 
 - [Node.js](https://nodejs.org/) 22 or later, which includes npm.
 - [Git](https://git-scm.com/downloads).
-- [Claude Code](https://code.claude.com/docs/en/setup), installed and signed in with `claude auth login`. Its setup page covers both. Mainbus doesn't support Amazon Bedrock, Google Vertex AI or Microsoft Foundry, or an API key set in an environment variable.
+- [Claude Code](https://code.claude.com/docs/en/setup), installed. Sign in with `claude auth login`, even if you normally use an API key, Amazon Bedrock, Google Vertex AI or Microsoft Foundry. Agents don't get those from your environment variables or your personal Claude Code settings.
 
 And one of these:
 

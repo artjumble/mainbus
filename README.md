@@ -188,7 +188,7 @@ Since M7, work through Mainbus has added npm distribution and releases, a signed
 **Requirements**
 
 - [Node.js](https://nodejs.org/) 22 or later, with npm.
-- [Claude Code](https://code.claude.com/docs/en/setup) on your PATH and signed in (`claude auth login`). Mainbus never signs in for you. Agents use only that sign-in: API keys, base URLs and the Bedrock, Vertex and Foundry switches in environment variables aren't passed on to them.
+- [Claude Code](https://code.claude.com/docs/en/setup) on your PATH and signed in (`claude auth login`). Mainbus never signs in for you. Agents need that sign-in: API keys, base URLs and the Bedrock, Vertex and Foundry switches in your environment variables or personal Claude Code settings aren't passed on to them.
 - [Git](https://git-scm.com/downloads).
 - Optional: the [GitHub CLI](https://cli.github.com/), signed in, to open pull requests at Review.
 
